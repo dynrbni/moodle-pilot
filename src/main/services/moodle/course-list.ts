@@ -43,7 +43,10 @@ function normalize(course: z.infer<typeof rawCourse>, timeline?: Course['timelin
       moodleText(course.fullname) || moodleText(course.displayname) || moodleText(course.shortname),
     shortName: moodleText(course.shortname),
     summary: moodleText(course.summary),
-    progress: course.progress,
+    progress:
+      course.progress !== undefined && course.progress >= 0 && course.progress <= 100
+        ? course.progress
+        : undefined,
     completed: course.completed,
     lastAccess: course.lastaccess && course.lastaccess > 0 ? course.lastaccess : undefined,
     timeline,

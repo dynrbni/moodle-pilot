@@ -48,6 +48,7 @@ export default function Learning() {
           account={account.id}
           location={{ courseId, moduleId }}
           knownType={type}
+          knownName={module?.name}
         />
       ) : (
         <p className="notice">
@@ -62,10 +63,12 @@ function ActivityWorkspace({
   account,
   location,
   knownType,
+  knownName,
 }: {
   account: string
   location: ActivityLocation
   knownType?: string
+  knownName?: string
 }) {
   const query = useQuery({
     queryKey: ['learning', account, location.courseId, location.moduleId],
@@ -94,10 +97,18 @@ function ActivityWorkspace({
       </section>
     )
 
-  return <ActivityContents account={account} activity={query.data} />
+  return <ActivityContents account={account} activity={query.data} knownName={knownName} />
 }
 
-function ActivityContents({ account, activity }: { account: string; activity: LearningActivity }) {
+function ActivityContents({
+  account,
+  activity,
+  knownName,
+}: {
+  account: string
+  activity: LearningActivity
+  knownName?: string
+}) {
   const navigate = useNavigate()
   const [file, setSelected] = useState<LearningFile>()
   const openFile = useCallback(
@@ -118,7 +129,7 @@ function ActivityContents({ account, activity }: { account: string; activity: Le
   return (
     <>
       <div className="section-toolbar">
-        <h2>{activity.name}</h2>
+        {knownName === activity.name ? null : <h2>{activity.name}</h2>}
         <span>{activity.section}</span>
       </div>
       {activity.offline && (
