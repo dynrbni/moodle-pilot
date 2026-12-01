@@ -29,6 +29,8 @@ test('synchronizes Moodle data, browses each academic page, and preserves the of
     await page.getByRole('link', { name: 'Overview' }).click()
     const pending = page.getByRole('link', { name: 'Pending assignments', exact: false })
     await expect(pending.locator('strong')).toHaveText('1')
+    await page.getByRole('link', { name: /Recall quiz closes/ }).click()
+    await expect(page).toHaveURL(/activity\/29\?resume=1$/)
     await page.getByRole('link', { name: 'Assignments', exact: true }).click()
     const assignmentSearch = page.getByRole('searchbox', { name: 'Search assignments' })
     await expect(assignmentSearch).toBeVisible()

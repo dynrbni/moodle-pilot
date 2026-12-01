@@ -1,6 +1,9 @@
 import { ArrowRight, CircleCheck, Clock3, Flag } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import type { MoodleErrorCode } from '../../../../shared/accounts'
+import { moodleMessages } from '../accounts/accounts'
 import { maxUploadBytes } from '../../../../shared/learning'
 import type { ActivityLocation, LearningFile } from '../../../../shared/learning'
 import type {
@@ -16,15 +19,53 @@ import type {
 import { Button } from '../../components/ui/button'
 import { dateTime } from '../academic/status'
 import { DetailFacts } from './detail'
-import { Progress } from '../academic/records'
 import { TextResponse } from './text-response'
 import { FileList } from './file-list'
 import { EducationalContent, safeEducationalHtml } from './content'
-import { fileSize, learningData } from './files'
+import { fileSize } from './files'
 
 type Answer = Extract<QuizCommand, { kind: 'save' }>['answers'][number]
 type DraftAnswer = Omit<Answer, 'files'> & { files?: File[] }
 type RunQuiz = <T extends QuizCommand>(command: T) => Promise<QuizResponses[T['kind']]>
+
+class QuizRequestError extends Error {
+  constructor(readonly code: MoodleErrorCode) {
+    super(moodleMessages[code])
+  }
+}
+
+const transientSaveErrors = new Set(['network', 'timeout', 'server', 'rate_limit'])
+
+function answered(question: NativeQuestion, answer?: DraftAnswer) {
+  if (!answer && question.answered !== undefined) return question.answered
+  if (answer?.files?.length || question.attachments?.existing.length) return true
+  const values = { ...question.values, ...answer?.values }
+  return question.controls.some((control) => {
+    const value = values[control.name]
+    if (control.kind === 'checkbox') return value === control.value
+    if (control.kind === 'radio') return control.options.some((option) => option.value === value)
+    if (control.kind === 'essay' && control.format === '1')
+      return Boolean(
+        new DOMParser().parseFromString(value ?? '', 'text/html').body.textContent?.trim(),
+      )
+    return Boolean(value?.trim())
+  })
+}
+
+function jumpToQuestion(slot: number) {
+  const question = document.getElementById(`quiz-slot-${slot}`)
+  const pane = question?.closest('.page-view')
+  if (!question || !pane) return
+  question.focus({ preventScroll: true })
+  pane.scrollTop += question.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12
+}
+
+function choiceLetter(index: number): string {
+  return (
+    (index < 26 ? '' : choiceLetter(Math.floor(index / 26) - 1)) +
+    String.fromCharCode(65 + (index % 26))
+  )
+}
 
 function message(error: unknown) {
   return error instanceof Error ? error.message : 'Moodle could not complete this operation.'
@@ -37,8 +78,11 @@ export default function QuizWorkspace({
   openFile,
 }: ActivityLocation & { account: string; openFile: (file: LearningFile) => void }) {
   const run: RunQuiz = useCallback(
-    async (command) =>
-      learningData(await window.moodlePilot.runQuiz(account, { courseId, moduleId }, command)),
+    async (command) => {
+      const result = await window.moodlePilot.runQuiz(account, { courseId, moduleId }, command)
+      if (!result.ok) throw new QuizRequestError(result.error)
+      return result.data
+    },
     [account, courseId, moduleId],
   )
   const details = useQuery({
@@ -57,6 +101,8 @@ export default function QuizWorkspace({
   const [confirmStart, setConfirmStart] = useState<number>()
   const [error, setError] = useState('')
   const actionInFlight = useRef(false)
+  const [search] = useSearchParams()
+  const [deadlineResumeDismissed, setDeadlineResumeDismissed] = useState(false)
   const perform = async (action: () => Promise<void>) => {
     if (actionInFlight.current) return
     actionInFlight.current = true
@@ -95,18 +141,24 @@ export default function QuizWorkspace({
       setConfirmStart(undefined)
     })
   }
-  if (attempt)
+  const currentAttempt =
+    attempt ??
+    (search.get('resume') === '1' && !deadlineResumeDismissed && info.canResume && !info.password
+      ? unfinished
+      : undefined)
+  if (currentAttempt)
     return (
       <AttemptWorkspace
-        key={attempt.id}
+        key={currentAttempt.id}
         info={info}
         account={account}
         location={{ courseId, moduleId }}
         openFile={openFile}
         run={run}
-        attempt={attempt}
+        attempt={currentAttempt}
         password={preflight}
         close={(final) => {
+          setDeadlineResumeDismissed(true)
           setAttempt(undefined)
           setPassword('')
           if (final) setSubmitted(final)
@@ -245,6 +297,12 @@ export default function QuizWorkspace({
                         ? `${Math.floor((item.finished - item.started) / 60)}m ${(item.finished - item.started) % 60}s`
                         : undefined,
                     ],
+                    [
+                      'Grade',
+                      item.grade === undefined
+                        ? '—'
+                        : `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(item.grade)} / ${info.maxGrade}`,
+                    ],
                   ]}
                 />
                 {info.canReview && item.state === 'finished' && (
@@ -367,7 +425,7 @@ function AttemptWorkspace({
   const credentials = { attemptId: attempt.id, password }
   const [page, setPage] = useState<QuizPage>()
   const [dirty, setDirty] = useState<Record<number, DraftAnswer>>({})
-  const [save, setSave] = useState<'idle' | 'saving' | 'failed' | 'reconcile'>('idle')
+  const [save, setSave] = useState<'idle' | 'saving' | 'retrying' | 'blocked' | 'reconcile'>('idle')
   const [error, setError] = useState('')
   const [display, setDisplay] = useState<'questions' | 'summary'>('questions')
   const [summary, setSummary] = useState<QuizSummary>()
@@ -377,13 +435,29 @@ function AttemptWorkspace({
   const [seconds, setSeconds] = useState<number>()
   const [online, setOnline] = useState(navigator.onLine)
   const [summaryOnly, setSummaryOnly] = useState(attempt.state === 'overdue')
-  const gate = useRef(false)
+  const edits = useRef<Record<number, DraftAnswer>>({})
+  const saving = useRef<Promise<boolean> | undefined>(undefined)
+  const navigation = useRef(false)
+  const workspace = useRef<HTMLElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
   const [focusSlot, setFocusSlot] = useState<number>()
+  const [questionIndex, setQuestionIndex] = useState<QuizSummary['questions']>([])
+  const pageNumber = page?.page
 
   useEffect(() => {
-    if (display !== 'questions' || focusSlot === undefined) return
-    document.getElementById(`quiz-slot-${focusSlot}`)?.focus()
-  }, [display, focusSlot])
+    if (display === 'questions' && focusSlot !== undefined) jumpToQuestion(focusSlot)
+    else if (display === 'summary' || pageNumber !== undefined) {
+      const pane = workspace.current?.closest('.page-view')
+      if (pane) pane.scrollTop = 0
+    }
+  }, [display, focusSlot, pageNumber])
+
+  useEffect(() => {
+    if (!confirm) return
+    const modal = dialog.current
+    modal?.showModal()
+    return () => modal?.close()
+  }, [confirm])
   const expired = seconds === 0
 
   useEffect(() => {
@@ -396,8 +470,15 @@ function AttemptWorkspace({
               setDisplay('summary')
             }
           })
-        : run({ kind: 'page', attemptId: attempt.id, password }).then((result) => {
-            if (!cancelled) setPage(result)
+        : run({ kind: 'page', attemptId: attempt.id, password }).then(async (result) => {
+            if (cancelled) return
+            setPage(result)
+            if (info.navigation === 'free' && result.totalPages > 1) {
+              const index = await run({ kind: 'summary', attemptId: attempt.id, password }).catch(
+                () => undefined,
+              )
+              if (!cancelled && index) setQuestionIndex(index.questions)
+            }
           })
     void initial
       .catch((reason: unknown) => {
@@ -409,7 +490,7 @@ function AttemptWorkspace({
     return () => {
       cancelled = true
     }
-  }, [run, attempt.id, attempt.state, password])
+  }, [run, attempt.id, attempt.state, password, info.navigation])
 
   useEffect(() => {
     const time = page ?? summary
@@ -436,77 +517,134 @@ function AttemptWorkspace({
     }
   }, [])
 
-  async function flush() {
-    const answers = Object.values(dirty)
-    if (!answers.length) return true
-    if (!page || expired || !online || gate.current || save === 'reconcile') return false
-    gate.current = true
+  function replaceEdits(next: Record<number, DraftAnswer>) {
+    edits.current = next
+    setDirty(next)
+  }
+
+  function flush(): Promise<boolean> {
+    if (saving.current) return saving.current
+    const batch = Object.values(edits.current).slice(0, 100)
+    if (!batch.length) return Promise.resolve(true)
+    if (!page || expired || !online || save === 'reconcile' || save === 'blocked')
+      return Promise.resolve(false)
+
     setSave('saving')
     setError('')
-    try {
-      const next = await run({
-        kind: 'save',
-        attemptId: attempt.id,
-        password,
-        page: page.page,
-        revision: page.revision,
-        answers: await Promise.all(
-          answers.map(async ({ files, ...answer }) => ({
-            ...answer,
-            files: files
-              ? await Promise.all(
+    const request = (async () => {
+      try {
+        const next = await run({
+          kind: 'save',
+          ...credentials,
+          page: page.page,
+          answers: await Promise.all(
+            batch.map(async ({ files, ...answer }) => ({
+              ...answer,
+              files:
+                files &&
+                (await Promise.all(
                   files.map(async (file) => ({
                     name: file.name,
                     mime: file.type,
                     data: new Uint8Array(await file.arrayBuffer()),
                   })),
-                )
-              : undefined,
-          })),
-        ),
-      })
-      setPage(next)
-      setDirty((current) =>
-        Object.fromEntries(
-          Object.entries(current).filter(([slot, answer]) => dirty[Number(slot)] !== answer),
-        ),
-      )
-      setSave('idle')
-      return true
-    } catch (error) {
-      setSave('failed')
-      setError(message(error))
-      return false
-    } finally {
-      gate.current = false
+                )),
+            })),
+          ),
+        })
+        const outstanding = { ...edits.current }
+        for (const sent of batch) {
+          const latest = outstanding[sent.slot]
+          if (!latest) continue
+          if (latest === sent) {
+            delete outstanding[sent.slot]
+            continue
+          }
+          const revision = next.questions.find(({ slot }) => slot === sent.slot)?.revision
+          if (!revision) continue
+          const values = Object.fromEntries(
+            Object.entries(latest.values).filter(([key, value]) => sent.values[key] !== value),
+          )
+          const flagged = latest.flagged === sent.flagged ? undefined : latest.flagged
+          const files = latest.files === sent.files ? undefined : latest.files
+          if (!Object.keys(values).length && flagged === undefined && !files)
+            delete outstanding[sent.slot]
+          else outstanding[sent.slot] = { slot: sent.slot, revision, values, flagged, files }
+        }
+        replaceEdits(outstanding)
+        setPage(next)
+        setQuestionIndex((index) =>
+          index.map((item) => {
+            const current = next.questions.find((question) => question.slot === item.slot)
+            return current
+              ? { ...item, answered: answered(current), flagged: current.flagged }
+              : item
+          }),
+        )
+        setSave('idle')
+        return true
+      } catch (failure) {
+        if (failure instanceof QuizRequestError && transientSaveErrors.has(failure.code)) {
+          setSave('retrying')
+        } else if (failure instanceof QuizRequestError && failure.code === 'conflict') {
+          const latest = await run({ kind: 'page', ...credentials, page: page.page }).catch(
+            () => undefined,
+          )
+          if (latest) {
+            setPage(latest)
+            setSave('reconcile')
+          } else {
+            setSave('retrying')
+          }
+        } else {
+          setSave('blocked')
+          setError(message(failure))
+        }
+        return false
+      } finally {
+        saving.current = undefined
+      }
+    })()
+    saving.current = request
+    return request
+  }
+
+  async function flushAll() {
+    while (Object.keys(edits.current).length) {
+      if (!(await flush())) return false
     }
+    return true
   }
 
   const autosave = useEffectEvent(() => {
-    void flush()
+    if (!busy && !navigation.current) void flush()
   })
+  const hasPendingEdits = Object.keys(dirty).length > 0
+
+  useEffect(() => {
+    if (save !== 'idle' || !hasPendingEdits || expired || !online) return
+    const period = window.setInterval(() => autosave(), 5000)
+    return () => window.clearInterval(period)
+  }, [expired, hasPendingEdits, online, save])
 
   useEffect(() => {
     if (
       busy ||
-      save !== 'idle' ||
+      !['idle', 'retrying'].includes(save) ||
       expired ||
       !online ||
-      info.autosaveSeconds <= 0 ||
       !Object.keys(dirty).length
     )
       return
-    const timer = window.setTimeout(
-      () => {
-        autosave()
-      },
-      Math.max(750, info.autosaveSeconds * 1000),
-    )
+    const delay =
+      save === 'retrying' ? 4000 : Math.min(5000, Math.max(750, (info.autosaveSeconds || 2) * 1000))
+    const timer = window.setTimeout(() => autosave(), delay)
     return () => window.clearTimeout(timer)
   }, [busy, dirty, expired, info.autosaveSeconds, online, save])
 
   async function interact(action: () => Promise<void>) {
-    if (busy || gate.current || !online) return
+    if (navigation.current || !online) return
+    navigation.current = true
     setBusy(true)
     setError('')
     try {
@@ -514,6 +652,7 @@ function AttemptWorkspace({
     } catch (error) {
       setError(message(error))
     } finally {
+      navigation.current = false
       setBusy(false)
     }
   }
@@ -522,27 +661,24 @@ function AttemptWorkspace({
     question: NativeQuestion,
     control: { name: string; value: string } | boolean | File[],
   ) {
-    setDirty((current) => {
-      const before = current[question.slot] ?? {
-        slot: question.slot,
-        flagged: question.flagged,
-        values: question.values,
-      }
-      return {
-        ...current,
-        [question.slot]:
-          typeof control === 'boolean'
-            ? { ...before, flagged: control }
-            : Array.isArray(control)
-              ? { ...before, files: control }
-              : { ...before, values: { ...before.values, [control.name]: control.value } },
-      }
-    })
+    const before = edits.current[question.slot] ?? {
+      slot: question.slot,
+      revision: question.revision,
+      values: {},
+    }
+    const edit =
+      typeof control === 'boolean'
+        ? { ...before, flagged: control }
+        : Array.isArray(control)
+          ? { ...before, files: control }
+          : { ...before, values: { ...before.values, [control.name]: control.value } }
+    replaceEdits({ ...edits.current, [question.slot]: edit })
+    if (save === 'blocked') setSave('idle')
   }
 
   function goTo(next: number, slot?: number) {
     void interact(async () => {
-      if (!(await flush())) return
+      if (!(await flushAll())) return
       setPage(await run({ kind: 'page', ...credentials, page: next }))
       setFocusSlot(slot)
       setDisplay('questions')
@@ -551,7 +687,7 @@ function AttemptWorkspace({
 
   function finish() {
     void interact(async () => {
-      if (!expired && !(await flush())) return
+      if (!expired && !(await flushAll())) return
       setSummary(await run({ kind: 'summary', ...credentials }))
       if (expired) setSummaryOnly(true)
       setDisplay('summary')
@@ -562,7 +698,7 @@ function AttemptWorkspace({
   const pageControlsDisabled =
     busy || save === 'reconcile' || save === 'saving' || expired || !online
   return (
-    <section className="quiz-workspace learning-reader">
+    <section className="quiz-workspace learning-reader" ref={workspace}>
       <header className="learning-toolbar quiz-session-heading">
         <strong>{info.name}</strong>
         <span className="learning-status">Attempt {attempt.number}</span>
@@ -581,11 +717,13 @@ function AttemptWorkspace({
             ? 'Connection lost'
             : save === 'saving'
               ? 'Saving changes…'
-              : save === 'failed'
-                ? 'Save failed'
-                : pending
-                  ? 'Unsaved changes'
-                  : 'All changes saved'}
+              : save === 'retrying'
+                ? 'Waiting to retry autosave'
+                : save === 'reconcile'
+                  ? 'Review changed responses'
+                  : pending
+                    ? 'Unsaved changes'
+                    : 'All changes saved'}
         </span>
       </header>
       {error && (
@@ -599,20 +737,6 @@ function AttemptWorkspace({
       )}
       {display === 'questions' && page && (
         <div className="quiz-layout">
-          <aside className="learning-panel quiz-position" aria-label="Attempt progress">
-            <h2>Current page</h2>
-            <div>
-              <strong>{String(page.page + 1).padStart(2, '0')}</strong>{' '}
-              <span>of {page.totalPages}</span>
-            </div>
-            <Progress value={((page.page + 1) / page.totalPages) * 100} label="Page progress" />
-            <div className="quiz-position-meta">
-              <span>
-                {page.questions.filter(({ type }) => type !== 'description').length} on this page
-              </span>
-              {attempt.started && <span>Started {dateTime(attempt.started)}</span>}
-            </div>
-          </aside>
           <div className="quiz-main">
             {page.questions.map((question) => (
               <Question
@@ -627,7 +751,7 @@ function AttemptWorkspace({
               />
             ))}
             <div className="learning-toolbar quiz-page-actions">
-              {info.navigation === 'free' && (
+              {info.navigation === 'free' && page.totalPages > 1 && (
                 <Button
                   type="button"
                   variant="outline"
@@ -635,16 +759,6 @@ function AttemptWorkspace({
                   onClick={() => goTo(page.page - 1)}
                 >
                   Previous page
-                </Button>
-              )}
-              {pending && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={pageControlsDisabled}
-                  onClick={() => void flush()}
-                >
-                  Save answers
                 </Button>
               )}
               {page.next >= 0 && (
@@ -659,25 +773,19 @@ function AttemptWorkspace({
             </div>
           </div>
           <aside className="quiz-side">
-            {info.navigation === 'free' && (
-              <nav className="learning-panel quiz-navigation" aria-label="Quiz pages">
-                <h2>Quiz pages</h2>
-                <div>
-                  {Array.from({ length: page.totalPages }, (_, index) => (
-                    <Button
-                      key={index}
-                      type="button"
-                      variant="outline"
-                      aria-current={index === page.page ? 'page' : undefined}
-                      disabled={pageControlsDisabled || index === page.page}
-                      onClick={() => goTo(index)}
-                    >
-                      {index + 1}
-                    </Button>
-                  ))}
-                </div>
-              </nav>
-            )}
+            <QuestionNavigator
+              page={page}
+              index={questionIndex}
+              dirty={dirty}
+              selected={focusSlot}
+              free={info.navigation === 'free'}
+              disabled={pageControlsDisabled}
+              onSelect={(slot, target) => {
+                if (target !== page.page) return goTo(target, slot)
+                if (focusSlot === slot) jumpToQuestion(slot)
+                else setFocusSlot(slot)
+              }}
+            />
             {(info.navigation === 'free' || page.next < 0 || expired) && (
               <div className="learning-panel quiz-finish">
                 <p>Review your responses before submitting.</p>
@@ -778,27 +886,46 @@ function AttemptWorkspace({
               })()}
             </>
           )}
-          {pending && (
+          {pending && expired && (
             <p className="notice">
               Some changes were not acknowledged by Moodle before time expired.
             </p>
           )}
-          {confirm ? (
-            <div
+          <div className="learning-toolbar quiz-summary-actions">
+            {page && !summaryOnly && (
+              <Button type="button" variant="outline" onClick={() => setDisplay('questions')}>
+                Back to questions
+              </Button>
+            )}
+            <Button type="button" disabled={busy || !online} onClick={() => setConfirm(true)}>
+              Submit attempt…
+            </Button>
+          </div>
+          {confirm && (
+            <dialog
+              ref={dialog}
+              className="quiz-confirm"
               role="alertdialog"
               aria-labelledby="quiz-confirm-title"
               aria-describedby="quiz-confirm-description"
-              className="learning-reader"
+              onCancel={(event) => {
+                event.preventDefault()
+                if (!busy) setConfirm(false)
+              }}
             >
-              <h4 id="quiz-confirm-title">Submit this quiz attempt?</h4>
-              <p id="quiz-confirm-description">
-                Final submission is irreversible. Moodle will grade the responses it received.
-              </p>
-              <div className="learning-toolbar">
+              <h2 id="quiz-confirm-title">Submit this quiz attempt?</h2>
+              <p id="quiz-confirm-description">Moodle will receive your final answers.</p>
+              {error && (
+                <p className="error-notice" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="learning-toolbar quiz-summary-actions">
                 <Button
                   type="button"
                   variant="outline"
                   disabled={busy}
+                  autoFocus
                   onClick={() => setConfirm(false)}
                 >
                   Cancel
@@ -808,26 +935,14 @@ function AttemptWorkspace({
                   disabled={busy || !online}
                   onClick={() =>
                     void interact(async () => {
-                      const submitted = await run({ kind: 'submit', ...credentials })
-                      close(submitted)
+                      close(await run({ kind: 'submit', ...credentials }))
                     })
                   }
                 >
                   {busy ? 'Submitting…' : 'Confirm quiz submission'}
                 </Button>
               </div>
-            </div>
-          ) : (
-            <div className="learning-toolbar quiz-summary-actions">
-              {page && !summaryOnly && (
-                <Button type="button" variant="outline" onClick={() => setDisplay('questions')}>
-                  Back to questions
-                </Button>
-              )}
-              <Button type="button" disabled={busy || !online} onClick={() => setConfirm(true)}>
-                Submit attempt…
-              </Button>
-            </div>
+            </dialog>
           )}
         </section>
       )}
@@ -840,27 +955,12 @@ function AttemptWorkspace({
             if (!pending) close()
             else
               void interact(async () => {
-                if (await flush()) close()
+                if (await flushAll()) close()
               })
           }}
         >
           Back to quiz
         </Button>
-        {pending && save === 'failed' && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy || !online}
-            onClick={() =>
-              void interact(async () => {
-                setPage(await run({ kind: 'page', ...credentials, page: page?.page }))
-                setSave('reconcile')
-              })
-            }
-          >
-            Refresh Moodle responses
-          </Button>
-        )}
       </div>
       {save === 'reconcile' && (
         <section className="notice" aria-label="Resolve changed responses">
@@ -872,6 +972,7 @@ function AttemptWorkspace({
                 <summary>Question {question.number} · Moodle response</summary>
                 <Question
                   question={question}
+                  comparison
                   disabled
                   account={account}
                   location={location}
@@ -885,13 +986,32 @@ function AttemptWorkspace({
               type="button"
               variant="outline"
               onClick={() => {
-                setDirty({})
+                replaceEdits({})
                 setSave('idle')
               }}
             >
               Use Moodle responses
             </Button>
-            <Button type="button" variant="outline" onClick={() => setSave('idle')}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                replaceEdits(
+                  Object.fromEntries(
+                    Object.entries(edits.current).map(([slot, edit]) => [
+                      slot,
+                      {
+                        ...edit,
+                        revision:
+                          page?.questions.find((question) => question.slot === edit.slot)
+                            ?.revision ?? edit.revision,
+                      },
+                    ]),
+                  ),
+                )
+                setSave('idle')
+              }}
+            >
               Keep my unsaved responses
             </Button>
           </div>
@@ -901,9 +1021,76 @@ function AttemptWorkspace({
   )
 }
 
+function QuestionNavigator({
+  page,
+  index,
+  dirty,
+  selected,
+  free,
+  disabled,
+  onSelect,
+}: {
+  page: QuizPage
+  index: QuizSummary['questions']
+  dirty: Record<number, DraftAnswer>
+  selected?: number
+  free: boolean
+  disabled: boolean
+  onSelect: (slot: number, page: number) => void
+}) {
+  const questions = new Map((free ? index : []).map((item) => [item.slot, item]))
+  for (const question of page.questions) {
+    if (question.type !== 'description')
+      questions.set(question.slot, {
+        number: question.number,
+        slot: question.slot,
+        page: page.page,
+        status: question.status ?? '',
+        answered: answered(question, dirty[question.slot]),
+        flagged: dirty[question.slot]?.flagged ?? question.flagged,
+      })
+  }
+  const entries = [...questions.values()].sort((a, b) => a.slot - b.slot)
+  const answeredCount = entries.filter((question) => question.answered).length
+  if (!entries.length) return null
+  return (
+    <nav className="learning-panel quiz-navigation" aria-label="Quiz questions">
+      <h2>Questions</h2>
+      <p>
+        {answeredCount} answered · {entries.length - answeredCount} unanswered
+      </p>
+      <div>
+        {entries.map((question) => (
+          <Button
+            type="button"
+            variant="outline"
+            key={question.slot}
+            aria-label={`Go to question ${question.number}, ${question.answered ? 'answered' : 'unanswered'}${question.flagged ? ', flagged' : ''}`}
+            aria-current={question.slot === selected ? 'location' : undefined}
+            data-answered={question.answered === true}
+            data-flagged={question.flagged}
+            disabled={disabled && question.page !== page.page}
+            onClick={() => onSelect(question.slot, question.page)}
+          >
+            {question.number}
+          </Button>
+        ))}
+      </div>
+      <small className="quiz-nav-legend">
+        <span>Answered</span>
+        <span>Unanswered</span>
+        <span>
+          <Flag size={12} aria-hidden /> Flagged
+        </span>
+      </small>
+    </nav>
+  )
+}
+
 function Question({
   question,
   answer,
+  comparison = false,
   disabled,
   change,
   account,
@@ -915,19 +1102,16 @@ function Question({
   openFile: (file: LearningFile) => void
   question: NativeQuestion
   answer?: DraftAnswer
+  comparison?: boolean
   disabled: boolean
   change: (value: { name: string; value: string } | boolean | File[]) => void
 }) {
-  const values = answer?.values ?? question.values
-  const typeLabel: Record<string, string> = {
-    multichoice: 'Multiple choice',
-    truefalse: 'True or false',
-    shortanswer: 'Short answer',
-    numerical: 'Numerical answer',
-    essay: 'Essay',
-    match: 'Matching',
-    description: 'Information',
-  }
+  const values = { ...question.values, ...answer?.values }
+  const heading = question.type === 'description' ? 'Information' : `Question ${question.number}`
+  const isAnswered = answered(question, answer)
+  const flagged = answer?.flagged ?? question.flagged
+  const radio = question.controls.find((control) => control.kind === 'radio' && control.clearChoice)
+  const clear = radio?.kind === 'radio' ? radio.clearChoice : undefined
   const [fileError, setFileError] = useState('')
   const fileLimits = question.attachments
   const attachments = answer?.files ?? []
@@ -941,20 +1125,19 @@ function Question({
   const educational = { account, location, files: question.files, openFile: openMedia }
   return (
     <fieldset
-      id={`quiz-slot-${question.slot}`}
+      id={comparison ? undefined : `quiz-slot-${question.slot}`}
       tabIndex={-1}
       className="quiz-question"
       disabled={disabled}
     >
-      <legend className="sr-only">
-        {question.type === 'description' ? 'Information' : `Question ${question.number}`}
-      </legend>
+      <legend className="sr-only">{heading}</legend>
       <header className="quiz-question-heading">
-        <strong>{typeLabel[question.type] ?? question.type}</strong>
+        <strong>{heading}</strong>
         {question.type !== 'description' && (
-          <span className="learning-status">Question {question.number}</span>
+          <small>
+            {question.unsupported ? question.status : isAnswered ? 'Answered' : 'Not yet answered'}
+          </small>
         )}
-        {question.status && <small>{question.status}</small>}
       </header>
       <div className="quiz-question-body">
         <EducationalContent html={question.html} {...educational} />
@@ -970,8 +1153,6 @@ function Question({
           const label =
             control.label || (control.kind === 'select' ? `Choice ${index + 1}` : 'Answer')
           if (control.kind === 'radio') {
-            const clear = control.clearChoice
-            const hasSelection = control.options.some((option) => option.value === current)
             return (
               <div
                 key={control.name}
@@ -979,7 +1160,7 @@ function Question({
                 role="group"
                 aria-label="Choose one answer"
               >
-                {control.options.map((option) => (
+                {control.options.map((option, index) => (
                   <label key={option.value} className="quiz-choice">
                     <input
                       type="radio"
@@ -987,20 +1168,12 @@ function Question({
                       checked={current === option.value}
                       onChange={() => update(option.value)}
                     />
+                    {question.type === 'multichoice' && (
+                      <span className="quiz-choice-letter">{choiceLetter(index)}.</span>
+                    )}
                     <EducationalContent html={option.html} {...educational} />
                   </label>
                 ))}
-                {clear && (
-                  <Button
-                    className="quiz-clear-choice"
-                    type="button"
-                    variant="ghost"
-                    disabled={!hasSelection}
-                    onClick={() => update(clear.value)}
-                  >
-                    {clear.label}
-                  </Button>
-                )}
               </div>
             )
           }
@@ -1014,6 +1187,15 @@ function Question({
                     update(event.target.checked ? control.value : control.unchecked)
                   }
                 />
+                {question.type === 'multichoice' && (
+                  <span className="quiz-choice-letter">
+                    {choiceLetter(
+                      question.controls.slice(0, index).filter(({ kind }) => kind === 'checkbox')
+                        .length,
+                    )}
+                    .
+                  </span>
+                )}
                 <EducationalContent html={control.label} {...educational} />
               </label>
             )
@@ -1114,15 +1296,31 @@ function Question({
             )}
           </div>
         )}
-        {question.flaggable && !question.unsupported && (
-          <label className="quiz-flag-control">
-            <input
-              type="checkbox"
-              checked={answer?.flagged ?? question.flagged}
-              onChange={(event) => change(event.target.checked)}
-            />
-            Flag for review
-          </label>
+        {(clear || (question.flaggable && !question.unsupported)) && (
+          <div className="learning-toolbar quiz-question-actions">
+            {clear && radio?.kind === 'radio' && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="quiz-clear-choice"
+                disabled={!radio.options.some((option) => option.value === values[radio.name])}
+                onClick={() => change({ name: radio.name, value: clear.value })}
+              >
+                {clear.label}
+              </Button>
+            )}
+            {question.flaggable && !question.unsupported && (
+              <Button
+                type="button"
+                variant="outline"
+                className="quiz-flag-control"
+                aria-pressed={flagged}
+                onClick={() => change(!flagged)}
+              >
+                <Flag size={15} aria-hidden /> Flag for review
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </fieldset>

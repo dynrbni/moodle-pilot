@@ -101,26 +101,34 @@ test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, t
       /^blob:/,
     )
     await expect(first.locator('.katex')).toHaveCount(1)
+    const navigator = page.getByRole('navigation', { name: 'Quiz questions' })
+    const flag = first.getByRole('button', { name: 'Flag for review' })
+    await expect(
+      navigator.getByRole('button', { name: 'Go to question 1, unanswered', exact: true }),
+    ).toBeVisible()
+    await expect(first.getByRole('radio').first()).toHaveAccessibleName(/^A\./)
     await first.getByRole('radio').first().check()
-    await first.getByRole('checkbox', { name: 'Flag for review' }).check()
-    await page.getByRole('button', { name: 'Save answers' }).click()
+    await flag.click()
+    await expect(
+      navigator.getByRole('button', { name: 'Go to question 1, answered, flagged', exact: true }),
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save answers' })).toHaveCount(0)
     await expect(page.getByText('All changes saved')).toBeVisible()
     await page.getByRole('button', { name: 'Back to quiz' }).click()
     await page.getByRole('button', { name: 'Resume attempt' }).click()
     await expect(first.getByRole('radio').first()).toBeChecked()
-    await expect(first.getByRole('checkbox', { name: 'Flag for review' })).toBeChecked()
+    await expect(flag).toHaveAttribute('aria-pressed', 'true')
     await expect(first.getByRole('radio', { name: 'Clear my choice' })).toHaveCount(0)
     const clear = first.getByRole('button', { name: 'Clear my choice' })
     await clear.click()
     await expect(first.getByRole('radio', { checked: true })).toHaveCount(0)
     await expect(clear).toBeDisabled()
-    await page.getByRole('button', { name: 'Save answers' }).click()
     await expect(page.getByText('All changes saved')).toBeVisible()
     await page.getByRole('button', { name: 'Back to quiz' }).click()
     await resume.click()
     await expect(first.getByRole('radio').first()).toBeVisible()
     await expect(first.getByRole('radio', { checked: true })).toHaveCount(0)
-    await expect(first.getByRole('checkbox', { name: 'Flag for review' })).toBeChecked()
+    await expect(flag).toHaveAttribute('aria-pressed', 'true')
     await page.getByRole('button', { name: 'Next page' }).click()
     const essay = page.getByRole('group', { name: 'Question 7', exact: true })
     await expect(essay.getByRole('textbox')).toBeVisible()
@@ -130,17 +138,71 @@ test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, t
       mimeType: 'text/plain',
       buffer: Buffer.from('Synthetic essay attachment'),
     })
-    await page.getByRole('button', { name: 'Save answers' }).click()
     await expect(essay.getByRole('button', { name: 'Open essay.txt' })).toBeVisible()
     await page.getByRole('button', { name: 'Finish attempt…' }).click()
     await expect(page.getByRole('heading', { name: 'Submission summary' })).toBeVisible()
+    const dialog = page.getByRole('alertdialog', { name: 'Submit this quiz attempt?' })
     await page.getByRole('button', { name: 'Submit attempt…' }).click()
-    await page.getByRole('button', { name: 'Confirm quiz submission' }).click()
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+    await page.getByRole('button', { name: 'Submit attempt…' }).click()
+    await dialog.getByRole('button', { name: 'Confirm quiz submission' }).click()
     await expect(page.getByText(/Moodle confirmed submission/)).toBeVisible()
     await start.click({ timeout: 18_000 })
     await page.getByRole('button', { name: 'Confirm start' }).click()
     await expect(first.getByRole('radio').first()).toBeVisible()
     await expect(page.getByText('Attempt 2', { exact: true })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
+test('navigates questions and keeps the shell fixed in a single-page Moodle quiz', async ({}, testInfo) => {
+  if (!fixture) return
+  const app = await electron.launch({
+    args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
+  })
+  try {
+    const page = await app.firstWindow()
+    await signIn(page, fixture)
+    await page.getByRole('link', { name: 'Open Fixture Single Page Quiz' }).click()
+    await page.getByRole('button', { name: 'Start attempt' }).click()
+    const navigator = page.getByRole('navigation', { name: 'Quiz questions' })
+    await expect(navigator.getByRole('button')).toHaveCount(4)
+    await expect(page.getByText('Current page', { exact: true })).toHaveCount(0)
+    const last = page.getByRole('group', { name: 'Question 4', exact: true })
+    await navigator.getByRole('button', { name: 'Go to question 4, unanswered' }).click()
+    await expect(last).toBeFocused()
+    const initial = await last.boundingBox()
+    expect(initial?.y).toBeGreaterThan(60)
+    const lastPrompt = last.locator('.quiz-question-body').first()
+    const bounds = await lastPrompt.boundingBox()
+    await page.mouse.move(bounds!.x + 30, bounds!.y + 20)
+    await page.mouse.down()
+    await page.mouse.move(bounds!.x + 40, (await page.evaluate(() => innerHeight)) - 2, {
+      steps: 8,
+    })
+    await page.mouse.wheel(0, 300)
+    await page.mouse.up()
+    expect(
+      await page.evaluate(() => ({
+        shell: document.querySelector('.workspace-frame')?.scrollTop,
+        window: window.scrollY,
+        selection: document.getSelection()?.toString(),
+      })),
+    ).toEqual({ shell: 0, window: 0, selection: '' })
+    await page.getByRole('button', { name: 'Finish attempt…' }).click()
+    await expect(page.getByRole('heading', { name: 'Submission summary' })).toBeVisible()
+    await page.getByRole('button', { name: 'Submit attempt…' }).click()
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Confirm quiz submission' })
+      .click()
+    await expect(page.getByText(/Moodle confirmed submission/)).toBeVisible()
+    await expect(
+      page.getByRole('region', { name: 'Your attempts' }).getByText('0 / 100', { exact: true }),
+    ).toBeVisible()
   } finally {
     await app.close()
   }

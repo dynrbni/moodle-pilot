@@ -58,7 +58,6 @@ export interface ParsedQuestion {
   sequence?: { name: string; value: string }
   flagName?: string
   fixed: Record<string, string>
-  lastAction?: number
   files: StoredFile[]
   attachmentName?: string
 }
@@ -85,12 +84,14 @@ export function quizQuestion(
     type: raw.type,
     html,
     flagged: raw.flagged === true,
+    answered: questionAnswered(raw.stateclass),
+    revision: '',
     status: raw.status,
     controls: [],
     values: {},
     files: files.map((file) => learningFileMetadata(file)),
   }
-  const result: ParsedQuestion = { question, files, fixed: {}, lastAction: raw.lastactiontime }
+  const result: ParsedQuestion = { question, files, fixed: {} }
   if (raw.blockedbyprevious) {
     question.unsupported =
       'Moodle requires a previous question before this response becomes available.'
@@ -274,26 +275,55 @@ export function quizQuestion(
   return result
 }
 
-export function questionRevision(questions: ParsedQuestion[]) {
+export function questionAnswered(state: string | undefined) {
+  if (state === 'answersaved' || state === 'complete') return true
+  if (state === 'notyetanswered' || state === 'invalidanswer') return false
+}
+
+function comparableValue(question: NativeQuestion, name: string, value = '') {
+  const control = question.controls.find((item) => item.name === name)
+  if (control?.kind === 'radio' && value === control.clearChoice?.value) return ''
+  return value.replaceAll('\r\n', '\n')
+}
+
+export function questionRevision(question: NativeQuestion) {
   return createHash('sha256')
     .update(
-      JSON.stringify(
-        questions.map(({ question, sequence, lastAction }) => [
-          question.slot,
-          sequence?.value,
-          lastAction,
-          question.flagged,
-          question.values,
-          question.attachments?.existing.map(({ id, modified }) => [id, modified]),
-        ]),
-      ),
+      JSON.stringify([
+        question.slot,
+        question.flagged,
+        Object.keys(question.values)
+          .sort()
+          .flatMap((name) => {
+            const value = comparableValue(question, name, question.values[name])
+            return value ? [[name, value]] : []
+          }),
+        question.attachments?.existing.map(({ id, modified }) => [id, modified]),
+      ]),
     )
     .digest('hex')
 }
 
+export function matchesQuizAnswer(
+  question: NativeQuestion,
+  answer: { flagged?: boolean; values: Record<string, string>; files?: { name: string }[] },
+) {
+  return (
+    (answer.flagged === undefined || answer.flagged === question.flagged) &&
+    !answer.files?.some(
+      (file) => !question.attachments?.existing.some(({ name }) => name === file.name),
+    ) &&
+    Object.entries(answer.values).every(
+      ([name, value]) =>
+        comparableValue(question, name, question.values[name]) ===
+        comparableValue(question, name, value),
+    )
+  )
+}
+
 export function answerFields(
   questions: ParsedQuestion[],
-  answers: { slot: number; flagged: boolean; values: Record<string, string> }[],
+  answers: { slot: number; flagged?: boolean; values: Record<string, string> }[],
 ) {
   const fields: Record<string, string> = {}
   const slots = new Set<number>()
@@ -304,7 +334,7 @@ export function answerFields(
     if (question.unsupported || !sequence) throw new MoodleError('unsupported')
     slots.add(answer.slot)
     Object.assign(fields, fixed, { [sequence.name]: sequence.value })
-    if (flagName) fields[flagName] = answer.flagged ? '1' : '0'
+    if (flagName && answer.flagged !== undefined) fields[flagName] = answer.flagged ? '1' : '0'
     for (const name of Object.keys(answer.values)) {
       if (!question.controls.some((control) => name === control.name))
         throw new MoodleError('invalid_parameters')

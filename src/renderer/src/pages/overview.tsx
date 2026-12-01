@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import type { AcademicSnapshot } from '../../../shared/academic'
+import type { AcademicSnapshot, CalendarEvent } from '../../../shared/academic'
 import { Page } from '../components/page'
 import { Button } from '../components/ui/button'
 import { SyncBar } from '../features/academic/components'
@@ -22,6 +22,60 @@ function completedActivities(courses: AcademicSnapshot['courses']) {
   return courses.items.length && !completions.length
     ? undefined
     : completions.filter(Boolean).length
+}
+
+function eventPath(event: CalendarEvent, snapshot: AcademicSnapshot) {
+  const course = snapshot.courses.items.find(({ id }) => id === event.courseId)
+  if (!course) return undefined
+  const quizzes = snapshot.quizzes.items.filter(({ courseId }) => courseId === course.id)
+  const assignments = snapshot.assignments.items.filter(({ courseId }) => courseId === course.id)
+  const module = course.sections
+    ?.flatMap(({ modules }) => modules)
+    .find(({ id }) => id === event.moduleId)
+  if (module && !module.available) return undefined
+  const quiz = quizzes.find(
+    ({ id, moduleId }) =>
+      event.activityType === 'quiz' && (moduleId === event.moduleId || id === event.activityId),
+  )
+  const assignment = assignments.find(
+    ({ id, moduleId }) =>
+      event.activityType === 'assign' && (moduleId === event.moduleId || id === event.activityId),
+  )
+  const fallback =
+    !event.moduleId && !event.activityId
+      ? [
+          ...quizzes
+            .filter(
+              (item) =>
+                (event.type === 'open'
+                  ? item.opens
+                  : event.type === 'close'
+                    ? item.closes
+                    : undefined) === event.date,
+            )
+            .map(({ moduleId }) => ({ moduleId, quiz: true })),
+          ...assignments
+            .filter((item) => event.type === 'due' && item.due === event.date)
+            .map(({ moduleId }) => ({ moduleId, quiz: false })),
+        ]
+      : []
+  const candidate = quiz
+    ? { moduleId: quiz.moduleId, quiz: true }
+    : assignment
+      ? { moduleId: assignment.moduleId, quiz: false }
+      : module && ['quiz', 'assign'].includes(module.type) && module.type === event.activityType
+        ? { moduleId: module.id, quiz: module.type === 'quiz' }
+        : fallback.length === 1
+          ? fallback[0]
+          : undefined
+  if (
+    !candidate ||
+    course.sections?.some(({ modules }) =>
+      modules.some(({ id, available }) => id === candidate.moduleId && !available),
+    )
+  )
+    return undefined
+  return `/courses/${course.id}/activity/${candidate.moduleId}${candidate.quiz ? '?resume=1' : ''}`
 }
 
 function OverviewData({ snapshot, now }: { snapshot: AcademicSnapshot; now: number }) {
@@ -84,18 +138,34 @@ function OverviewData({ snapshot, now }: { snapshot: AcademicSnapshot; now: numb
         </div>
         {deadlines.length ? (
           <ul className="group-list">
-            {deadlines.map((event) => (
-              <li key={event.id} className="activity-row">
+            {deadlines.map((event) => {
+              const path = eventPath(event, snapshot)
+              const row = (
                 <ActivityRow
                   name={event.name}
-                  course={event.courseId === undefined ? undefined : courseById.get(event.courseId)}
+                  course={courseById.get(event.courseId ?? 0)}
                   date={event.date}
                   now={now}
                   status={event.date - now <= 86_400 ? 'Due soon' : undefined}
                   tone={event.date - now <= 86_400 ? 'warning' : undefined}
                 />
-              </li>
-            ))}
+              )
+              return path ? (
+                <li key={event.id}>
+                  <Link
+                    className="activity-row due-activity-link"
+                    to={path}
+                    aria-label={event.name}
+                  >
+                    {row}
+                  </Link>
+                </li>
+              ) : (
+                <li key={event.id} className="activity-row">
+                  {row}
+                </li>
+              )
+            })}
           </ul>
         ) : (
           <p className="notice">

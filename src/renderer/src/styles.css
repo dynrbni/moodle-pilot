@@ -49,6 +49,11 @@
   color-scheme: light;
 }
 
+html,
+body {
+  overflow: clip;
+}
+
 body {
   min-width: 0;
   font-size: 13.5px;
@@ -484,4 +489,12 @@ select.field {
 
 .grade-score {
   font-size: 13px;
+}
+
+.due-activity-link:hover {
+  background: var(--hover);
+}
+
+.due-activity-link:focus-visible {
+  outline-offset: -2px;
 }

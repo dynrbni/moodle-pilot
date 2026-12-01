@@ -17,7 +17,14 @@ import {
   questionMedia,
   safeFileName,
 } from './resource-files'
-import { answerFields, questionRevision, quizQuestion, rawQuestion } from './quiz-questions'
+import {
+  answerFields,
+  matchesQuizAnswer,
+  questionAnswered,
+  questionRevision,
+  quizQuestion,
+  rawQuestion,
+} from './quiz-questions'
 import { acceptedUploadType, uploadMoodleFile } from './moodle-upload'
 import type { LearningResources } from './resources'
 import type { LearningContext, LearningSession } from './session'
@@ -50,6 +57,7 @@ const quizSchema = z.object({
       timelimit: timestamp,
       attempts: timestamp,
       grade: decimal,
+      sumgrades: decimal,
       navmethod: optionalText,
       browsersecurity: optionalText,
       autosaveperiod: timestamp,
@@ -240,7 +248,17 @@ export class NativeQuizzes {
         canResume: Boolean(unfinished && !issue && (allowed || unfinished.state === 'overdue')),
         canReview,
         autosaveSeconds: quiz.autosaveperiod ?? 3,
-        attempts: attempts.map(normalizeAttempt),
+        attempts: attempts.map((attempt) => ({
+          ...normalizeAttempt(attempt),
+          grade:
+            attempt.state === 'finished' &&
+            attempt.sumgrades !== undefined &&
+            quiz.grade !== undefined &&
+            quiz.sumgrades &&
+            quiz.sumgrades > 0
+              ? (attempt.sumgrades / quiz.sumgrades) * quiz.grade
+              : undefined,
+        })),
       } satisfies QuizDetails
     }
 
@@ -379,11 +397,7 @@ export class NativeQuizzes {
             number: question.questionnumber,
             page: question.page,
             status: moodleText(question.status ?? ''),
-            answered: ['answersaved', 'complete'].includes(question.stateclass ?? '')
-              ? true
-              : ['notyetanswered', 'invalidanswer'].includes(question.stateclass ?? '')
-                ? false
-                : undefined,
+            answered: questionAnswered(question.stateclass),
             prompt: moodleText(load(question.html)('.qtext').first().html()).slice(0, 400),
             flagged: question.flagged === true,
           })),
@@ -412,7 +426,8 @@ export class NativeQuizzes {
       const questions = raw.questions.map((question) =>
         quizQuestion(context, question, raw.attempt.uniqueid),
       )
-      return { raw, questions, revision: questionRevision(questions) }
+      for (const { question } of questions) question.revision = questionRevision(question)
+      return { raw, questions }
     }
     if (command.kind === 'page') {
       const viewed = await call('mod_quiz_view_attempt', pageFields, status)
@@ -420,55 +435,55 @@ export class NativeQuizzes {
     }
     let data = await readPage()
     if (command.kind === 'save') {
-      if (data.revision !== command.revision) throw new MoodleError('conflict')
-      const responses = answerFields(data.questions, command.answers)
-      for (const answer of command.answers) {
-        if (!answer.files?.length) continue
-        const parsed = data.questions.find(({ question }) => question.slot === answer.slot)
-        const limits = parsed?.question.attachments
-        if (!parsed?.attachmentName || !limits || answer.files.length > limits.max)
-          throw new MoodleError('denied')
-        let item = 0
-        const names = new Set<string>()
-        for (const file of answer.files) {
-          if (
-            file.name !== safeFileName(file.name) ||
-            names.has(file.name) ||
-            !acceptedUploadType(file.name, file.mime, limits.types)
-          ) {
-            throw new MoodleError('invalid_parameters')
-          }
-          if (!file.data.byteLength || file.data.byteLength > limits.bytes)
-            throw new MoodleError('file_size')
-          names.add(file.name)
-          item = await uploadMoodleFile(context, file, item)
-        }
-        responses[parsed.attachmentName] = String(item)
-      }
-      const payload = Object.fromEntries(
-        Object.entries(responses).flatMap(([name, value], index) => [
-          [`data[${index}][name]`, name],
-          [`data[${index}][value]`, value],
-        ]),
-      )
-      const saved = await call('mod_quiz_save_attempt', { ...fields, ...payload }, status)
-      if (!saved.status || saved.warnings?.length) throw new MoodleError('server')
-      data = await readPage()
-      for (const answer of command.answers) {
-        const actual = data.questions.find(
+      const answers = command.answers.filter((answer) => {
+        const current = data.questions.find(
           ({ question }) => question.slot === answer.slot,
         )?.question
-        if (
-          !actual ||
-          answer.files?.some(
-            (file) => !actual.attachments?.existing.some(({ name }) => name === file.name),
-          ) ||
-          actual.flagged !== answer.flagged ||
-          Object.entries(answer.values).some(
-            ([name, value]) => (actual.values[name] ?? '') !== value,
-          )
-        ) {
+        if (!current) throw new MoodleError('invalid_parameters')
+        if (current.revision === answer.revision) return true
+        if (!matchesQuizAnswer(current, answer) || answer.files?.length)
           throw new MoodleError('conflict')
+        return false
+      })
+      if (answers.length) {
+        const responses = answerFields(data.questions, answers)
+        for (const answer of answers) {
+          if (!answer.files?.length) continue
+          const parsed = data.questions.find(({ question }) => question.slot === answer.slot)
+          const limits = parsed?.question.attachments
+          if (!parsed?.attachmentName || !limits || answer.files.length > limits.max)
+            throw new MoodleError('denied')
+          let item = 0
+          const names = new Set<string>()
+          for (const file of answer.files) {
+            if (
+              file.name !== safeFileName(file.name) ||
+              names.has(file.name) ||
+              !acceptedUploadType(file.name, file.mime, limits.types)
+            ) {
+              throw new MoodleError('invalid_parameters')
+            }
+            if (!file.data.byteLength || file.data.byteLength > limits.bytes)
+              throw new MoodleError('file_size')
+            names.add(file.name)
+            item = await uploadMoodleFile(context, file, item)
+          }
+          responses[parsed.attachmentName] = String(item)
+        }
+        const payload = Object.fromEntries(
+          Object.entries(responses).flatMap(([name, value], index) => [
+            [`data[${index}][name]`, name],
+            [`data[${index}][value]`, value],
+          ]),
+        )
+        const saved = await call('mod_quiz_save_attempt', { ...fields, ...payload }, status)
+        if (!saved.status || saved.warnings?.length) throw new MoodleError('server')
+        data = await readPage()
+        for (const answer of answers) {
+          const actual = data.questions.find(
+            ({ question }) => question.slot === answer.slot,
+          )?.question
+          if (!actual || !matchesQuizAnswer(actual, answer)) throw new MoodleError('conflict')
         }
       }
     }
@@ -488,7 +503,6 @@ export class NativeQuizzes {
       ),
       end,
       serverNow: context.now(),
-      revision: data.revision,
       questions: data.questions.map(({ question }) => question),
     } satisfies QuizPage
   }

@@ -132,14 +132,32 @@ export default function Courses() {
                       <ul className="record-list">
                         {section.modules.map((module) => {
                           const { label, icon: Icon } = activityType(module.type)
+                          const path =
+                            module.available &&
+                            nativeActivityTypes.some((type) => type === module.type)
+                              ? `/courses/${course.id}/activity/${module.id}`
+                              : undefined
                           return (
-                            <li key={module.id}>
+                            <li
+                              key={module.id}
+                              className={path ? 'course-activity-row' : undefined}
+                            >
                               <div className="learning-file-label">
                                 <span className="activity-icon">
                                   <Icon size={16} aria-hidden />
                                 </span>
                                 <div>
-                                  <strong>{module.name}</strong>
+                                  {path ? (
+                                    <Link
+                                      className="course-activity-link"
+                                      to={path}
+                                      aria-label={`Open ${module.name}`}
+                                    >
+                                      <strong>{module.name}</strong>
+                                    </Link>
+                                  ) : (
+                                    <strong>{module.name}</strong>
+                                  )}
                                   <p>
                                     {label}
                                     {module.completed ? ' · Complete' : ''}
@@ -149,23 +167,13 @@ export default function Courses() {
                                   )}
                                 </div>
                               </div>
-                              {module.available &&
-                                (nativeActivityTypes.some((type) => type === module.type) ? (
-                                  <Button variant="outline" asChild>
-                                    <Link
-                                      to={`/courses/${course.id}/activity/${module.id}`}
-                                      aria-label={`Open ${module.name}`}
-                                    >
-                                      Open
-                                    </Link>
-                                  </Button>
-                                ) : (
-                                  <small>
-                                    {module.type === 'url'
-                                      ? 'External link'
-                                      : 'Native access unavailable'}
-                                  </small>
-                                ))}
+                              {module.available && !path && (
+                                <small>
+                                  {module.type === 'url'
+                                    ? 'External link'
+                                    : 'Native access unavailable'}
+                                </small>
+                              )}
                               {module.available &&
                                 module.completionTracking === 1 &&
                                 account?.capabilities.includes(

@@ -154,6 +154,14 @@ foreach ([
 }
 
 \mod_quiz\quiz_settings::create($quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+$single = $generator->create_module('quiz', [
+    'course' => $course->id, 'name' => 'Fixture Single Page Quiz', 'navmethod' => 'free',
+    'questionsperpage' => 0, 'attempts' => 1, 'grade' => 100,
+]);
+foreach (array_slice($questions, 0, 4) as $question) {
+    quiz_add_quiz_question($question->id, $single, 1);
+}
+\mod_quiz\quiz_settings::create($single->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 $sequential = $generator->create_module('quiz', [
     'course' => $course->id, 'name' => 'Fixture Sequential Quiz', 'navmethod' => 'seq',
     'questionsperpage' => 1, 'attempts' => 1,

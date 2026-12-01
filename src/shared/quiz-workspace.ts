@@ -15,13 +15,13 @@ export const quizCommand = z.discriminatedUnion('kind', [
       kind: z.literal('save'),
       ...attempt,
       page,
-      revision: z.string().regex(/^[a-f0-9]{64}$/),
       answers: z
         .array(
           z
             .object({
               slot: id,
-              flagged: z.boolean(),
+              revision: z.string().regex(/^[a-f0-9]{64}$/),
+              flagged: z.boolean().optional(),
               files: z
                 .array(
                   z
@@ -65,6 +65,7 @@ export interface NativeAttempt {
   state: string
   started?: number
   finished?: number
+  grade?: number
   page: number
 }
 
@@ -111,6 +112,8 @@ export interface NativeQuestion {
   type: string
   html: string
   flagged: boolean
+  answered?: boolean
+  revision: string
   status?: string
   controls: QuestionControl[]
   values: Record<string, string>
@@ -125,7 +128,6 @@ export interface QuizPage {
   page: number
   next: number
   totalPages: number
-  revision: string
   end?: number
   serverNow: number
   questions: NativeQuestion[]

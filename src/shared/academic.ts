@@ -69,6 +69,9 @@ export interface CalendarEvent {
   courseId?: number
   date: number
   type?: string
+  moduleId?: number
+  activityId?: number
+  activityType?: string
 }
 
 export interface GradeItem {

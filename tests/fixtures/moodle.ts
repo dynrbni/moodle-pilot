@@ -293,7 +293,24 @@ export async function startMoodleFixture(
             return
           }
           send({
-            events: [{ id: 41, name: 'Field notes due', timesort: now + 3600, course: { id: 7 } }],
+            events: [
+              {
+                id: 41,
+                name: 'Field notes due',
+                timesort: now + 3600,
+                course: { id: 7 },
+                modulename: 'assign',
+                instance: 19,
+              },
+              {
+                id: 43,
+                name: 'Recall quiz closes',
+                timesort: now + 7200,
+                course: { id: 7 },
+                modulename: 'quiz',
+                instance: 29,
+              },
+            ],
           })
           return
         case 'core_calendar_get_calendar_events':

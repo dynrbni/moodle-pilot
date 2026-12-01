@@ -137,6 +137,8 @@ const rawEvents = z.object({
         timesort: timestamp,
         timestart: timestamp,
         eventtype: optionalText,
+        modulename: optionalText,
+        instance: timestamp,
         courseid: timestamp,
         course: z.object({ id: remoteId }).nullish(),
       })
@@ -492,7 +494,7 @@ export class AcademicReader {
     const from = String(Math.floor(start.valueOf() / 1000))
     const to = String(Math.floor(end.valueOf() / 1000))
     const eventMap = new Map<number, CalendarEvent>()
-    const append = ({ events }: z.infer<typeof rawEvents>) => {
+    const append = ({ events }: z.infer<typeof rawEvents>, legacy = false) => {
       for (const event of events) {
         const date = event.timesort ?? event.timestart
         if (date === undefined) continue
@@ -502,6 +504,10 @@ export class AcademicReader {
           courseId: event.course?.id ?? positive(event.courseid),
           date,
           type: event.eventtype,
+          activityType: event.modulename,
+          ...(legacy
+            ? { activityId: positive(event.instance) }
+            : { moduleId: positive(event.instance) }),
         })
       }
     }
@@ -561,6 +567,7 @@ export class AcademicReader {
         },
         rawEvents,
       ),
+      true,
     )
     return { items: [...eventMap.values()], method: calendarMethods[1] }
   }
