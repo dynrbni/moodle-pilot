@@ -1,12 +1,16 @@
 # MoodlePilot
 
-MoodlePilot is a cross-platform desktop client for Moodle. The current build connects Moodle accounts through the Moodle Mobile Web Service and synchronizes course resources, assignments, quiz attempts, calendar events, and reported grades. It keeps an account-scoped SQLite cache for offline access.
+MoodlePilot is a cross-platform desktop client for Moodle. Browse course sections, read protected PDFs, Pages and Books, preview learning files, and complete supported quizzes and assignments in the desktop workspace. Calendar, grades, and completion update from the signed-in Moodle account's authorized services. Account-scoped caches make previously saved academic data and eligible learning files available offline.
 
 ![MoodlePilot overview with synthetic test data](docs/screenshots/overview.png)
 
 ## Technology
 
 Electron, React, TypeScript, Electron Vite, Tailwind CSS, TanStack Query, SQLite, Drizzle ORM, Vitest, and Playwright. The desktop UI uses web services available to the signed-in Moodle account. AI integration is planned.
+
+## Learning in MoodlePilot
+
+Open an activity from **Courses**, **Quizzes**, or **Assignments**. Availability and permissions come from Moodle. Supported quizzes accept manual answers, and supported assignments accept online text or authorized files. The [native learning guide](docs/native-learning.md) describes supported formats, offline reading, and compatibility.
 
 ## Development
 

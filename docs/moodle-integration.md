@@ -29,3 +29,7 @@ Use **Retry synchronization** for the active account. Individual service tests r
 Moodle can return a null `lastaccess` for an enrolled course the user has never opened. Missing or null activity metadata does not prevent the course from being listed. When the enrollment function is unavailable, the client can use the authorized timeline function and follows Moodle’s cursor through empty filtered pages. Explicit permission errors remain visible. Course contents, assignments, quizzes, calendar, and grades publish results independently when their authorized endpoints succeed. A failed refresh preserves previously synchronized data for that account and marks it as cached.
 
 The calendar reads the action-events endpoint first and can use the authorized general calendar API for compatibility errors. Assignment warnings about course or module context are reported as partial access. MoodlePilot displays the assignments that Moodle returned and leaves restricted ones unavailable.
+
+## Native learning
+
+For documents, quiz participation, and assignment submission, check the advertised functions in **Connections → Diagnostics** and verify the actual activity with a synthetic learner. File access also depends on the Moodle Mobile service's separate download and upload settings. See the [native learning guide](native-learning.md) and [local integration tests](development.md#local-moodle-integration).
