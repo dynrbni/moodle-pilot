@@ -1,0 +1,16 @@
+appId: com.moodlepilot.desktop
+productName: MoodlePilot
+directories:
+  output: dist
+files:
+  - out/**
+  - package.json
+mac:
+  category: public.app-category.education
+  target: dmg
+win:
+  target: nsis
+linux:
+  category: Education
+  target: AppImage
+publish: null
