@@ -63,8 +63,8 @@
   background: var(--control);
 }
 
-.workspace[data-fullscreen='true'] :is(.window-forward, .window-divider) {
-  display: none;
+.workspace[data-fullscreen='true'] .window-nav {
+  gap: 12px;
 }
 
 .window-sidebar-toggle[aria-expanded='true'] {
@@ -303,8 +303,10 @@
   border-bottom: 1px solid var(--border);
 }
 
-.page-heading h1 {
-  flex: 0 1 auto;
+.page-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   min-width: 0;
   margin-right: auto;
   overflow-wrap: anywhere;

@@ -1,3 +1,4 @@
+import { ArrowLeft, Download, PanelTop } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { ActivityLocation, LearningFile, OpenLearningFile } from '../../../../shared/learning'
@@ -32,18 +33,25 @@ export function ResourceViewer({
 
   return (
     <section
-      className="connection-panel learning-reader"
+      className="resource-viewer learning-reader"
       data-focused={focused}
       aria-label={file.name}
     >
-      <div className="learning-toolbar">
-        <Button type="button" variant="outline" onClick={close}>
-          Back to activity
+      <header className="viewer-heading">
+        <Button
+          type="button"
+          size="icon"
+          variant="outline"
+          onClick={close}
+          aria-label="Back to activity"
+          title="Back to activity"
+        >
+          <ArrowLeft size={15} aria-hidden />
         </Button>
-        <h3>{file.name}</h3>
+        <h2>{file.name}</h2>
         {state.status === 'ready' && (
           <>
-            {state.file.cached && <span>Cached</span>}
+            {state.file.cached && <span className="viewer-cached">Cached offline</span>}
             <Button
               type="button"
               variant="outline"
@@ -54,7 +62,7 @@ export function ResourceViewer({
                   .catch((error: Error) => toast.error(error.message))
               }}
             >
-              Download
+              <Download size={14} aria-hidden /> Download
             </Button>
             <Button
               type="button"
@@ -62,11 +70,11 @@ export function ResourceViewer({
               aria-pressed={focused}
               onClick={() => setFocused(!focused)}
             >
-              {focused ? 'Exit focus mode' : 'Focus mode'}
+              <PanelTop size={14} aria-hidden /> {focused ? 'Exit focus mode' : 'Focus mode'}
             </Button>
           </>
         )}
-      </div>
+      </header>
       {state.status === 'loading' && (
         <div className="learning-toolbar" role="status">
           <span>

@@ -227,7 +227,8 @@ test('previews protected Word, spreadsheet, and PowerPoint files', async ({}, te
       await page.getByRole('link', { name: `Open ${activity}` }).click()
       await page.getByRole('button', { name: `Open ${file}` }).click()
       await expect(page.getByText(content, { exact: true })).toBeVisible()
-      await page.getByRole('link', { name: fixture.courseName }).click()
+      await page.getByRole('button', { name: 'Back to activity' }).click()
+      await page.getByRole('link', { name: 'Back to course' }).click()
     }
   } finally {
     await app.close()

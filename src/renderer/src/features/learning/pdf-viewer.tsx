@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight, Minus, Plus, Search, FileText } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   getDocument,
@@ -103,6 +104,9 @@ export default function PdfViewer({
   const [actualScale, setActualScale] = useState(1)
   const [dim, setDim] = useState({ width: 780, height: 630 })
   const stage = useRef<HTMLDivElement>(null)
+  const pageList = useRef<HTMLDivElement>(null)
+  const [previewReady, setPreviewReady] = useState(false)
+  const enablePreviews = useCallback(() => setPreviewReady(true), [])
   const scroll = useRef<{ page: number; x: number; y: number } | undefined>(undefined)
   const restored = useRef(false)
   const total = document?.numPages ?? 0
@@ -115,6 +119,18 @@ export default function PdfViewer({
     stage.current?.scrollTo(0, 0)
     setReading((previous) => ({ ...previous, page: next, scroll: undefined }))
   }
+  useEffect(() => {
+    const list = pageList.current
+    const selected = list?.querySelector('[aria-current="page"]')
+    if (!list || !selected) return
+    const visible = list.getBoundingClientRect()
+    const target = selected.getBoundingClientRect()
+    if (target.top < visible.top) list.scrollTop += target.top - visible.top
+    else if (target.bottom > visible.bottom) list.scrollTop += target.bottom - visible.bottom
+    if (target.left < visible.left) list.scrollLeft += target.left - visible.left
+    else if (target.right > visible.right) list.scrollLeft += target.right - visible.right
+  }, [page, total])
+
   const setZoom = (zoom: Zoom) => setReading((previous) => ({ ...previous, zoom }))
   function savePosition() {
     if (!document || !stage.current || !restored.current) return
@@ -187,8 +203,8 @@ export default function PdfViewer({
     if (!node) return
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return
-      const width = Math.max(100, Math.floor(entry.contentRect.width) - 24)
-      const height = Math.max(100, Math.floor(entry.contentRect.height) - 24)
+      const width = Math.max(100, Math.floor(entry.contentRect.width))
+      const height = Math.max(100, Math.floor(entry.contentRect.height))
       setDim((previous) =>
         previous.width === width && previous.height === height ? previous : { width, height },
       )
@@ -255,134 +271,218 @@ export default function PdfViewer({
   }
 
   return (
-    <>
-      <div className="learning-toolbar" aria-label="PDF controls">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={page <= 1}
-          onClick={() => setPage(page - 1)}
-        >
-          Previous page
-        </Button>
-        <label>
-          Page{' '}
-          <input
-            className="learning-field pdf-page-number"
-            type="number"
-            min={1}
-            max={total || 1}
-            value={page}
-            disabled={!total}
-            onChange={(event) => {
-              if (event.target.valueAsNumber) setPage(event.target.valueAsNumber)
-            }}
-          />
-        </label>
-        <span>of {total || '…'}</span>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!total || page === total}
-          onClick={() => setPage(page + 1)}
-        >
-          Next page
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          aria-label="Zoom out"
-          onClick={() => setZoom(Math.max(0.25, actualScale / 1.25))}
-        >
-          −
-        </Button>
-        <output aria-label="PDF zoom">{Math.round(actualScale * 100)}%</output>
-        <Button
-          type="button"
-          variant="outline"
-          aria-label="Zoom in"
-          onClick={() => setZoom(Math.min(4, actualScale * 1.25))}
-        >
-          +
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          aria-pressed={reading.zoom === 'width'}
-          onClick={() => setZoom('width')}
-        >
-          Fit width
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          aria-pressed={reading.zoom === 'page'}
-          onClick={() => setZoom('page')}
-        >
-          Fit page
-        </Button>
-      </div>
-      <div className="learning-toolbar">
-        <input
-          type="search"
-          className="learning-field"
-          value={query}
-          maxLength={200}
-          onChange={(event) => setQuery(event.target.value)}
-          aria-label="Search PDF"
-          placeholder="Search PDF"
-        />
-        {term && (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!matches.length}
-              onClick={() => goToMatch(-1)}
-            >
-              Previous match
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!matches.length}
-              onClick={() =>
-                goToMatch(currentMatch && currentMatch.page !== page && activeMatch === 0 ? 0 : 1)
-              }
-            >
-              Next match
-            </Button>
-            <span role="status">
-              {!currentSearch
-                ? 'Searching…'
-                : !currentSearch.hasText
-                  ? 'This PDF has no searchable text.'
-                  : `${matches.length} matches`}
-            </span>
-          </>
-        )}
-      </div>
-      {error && (
-        <p className="notice error-notice" role="alert">
-          {error}
-        </p>
+    <div className="pdf-layout">
+      {document && !error && (
+        <aside className="pdf-page-rail" aria-label="PDF pages">
+          <div className="pdf-rail-heading">
+            <span>Pages</span>
+            <span>{total}</span>
+          </div>
+          <div className="pdf-pages" ref={pageList}>
+            {Array.from({ length: total }, (_, index) => index + 1).map((number) => (
+              <button
+                key={number}
+                type="button"
+                aria-current={number === page ? 'page' : undefined}
+                onClick={() => setPage(number)}
+              >
+                {previewReady ? (
+                  <PdfThumbnail pdf={document} page={number} />
+                ) : (
+                  <FileText size={14} aria-hidden />
+                )}
+                Page {number}
+              </button>
+            ))}
+          </div>
+        </aside>
       )}
-      {!total && !error && <p role="status">Opening PDF…</p>}
-      <div className="pdf-stage" ref={stage} onScroll={savePosition}>
-        {document && !error && (
-          <PdfPage
-            pdf={document}
-            page={page}
-            zoom={reading.zoom}
-            dim={dim}
-            onScale={reportScale}
-            matches={matches}
-            activeMatch={currentMatch}
-          />
+      <div className="pdf-document">
+        <div className="learning-toolbar pdf-controls" role="group" aria-label="PDF controls">
+          <div className="pdf-control-group">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Previous page"
+              title="Previous page"
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              <ChevronLeft size={15} aria-hidden />
+            </Button>
+            <input
+              className="learning-field pdf-page-number"
+              aria-label="Page"
+              type="number"
+              min={1}
+              max={total || 1}
+              value={page}
+              disabled={!total}
+              onChange={(event) => {
+                if (event.target.valueAsNumber) setPage(event.target.valueAsNumber)
+              }}
+            />
+            <span>of {total || '…'}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Next page"
+              title="Next page"
+              disabled={!total || page === total}
+              onClick={() => setPage(page + 1)}
+            >
+              <ChevronRight size={15} aria-hidden />
+            </Button>
+          </div>
+          <div className="pdf-control-group">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Zoom out"
+              onClick={() => setZoom(Math.max(0.25, actualScale / 1.25))}
+            >
+              <Minus size={14} aria-hidden />
+            </Button>
+            <output aria-label="PDF zoom">{Math.round(actualScale * 100)}%</output>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Zoom in"
+              onClick={() => setZoom(Math.min(4, actualScale * 1.25))}
+            >
+              <Plus size={14} aria-hidden />
+            </Button>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            aria-pressed={reading.zoom === 'width'}
+            onClick={() => setZoom('width')}
+          >
+            Fit width
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            aria-pressed={reading.zoom === 'page'}
+            onClick={() => setZoom('page')}
+          >
+            Fit page
+          </Button>
+          <label className="pdf-search">
+            <Search size={14} aria-hidden />
+            <input
+              type="search"
+              value={query}
+              maxLength={200}
+              onChange={(event) => setQuery(event.target.value)}
+              aria-label="Search PDF"
+              placeholder="Search PDF"
+            />
+          </label>
+          {term && (
+            <div className="pdf-control-group pdf-matches">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Previous match"
+                disabled={!matches.length}
+                onClick={() => goToMatch(-1)}
+              >
+                <ChevronLeft size={15} aria-hidden />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Next match"
+                disabled={!matches.length}
+                onClick={() =>
+                  goToMatch(currentMatch && currentMatch.page !== page && activeMatch === 0 ? 0 : 1)
+                }
+              >
+                <ChevronRight size={15} aria-hidden />
+              </Button>
+              <span role="status">
+                {!currentSearch
+                  ? 'Searching…'
+                  : !currentSearch.hasText
+                    ? 'This PDF has no searchable text.'
+                    : `${matches.length} matches`}
+              </span>
+            </div>
+          )}
+        </div>
+        {error && (
+          <p className="notice error-notice" role="alert">
+            {error}
+          </p>
         )}
+        {!total && !error && (
+          <p role="status" className="notice">
+            Opening PDF…
+          </p>
+        )}
+        <div className="pdf-stage" ref={stage} onScroll={savePosition}>
+          {document && !error && (
+            <PdfPage
+              pdf={document}
+              page={page}
+              zoom={reading.zoom}
+              dim={dim}
+              onScale={reportScale}
+              onReady={enablePreviews}
+              matches={matches}
+              activeMatch={currentMatch}
+            />
+          )}
+        </div>
       </div>
-    </>
+    </div>
   )
+}
+
+function PdfThumbnail({ pdf, page }: { pdf: PDFDocumentProxy; page: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = ref.current
+    if (!canvas) return
+    let cancelled = false
+    let rendering: RenderTask | undefined
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return
+        observer.disconnect()
+        void pdf
+          .getPage(page)
+          .then((source) => {
+            if (cancelled) return
+            const base = source.getViewport({ scale: 1 })
+            const viewport = source.getViewport({
+              scale: Math.min(40 / base.width, 52 / base.height),
+            })
+            canvas.width = Math.max(1, Math.ceil(viewport.width))
+            canvas.height = Math.max(1, Math.ceil(viewport.height))
+            rendering = source.render({ canvas, viewport, annotationMode: AnnotationMode.DISABLE })
+            return rendering.promise
+          })
+          .catch(() => {})
+      },
+      { root: canvas.closest('.pdf-pages'), rootMargin: '24px' },
+    )
+    observer.observe(canvas)
+    return () => {
+      cancelled = true
+      observer.disconnect()
+      rendering?.cancel()
+    }
+  }, [pdf, page])
+  return <canvas ref={ref} width={20} height={26} aria-hidden />
 }
 
 function PdfPage({
@@ -391,6 +491,7 @@ function PdfPage({
   zoom,
   dim,
   onScale,
+  onReady,
   matches,
   activeMatch,
 }: {
@@ -399,6 +500,7 @@ function PdfPage({
   zoom: Zoom
   dim: { width: number; height: number }
   onScale: (value: number) => void
+  onReady: () => void
   matches: Match[]
   activeMatch?: Match
 }) {
@@ -454,7 +556,10 @@ function PdfPage({
           textContentSource: source.streamTextContent(),
         })
         await Promise.all([task.promise, textLayer.render()])
-        if (!cancelled) setLayer({ page, text: textLayer })
+        if (!cancelled) {
+          setLayer({ page, text: textLayer })
+          onReady()
+        }
       })
       .catch(() => {
         if (!cancelled) setError('This PDF page could not be rendered.')
@@ -465,7 +570,7 @@ function PdfPage({
       textLayer?.cancel()
       void (task?.promise ?? Promise.resolve()).catch(() => {}).then(() => renderedPage?.cleanup())
     }
-  }, [pdf, page, zoom, dim.height, dim.width, onScale])
+  }, [pdf, page, zoom, dim.height, dim.width, onScale, onReady])
 
   useEffect(() => {
     if (layer?.page !== page) return

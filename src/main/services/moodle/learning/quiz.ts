@@ -1,3 +1,4 @@
+import { load } from 'cheerio'
 import { z } from 'zod'
 import type { ActivityLocation } from '../../../../shared/learning'
 import type {
@@ -378,6 +379,12 @@ export class NativeQuizzes {
             number: question.questionnumber,
             page: question.page,
             status: moodleText(question.status ?? ''),
+            answered: ['answersaved', 'complete'].includes(question.stateclass ?? '')
+              ? true
+              : ['notyetanswered', 'invalidanswer'].includes(question.stateclass ?? '')
+                ? false
+                : undefined,
+            prompt: moodleText(load(question.html)('.qtext').first().html()).slice(0, 400),
             flagged: question.flagged === true,
           })),
       }

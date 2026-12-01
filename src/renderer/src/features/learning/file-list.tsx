@@ -35,16 +35,21 @@ export function FileList({
 }) {
   if (!files.length) return null
   return (
-    <section className="connection-panel">
-      <h3>{title}</h3>
-      <ul className="record-list">
+    <section className="learning-files">
+      <div className="group-heading">
+        <h3>{title}</h3>
+        <span className="group-count">{files.length}</span>
+      </div>
+      <ul className="group-list record-list">
         {files.map((file) => {
           const kind = fileKind(file)
           const Icon = icons[kind]
           return (
             <li key={file.id}>
               <div className="learning-file-label">
-                <Icon size={16} aria-hidden />
+                <span className="activity-icon">
+                  <Icon size={16} aria-hidden />
+                </span>
                 <div>
                   <strong>{file.name}</strong>
                   <p>

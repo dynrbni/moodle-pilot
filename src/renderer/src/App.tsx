@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { Toaster } from 'sonner'
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useMatch } from 'react-router-dom'
 import { WindowToolbar, useWindowState } from './components/window-toolbar'
 import { useAcademic, useAcademicLifecycle, useClock } from './features/academic/hooks'
 import { academicCounts } from './features/academic/status'
@@ -66,7 +66,19 @@ export function App() {
   const reduceMotion = usePreferences((state) => state.reduceMotion)
   const { accounts, account, data } = useAcademic()
   const now = useClock()
-  const counts = academicCounts(data.data?.snapshot, now)
+  const snapshot = data.data?.snapshot
+  const counts = academicCounts(snapshot, now)
+  const { pathname } = useLocation()
+  const activity = useMatch('/courses/:courseId/activity/:moduleId')
+  const moduleId = Number(activity?.params.moduleId)
+  const courseId = Number(activity?.params.courseId)
+  const hasActivity = (items: { courseId: number; moduleId: number }[] | undefined) =>
+    items?.some((item) => item.courseId === courseId && item.moduleId === moduleId)
+  const activitySection = hasActivity(snapshot?.quizzes.items)
+    ? '/quizzes'
+    : hasActivity(snapshot?.assignments.items)
+      ? '/assignments'
+      : undefined
   const windowState = useWindowState()
 
   return (
@@ -102,10 +114,19 @@ export function App() {
                           ? counts.quizzes
                           : undefined
                     return (
-                      <NavLink
+                      <Link
                         key={to}
                         to={to}
-                        end={to !== '/courses' && to !== '/settings'}
+                        aria-current={
+                          pathname === to ||
+                          activitySection === to ||
+                          (!activitySection &&
+                            to === '/courses' &&
+                            pathname.startsWith('/courses/')) ||
+                          (to === '/settings' && pathname.startsWith('/settings/'))
+                            ? 'page'
+                            : undefined
+                        }
                         aria-label={name}
                         title={name}
                       >
@@ -117,7 +138,7 @@ export function App() {
                             {to === '/assignments' && counts.assignmentsPartial ? '+' : ''}
                           </span>
                         )}
-                      </NavLink>
+                      </Link>
                     )
                   })}
                 </div>

@@ -14,7 +14,7 @@ export const windowChannels = {
   changed: 'window:changed',
 } as const
 
-export const windowCommands = ['back', 'forward', 'fullscreen', 'repository', 'releases'] as const
+export const windowCommands = ['back', 'forward', 'repository', 'releases'] as const
 export type WindowCommand = (typeof windowCommands)[number]
 
 export interface WindowState {

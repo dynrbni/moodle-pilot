@@ -8,6 +8,7 @@ import type {
   AssignmentResponses,
   AssignmentWorkspace as Detail,
 } from '../../../../shared/assignment-workspace'
+import { DetailFacts } from './detail'
 import { Button } from '../../components/ui/button'
 import { dateTime } from '../academic/status'
 import { EducationalContent, safeEducationalHtml } from './content'
@@ -274,47 +275,30 @@ function AssignmentForm({
   )
   const invalidDraft = detail?.wordLimit !== undefined && words > detail.wordLimit
   return (
-    <section className="connection-panel learning-reader">
+    <section className="assignment-detail learning-reader">
       {detail && (
         <>
-          <dl className="details-grid">
-            <div>
-              <dt>Opens</dt>
-              <dd>{dateTime(detail.opens)}</dd>
-            </div>
-            <div>
-              <dt>Due</dt>
-              <dd>{dateTime(detail.extension ?? detail.due)}</dd>
-            </div>
-            <div>
-              <dt>Cut-off</dt>
-              <dd>{dateTime(detail.cutoff)}</dd>
-            </div>
-            <div>
-              <dt>Submission</dt>
-              <dd>{statusLabel(detail.status)}</dd>
-            </div>
-            {detail.grading && (
-              <div>
-                <dt>Grading</dt>
-                <dd>{detail.grading}</dd>
-              </div>
-            )}
-            {detail.grade && (
-              <div>
-                <dt>Released grade</dt>
-                <dd>{detail.grade}</dd>
-              </div>
-            )}
-          </dl>
+          <DetailFacts
+            items={[
+              ['Opens', dateTime(detail.opens)],
+              ['Due', dateTime(detail.extension ?? detail.due)],
+              ['Cut-off', dateTime(detail.cutoff)],
+              ['Submission', statusLabel(detail.status)],
+              ...(detail.grading ? [['Grading', detail.grading] as [string, string]] : []),
+              ...(detail.grade ? [['Released grade', detail.grade] as [string, string]] : []),
+            ]}
+          />
           {detail.html && (
-            <EducationalContent
-              html={detail.html}
-              account={account}
-              location={location}
-              files={allFiles}
-              openFile={open}
-            />
+            <section className="learning-panel">
+              <h2>Instructions</h2>
+              <EducationalContent
+                html={detail.html}
+                account={account}
+                location={location}
+                files={allFiles}
+                openFile={open}
+              />
+            </section>
           )}
           <FileList title="Teacher attachments" files={detail.teacherFiles} open={openFile} />
           <FileList title="Submitted files" files={detail.submissionFiles} open={openFile} />

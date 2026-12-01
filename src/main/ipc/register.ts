@@ -88,11 +88,6 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
       case 'forward':
         sender.navigationHistory.goForward()
         return
-      case 'fullscreen': {
-        const window = BrowserWindow.fromWebContents(sender)
-        if (window) window.setFullScreen(!window.isFullScreen())
-        return
-      }
       case 'repository':
         return shell.openExternal(repository)
       case 'releases':

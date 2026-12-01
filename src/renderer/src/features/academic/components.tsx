@@ -17,11 +17,13 @@ const syncTimeFormat = new Intl.DateTimeFormat(undefined, {
 
 export function AcademicPage({
   title,
+  leading,
   section,
   search,
   children,
 }: {
   title: string
+  leading?: ReactNode
   section: AcademicSection
   search?: ComponentProps<typeof Page>['search']
   children: (context: AcademicContext) => ReactNode
@@ -32,6 +34,7 @@ export function AcademicPage({
   return (
     <Page
       title={title}
+      leading={leading}
       search={account && dataset && hasAcademicData(dataset) ? search : undefined}
       actions={account && <SyncBar />}
     >

@@ -418,3 +418,70 @@ select.field {
     transition: none;
   }
 }
+
+.notice + .filter-toolbar {
+  margin-top: 20px;
+}
+
+.page-view > .notice {
+  background: var(--rail);
+}
+
+.segmented,
+.theme-options {
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+
+.segmented button,
+.theme-options span {
+  padding: 6px 13px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.advanced-filters > summary {
+  padding: 6px 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.filter-toolbar {
+  gap: 12px;
+}
+
+.field {
+  min-height: 36px;
+  padding-inline: 11px;
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.account-row {
+  padding: 18px 20px;
+}
+
+.account-identity h3 {
+  font-size: 14px;
+}
+
+.account-identity p,
+.setting-row small {
+  margin-top: 3px;
+  font-size: 12px;
+}
+
+.settings-section + .settings-section {
+  margin-top: 18px;
+}
+
+.setting-row {
+  gap: 12px 24px;
+  min-height: 58px;
+  padding-block: 13px;
+}
+
+.grade-score {
+  font-size: 13px;
+}

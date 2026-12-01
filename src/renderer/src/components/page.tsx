@@ -59,19 +59,26 @@ function PageSearch({ label, value, onChange }: SearchProps) {
 
 export function Page({
   title,
+  leading,
+  layout,
   search,
   actions,
   children,
 }: {
   title: string
+  leading?: ReactNode
+  layout?: 'learning'
   search?: SearchProps
   actions?: ReactNode
   children: ReactNode
 }) {
   return (
-    <div className="page">
+    <div className="page" data-layout={layout}>
       <header className="page-heading">
-        <h1>{title}</h1>
+        <div className="page-title">
+          {leading}
+          <h1>{title}</h1>
+        </div>
         {(search || actions) && (
           <div className="page-actions">
             {search && <PageSearch {...search} />}

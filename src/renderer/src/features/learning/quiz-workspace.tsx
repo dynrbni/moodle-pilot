@@ -1,3 +1,4 @@
+import { ArrowRight, CircleCheck, Clock3, Flag } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { maxUploadBytes } from '../../../../shared/learning'
@@ -14,6 +15,8 @@ import type {
 } from '../../../../shared/quiz-workspace'
 import { Button } from '../../components/ui/button'
 import { dateTime } from '../academic/status'
+import { DetailFacts } from './detail'
+import { Progress } from '../academic/records'
 import { TextResponse } from './text-response'
 import { FileList } from './file-list'
 import { EducationalContent, safeEducationalHtml } from './content'
@@ -113,19 +116,25 @@ export default function QuizWorkspace({
     )
   if (review)
     return (
-      <section className="connection-panel">
+      <section className="quiz-review learning-reader">
         <div className="section-toolbar">
-          <h3>Attempt {review.attempt.number} review</h3>
+          <h2>Attempt {review.attempt.number} review</h2>
           <Button type="button" variant="outline" onClick={() => setReview(undefined)}>
             Back to quiz
           </Button>
         </div>
-        <p>Submitted {dateTime(review.attempt.finished)}</p>
-        <p>
-          {review.grade
-            ? `Grade: ${review.grade}${info.maxGrade === undefined ? '' : ` / ${info.maxGrade}`}`
-            : 'Moodle has not released the grade for this attempt.'}
-        </p>
+        <DetailFacts
+          items={[
+            ['Status', 'Submitted'],
+            ['Started', dateTime(review.attempt.started)],
+            ['Finished', dateTime(review.attempt.finished)],
+            [
+              'Released grade',
+              review.grade &&
+                `${review.grade}${info.maxGrade === undefined ? '' : ` / ${info.maxGrade}`}`,
+            ],
+          ]}
+        />
         {review.feedback.map((item, index) => (
           <div key={index}>
             <h4>{item.title}</h4>
@@ -133,7 +142,7 @@ export default function QuizWorkspace({
           </div>
         ))}
         {review.questions.map((question) => (
-          <details key={question.slot}>
+          <details className="learning-panel quiz-review-question" key={question.slot}>
             <summary>
               Question {question.number}
               {question.mark === undefined
@@ -156,47 +165,41 @@ export default function QuizWorkspace({
     )
 
   return (
-    <section className="connection-panel learning-reader">
+    <section className="quiz-detail learning-reader">
       {submitted && (
         <p className="notice" role="status">
           Moodle confirmed submission of attempt {submitted.number}.
         </p>
       )}
-      {info.html && <EducationalContent html={info.html} />}
-      <dl className="details-grid">
-        <div>
-          <dt>Opens</dt>
-          <dd>{dateTime(info.opens)}</dd>
-        </div>
-        <div>
-          <dt>Closes</dt>
-          <dd>{dateTime(info.closes)}</dd>
-        </div>
-        <div>
-          <dt>Time limit</dt>
-          <dd>
-            {info.limit === undefined
-              ? '—'
+      {info.html && (
+        <section className="learning-panel">
+          <EducationalContent html={info.html} />
+        </section>
+      )}
+      <DetailFacts
+        items={[
+          ['Opens', dateTime(info.opens)],
+          ['Closes', dateTime(info.closes)],
+          [
+            'Time limit',
+            info.limit === undefined
+              ? undefined
               : info.limit
                 ? `${Math.ceil(info.limit / 60)} min`
-                : 'None'}
-          </dd>
-        </div>
-        <div>
-          <dt>Attempts allowed</dt>
-          <dd>{info.attemptsAllowed === 0 ? 'Unlimited' : (info.attemptsAllowed ?? '—')}</dd>
-        </div>
-        <div>
-          <dt>Maximum grade</dt>
-          <dd>{info.maxGrade ?? '—'}</dd>
-        </div>
-        <div>
-          <dt>Navigation</dt>
-          <dd>
-            {info.navigation === 'seq' ? 'Sequential' : info.navigation === 'free' ? 'Free' : '—'}
-          </dd>
-        </div>
-      </dl>
+                : 'None',
+          ],
+          ['Attempts allowed', info.attemptsAllowed === 0 ? 'Unlimited' : info.attemptsAllowed],
+          ['Maximum grade', info.maxGrade],
+          [
+            'Navigation',
+            info.navigation === 'seq'
+              ? 'Sequential'
+              : info.navigation === 'free'
+                ? 'Free'
+                : undefined,
+          ],
+        ]}
+      />
       {info.attemptIssue && <p className="notice">{info.attemptIssue}</p>}
       {[...new Set([...info.accessReasons, ...(!unfinished ? info.startReasons : [])])].map(
         (reason) => (
@@ -210,39 +213,60 @@ export default function QuizWorkspace({
           {error}
         </p>
       )}
-      {info.attempts.length > 0 && (
-        <ul className="record-list">
-          {info.attempts.map((item) => (
-            <li key={item.id}>
-              <div>
-                <strong>Attempt {item.number}</strong>
-                <p>
-                  {item.state === 'inprogress'
-                    ? 'In progress'
-                    : item.state === 'finished'
-                      ? 'Submitted'
-                      : item.state}
-                  {item.finished ? ` · ${dateTime(item.finished)}` : ''}
-                </p>
-              </div>
-              {info.canReview && item.state === 'finished' && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() =>
-                    void perform(async () => {
-                      setReview(await run({ kind: 'review', attemptId: item.id }))
-                    })
-                  }
-                >
-                  Review attempt {item.number}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <section className="quiz-attempts" aria-labelledby="quiz-attempts-title">
+        <div className="group-heading">
+          <h2 id="quiz-attempts-title">Your attempts</h2>
+          <span className="group-count">{info.attempts.length}</span>
+        </div>
+        {info.attempts.length ? (
+          <ul className="group-list">
+            {info.attempts.map((item) => (
+              <li className="quiz-attempt-overview" key={item.id}>
+                <header>
+                  <span className="attempt-number">{item.number}</span>
+                  <div>
+                    <strong>Attempt {item.number}</strong>
+                    <span className="learning-status" data-success={item.state === 'finished'}>
+                      {item.state === 'inprogress'
+                        ? 'In progress'
+                        : item.state === 'finished'
+                          ? 'Submitted'
+                          : item.state}
+                    </span>
+                  </div>
+                </header>
+                <DetailFacts
+                  items={[
+                    ['Started', dateTime(item.started)],
+                    ['Finished', dateTime(item.finished)],
+                    [
+                      'Time taken',
+                      item.started && item.finished && item.finished >= item.started
+                        ? `${Math.floor((item.finished - item.started) / 60)}m ${(item.finished - item.started) % 60}s`
+                        : undefined,
+                    ],
+                  ]}
+                />
+                {info.canReview && item.state === 'finished' && (
+                  <Button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void perform(async () => {
+                        setReview(await run({ kind: 'review', attemptId: item.id }))
+                      })
+                    }
+                  >
+                    Review attempt {item.number}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="notice">No attempts yet.</p>
+        )}
+      </section>
       {(info.canStart || info.canResume) && (
         <div className="learning-toolbar">
           {info.password && (
@@ -348,11 +372,18 @@ function AttemptWorkspace({
   const [display, setDisplay] = useState<'questions' | 'summary'>('questions')
   const [summary, setSummary] = useState<QuizSummary>()
   const [confirm, setConfirm] = useState(false)
+  const [summaryFilter, setSummaryFilter] = useState('All')
   const [busy, setBusy] = useState(true)
   const [seconds, setSeconds] = useState<number>()
   const [online, setOnline] = useState(navigator.onLine)
   const [summaryOnly, setSummaryOnly] = useState(attempt.state === 'overdue')
   const gate = useRef(false)
+  const [focusSlot, setFocusSlot] = useState<number>()
+
+  useEffect(() => {
+    if (display !== 'questions' || focusSlot === undefined) return
+    document.getElementById(`quiz-slot-${focusSlot}`)?.focus()
+  }, [display, focusSlot])
   const expired = seconds === 0
 
   useEffect(() => {
@@ -509,10 +540,11 @@ function AttemptWorkspace({
     })
   }
 
-  function goTo(next: number) {
+  function goTo(next: number, slot?: number) {
     void interact(async () => {
       if (!(await flush())) return
       setPage(await run({ kind: 'page', ...credentials, page: next }))
+      setFocusSlot(slot)
       setDisplay('questions')
     })
   }
@@ -530,16 +562,21 @@ function AttemptWorkspace({
   const pageControlsDisabled =
     busy || save === 'reconcile' || save === 'saving' || expired || !online
   return (
-    <section className="connection-panel learning-reader">
-      <div className="learning-toolbar">
-        <strong>Attempt {attempt.number}</strong>
-        <span>{summaryOnly ? 'Overdue' : 'In progress'}</span>
+    <section className="quiz-workspace learning-reader">
+      <header className="learning-toolbar quiz-session-heading">
+        <strong>{info.name}</strong>
+        <span className="learning-status">Attempt {attempt.number}</span>
+        <span className="learning-status" data-success={!summaryOnly}>
+          {summaryOnly ? 'Overdue' : 'In progress'}
+        </span>
         {seconds !== undefined && (
-          <output aria-label="Time remaining">
-            {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+          <output className="quiz-timer" aria-label="Time remaining">
+            <Clock3 size={14} aria-hidden /> {Math.floor(seconds / 60)}:
+            {String(seconds % 60).padStart(2, '0')}
           </output>
         )}
-        <span role="status">
+        <span className="quiz-save-status" role="status">
+          {online && save === 'idle' && !pending && <CircleCheck size={14} aria-hidden />}
           {!online
             ? 'Connection lost'
             : save === 'saving'
@@ -550,7 +587,7 @@ function AttemptWorkspace({
                   ? 'Unsaved changes'
                   : 'All changes saved'}
         </span>
-      </div>
+      </header>
       {error && (
         <p className="notice error-notice" role="alert">
           {error}
@@ -561,110 +598,184 @@ function AttemptWorkspace({
         <p className="notice">Time is up. Moodle will determine the final attempt status.</p>
       )}
       {display === 'questions' && page && (
-        <>
-          {info.navigation === 'free' && (
-            <nav className="learning-toolbar" aria-label="Quiz pages">
-              {Array.from({ length: page.totalPages }, (_, index) => (
+        <div className="quiz-layout">
+          <aside className="learning-panel quiz-position" aria-label="Attempt progress">
+            <h2>Current page</h2>
+            <div>
+              <strong>{String(page.page + 1).padStart(2, '0')}</strong>{' '}
+              <span>of {page.totalPages}</span>
+            </div>
+            <Progress value={((page.page + 1) / page.totalPages) * 100} label="Page progress" />
+            <div className="quiz-position-meta">
+              <span>
+                {page.questions.filter(({ type }) => type !== 'description').length} on this page
+              </span>
+              {attempt.started && <span>Started {dateTime(attempt.started)}</span>}
+            </div>
+          </aside>
+          <div className="quiz-main">
+            {page.questions.map((question) => (
+              <Question
+                key={question.slot}
+                question={question}
+                answer={dirty[question.slot]}
+                disabled={busy || expired || save === 'reconcile'}
+                account={account}
+                location={location}
+                openFile={openFile}
+                change={(value) => change(question, value)}
+              />
+            ))}
+            <div className="learning-toolbar quiz-page-actions">
+              {info.navigation === 'free' && (
                 <Button
-                  key={index}
                   type="button"
                   variant="outline"
-                  aria-current={index === page.page ? 'page' : undefined}
-                  disabled={pageControlsDisabled || index === page.page}
-                  onClick={() => goTo(index)}
+                  disabled={pageControlsDisabled || page.page === 0}
+                  onClick={() => goTo(page.page - 1)}
                 >
-                  {index + 1}
+                  Previous page
                 </Button>
-              ))}
-            </nav>
-          )}
-          {page.questions.map((question) => (
-            <Question
-              key={question.slot}
-              question={question}
-              answer={dirty[question.slot]}
-              disabled={busy || expired || save === 'reconcile'}
-              account={account}
-              location={location}
-              openFile={openFile}
-              change={(value) => change(question, value)}
-            />
-          ))}
-          <div className="learning-toolbar">
+              )}
+              {pending && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={pageControlsDisabled}
+                  onClick={() => void flush()}
+                >
+                  Save answers
+                </Button>
+              )}
+              {page.next >= 0 && (
+                <Button
+                  type="button"
+                  disabled={pageControlsDisabled}
+                  onClick={() => goTo(page.next)}
+                >
+                  Next page <ArrowRight size={14} aria-hidden />
+                </Button>
+              )}
+            </div>
+          </div>
+          <aside className="quiz-side">
             {info.navigation === 'free' && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={pageControlsDisabled || page.page === 0}
-                onClick={() => goTo(page.page - 1)}
-              >
-                Previous page
-              </Button>
-            )}
-            {page.next >= 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={pageControlsDisabled}
-                onClick={() => goTo(page.next)}
-              >
-                Next page
-              </Button>
-            )}
-            {pending && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={pageControlsDisabled}
-                onClick={() => void flush()}
-              >
-                Save answers
-              </Button>
+              <nav className="learning-panel quiz-navigation" aria-label="Quiz pages">
+                <h2>Quiz pages</h2>
+                <div>
+                  {Array.from({ length: page.totalPages }, (_, index) => (
+                    <Button
+                      key={index}
+                      type="button"
+                      variant="outline"
+                      aria-current={index === page.page ? 'page' : undefined}
+                      disabled={pageControlsDisabled || index === page.page}
+                      onClick={() => goTo(index)}
+                    >
+                      {index + 1}
+                    </Button>
+                  ))}
+                </div>
+              </nav>
             )}
             {(info.navigation === 'free' || page.next < 0 || expired) && (
-              <Button
-                type="button"
-                disabled={busy || save === 'saving' || !online}
-                onClick={finish}
-              >
-                Finish attempt…
-              </Button>
+              <div className="learning-panel quiz-finish">
+                <p>Review your responses before submitting.</p>
+                <Button
+                  type="button"
+                  disabled={busy || save === 'saving' || !online}
+                  onClick={finish}
+                >
+                  Finish attempt… <ArrowRight size={14} aria-hidden />
+                </Button>
+              </div>
             )}
-          </div>
-        </>
+          </aside>
+        </div>
       )}
       {display === 'summary' && summary && (
-        <section className="connection-panel" aria-label="Submission summary">
-          <h3>Submission summary</h3>
+        <section className="quiz-summary" aria-label="Submission summary">
+          <header className="section-toolbar">
+            <h2>Submission summary</h2>
+            <span className="muted">
+              {attempt.started && `Started ${dateTime(attempt.started)}`}
+            </span>
+          </header>
           {summary.questions.length > 0 && (
             <>
-              <p>
-                {summary.questions.length} questions ·{' '}
-                {summary.questions.filter(({ flagged }) => flagged).length} flagged
-                {summary.unanswered === undefined
-                  ? ''
-                  : ` · ${summary.questions.length - summary.unanswered} answered · ${summary.unanswered} unanswered`}
-              </p>
-              <ul className="record-list">
-                {summary.questions.map((question) => (
-                  <li key={question.slot}>
-                    <span>
-                      Question {question.number} · {question.status}
-                      {question.flagged ? ' · Flagged' : ''}
-                    </span>
-                    {info.navigation === 'free' && !expired && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={pageControlsDisabled}
-                        onClick={() => goTo(question.page)}
-                      >
-                        Go to question {question.number}
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <DetailFacts
+                className="quiz-summary-metrics"
+                items={[
+                  ['Questions', summary.questions.length],
+                  [
+                    'Answered',
+                    summary.unanswered === undefined
+                      ? undefined
+                      : summary.questions.length - summary.unanswered,
+                  ],
+                  ['Unanswered', summary.unanswered],
+                  ['Flagged', summary.questions.filter(({ flagged }) => flagged).length],
+                ]}
+              />
+              {summary.questions.some(({ answered }) => answered !== undefined) && (
+                <div className="segmented" role="group" aria-label="Filter questions">
+                  {['All', 'Answered', 'Unanswered', 'Flagged'].map((filter) => (
+                    <button
+                      key={filter}
+                      type="button"
+                      aria-pressed={summaryFilter === filter}
+                      onClick={() => setSummaryFilter(filter)}
+                    >
+                      {filter}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {(() => {
+                const questions = summary.questions.filter(
+                  (question) =>
+                    summaryFilter === 'All' ||
+                    (summaryFilter === 'Flagged' && question.flagged) ||
+                    (summaryFilter === 'Answered' && question.answered === true) ||
+                    (summaryFilter === 'Unanswered' && question.answered === false),
+                )
+                if (!questions.length)
+                  return <p className="notice">No questions match this filter.</p>
+                return (
+                  <ul className="group-list quiz-summary-list">
+                    {questions.map((question) => (
+                      <li key={question.slot}>
+                        <span className="attempt-number">{question.number}</span>
+                        <div>
+                          <strong>{question.prompt || `Question ${question.number}`}</strong>
+                          <span className="muted">
+                            Page {question.page + 1}
+                            {question.flagged && ' · Flagged'}
+                          </span>
+                        </div>
+                        {question.flagged && (
+                          <Flag size={14} className="quiz-flag-icon" aria-hidden />
+                        )}
+                        <span className="learning-status" data-success={question.answered === true}>
+                          {question.status}
+                        </span>
+                        {info.navigation === 'free' && !expired && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            aria-label={`Go to question ${question.number}`}
+                            disabled={pageControlsDisabled}
+                            onClick={() => goTo(question.page, question.slot)}
+                          >
+                            <ArrowRight size={14} aria-hidden />
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )
+              })()}
             </>
           )}
           {pending && (
@@ -707,7 +818,7 @@ function AttemptWorkspace({
               </div>
             </div>
           ) : (
-            <div className="learning-toolbar">
+            <div className="learning-toolbar quiz-summary-actions">
               {page && !summaryOnly && (
                 <Button type="button" variant="outline" onClick={() => setDisplay('questions')}>
                   Back to questions
@@ -808,6 +919,15 @@ function Question({
   change: (value: { name: string; value: string } | boolean | File[]) => void
 }) {
   const values = answer?.values ?? question.values
+  const typeLabel: Record<string, string> = {
+    multichoice: 'Multiple choice',
+    truefalse: 'True or false',
+    shortanswer: 'Short answer',
+    numerical: 'Numerical answer',
+    essay: 'Essay',
+    match: 'Matching',
+    description: 'Information',
+  }
   const [fileError, setFileError] = useState('')
   const fileLimits = question.attachments
   const attachments = answer?.files ?? []
@@ -820,171 +940,191 @@ function Question({
   )
   const educational = { account, location, files: question.files, openFile: openMedia }
   return (
-    <fieldset className="connection-panel quiz-question" disabled={disabled}>
-      <legend>
+    <fieldset
+      id={`quiz-slot-${question.slot}`}
+      tabIndex={-1}
+      className="quiz-question"
+      disabled={disabled}
+    >
+      <legend className="sr-only">
         {question.type === 'description' ? 'Information' : `Question ${question.number}`}
       </legend>
-      <EducationalContent html={question.html} {...educational} />
-      {question.unsupported && (
-        <p className="notice">
-          {question.type} · {question.unsupported} You can continue with other questions where
-          Moodle allows it.
-        </p>
-      )}
-      {question.controls.map((control, index) => {
-        const update = (value: string) => change({ name: control.name, value })
-        const current = values[control.name] ?? ''
-        const label =
-          control.label || (control.kind === 'select' ? `Choice ${index + 1}` : 'Answer')
-        if (control.kind === 'radio') {
-          const clear = control.clearChoice
-          const hasSelection = control.options.some((option) => option.value === current)
-          return (
-            <div key={control.name} role="group" aria-label="Choose one answer">
-              {control.options.map((option) => (
-                <label key={option.value} className="quiz-choice">
-                  <input
-                    type="radio"
-                    name={control.name}
-                    checked={current === option.value}
-                    onChange={() => update(option.value)}
-                  />
-                  <EducationalContent html={option.html} {...educational} />
-                </label>
-              ))}
-              {clear && (
-                <Button
-                  className="quiz-clear-choice"
-                  type="button"
-                  variant="ghost"
-                  disabled={!hasSelection}
-                  onClick={() => update(clear.value)}
+      <header className="quiz-question-heading">
+        <strong>{typeLabel[question.type] ?? question.type}</strong>
+        {question.type !== 'description' && (
+          <span className="learning-status">Question {question.number}</span>
+        )}
+        {question.status && <small>{question.status}</small>}
+      </header>
+      <div className="quiz-question-body">
+        <EducationalContent html={question.html} {...educational} />
+        {question.unsupported && (
+          <p className="notice">
+            {question.type} · {question.unsupported} You can continue with other questions where
+            Moodle allows it.
+          </p>
+        )}
+        {question.controls.map((control, index) => {
+          const update = (value: string) => change({ name: control.name, value })
+          const current = values[control.name] ?? ''
+          const label =
+            control.label || (control.kind === 'select' ? `Choice ${index + 1}` : 'Answer')
+          if (control.kind === 'radio') {
+            const clear = control.clearChoice
+            const hasSelection = control.options.some((option) => option.value === current)
+            return (
+              <div
+                key={control.name}
+                className="quiz-options"
+                role="group"
+                aria-label="Choose one answer"
+              >
+                {control.options.map((option) => (
+                  <label key={option.value} className="quiz-choice">
+                    <input
+                      type="radio"
+                      name={control.name}
+                      checked={current === option.value}
+                      onChange={() => update(option.value)}
+                    />
+                    <EducationalContent html={option.html} {...educational} />
+                  </label>
+                ))}
+                {clear && (
+                  <Button
+                    className="quiz-clear-choice"
+                    type="button"
+                    variant="ghost"
+                    disabled={!hasSelection}
+                    onClick={() => update(clear.value)}
+                  >
+                    {clear.label}
+                  </Button>
+                )}
+              </div>
+            )
+          }
+          if (control.kind === 'checkbox')
+            return (
+              <label key={control.name} className="quiz-choice">
+                <input
+                  type="checkbox"
+                  checked={current === control.value}
+                  onChange={(event) =>
+                    update(event.target.checked ? control.value : control.unchecked)
+                  }
+                />
+                <EducationalContent html={control.label} {...educational} />
+              </label>
+            )
+          if (control.kind === 'select')
+            return (
+              <label key={control.name} className="quiz-choice">
+                {label}
+                <select
+                  className="learning-field"
+                  value={current}
+                  onChange={(event) => update(event.target.value)}
                 >
-                  {clear.label}
-                </Button>
-              )}
-            </div>
-          )
-        }
-        if (control.kind === 'checkbox')
-          return (
-            <label key={control.name} className="quiz-choice">
-              <input
-                type="checkbox"
-                checked={current === control.value}
-                onChange={(event) =>
-                  update(event.target.checked ? control.value : control.unchecked)
-                }
-              />
-              <EducationalContent html={control.label} {...educational} />
-            </label>
-          )
-        if (control.kind === 'select')
+                  {control.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.html}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )
+          if (control.kind === 'essay') {
+            const text =
+              control.format === '1'
+                ? (new DOMParser().parseFromString(safeEducationalHtml(current), 'text/html').body
+                    .textContent ?? '')
+                : current
+            return (
+              <div key={control.name}>
+                <TextResponse
+                  value={current}
+                  label={label}
+                  html={control.format === '1'}
+                  maxLength={150_000}
+                  rows={7}
+                  change={update}
+                />
+                <small>
+                  {text.trim().split(/\s+/u).filter(Boolean).length} words · {text.length}{' '}
+                  characters
+                </small>
+              </div>
+            )
+          }
           return (
             <label key={control.name} className="quiz-choice">
               {label}
-              <select
+              <input
                 className="learning-field"
+                type="text"
                 value={current}
                 onChange={(event) => update(event.target.value)}
-              >
-                {control.options.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.html}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
           )
-        if (control.kind === 'essay') {
-          const text =
-            control.format === '1'
-              ? (new DOMParser().parseFromString(safeEducationalHtml(current), 'text/html').body
-                  .textContent ?? '')
-              : current
-          return (
-            <div key={control.name}>
-              <TextResponse
-                value={current}
-                label={label}
-                html={control.format === '1'}
-                maxLength={150_000}
-                rows={7}
-                change={update}
+        })}
+        {fileLimits && !question.unsupported && (
+          <div className="learning-reader">
+            <FileList title="Saved essay attachments" files={fileLimits.existing} open={openFile} />
+            <label>
+              Essay attachments{' '}
+              <input
+                type="file"
+                multiple
+                accept={fileLimits.types
+                  .filter((type) => type.startsWith('.') || type.includes('/'))
+                  .join(',')}
+                onChange={(event) => {
+                  const files = Array.from(event.target.files ?? [])
+                  event.target.value = ''
+                  if (
+                    files.length > fileLimits.max ||
+                    files.some((file) => !file.size || file.size > fileLimits.bytes) ||
+                    files.reduce((sum, file) => sum + file.size, 0) > maxUploadBytes
+                  ) {
+                    setFileError(
+                      `Choose up to ${fileLimits.max} files, each up to ${fileSize(fileLimits.bytes)}.`,
+                    )
+                    return
+                  }
+                  setFileError('')
+                  change(files)
+                }}
               />
-              <small>
-                {text.trim().split(/\s+/u).filter(Boolean).length} words · {text.length} characters
-              </small>
-            </div>
-          )
-        }
-        return (
-          <label key={control.name} className="quiz-choice">
-            {label}
+            </label>
+            {attachments.length > 0 && (
+              <p>
+                {attachments.map((file) => file.name).join(', ')}
+                {fileLimits.existing.length ? ' · Replaces saved files' : ''}{' '}
+                <Button type="button" variant="ghost" onClick={() => change([])}>
+                  Clear selection
+                </Button>
+              </p>
+            )}
+            {fileError && (
+              <p role="alert" className="notice error-notice">
+                {fileError}
+              </p>
+            )}
+          </div>
+        )}
+        {question.flaggable && !question.unsupported && (
+          <label className="quiz-flag-control">
             <input
-              className="learning-field"
-              type="text"
-              value={current}
-              onChange={(event) => update(event.target.value)}
+              type="checkbox"
+              checked={answer?.flagged ?? question.flagged}
+              onChange={(event) => change(event.target.checked)}
             />
+            Flag for review
           </label>
-        )
-      })}
-      {fileLimits && !question.unsupported && (
-        <div className="learning-reader">
-          <FileList title="Saved essay attachments" files={fileLimits.existing} open={openFile} />
-          <label>
-            Essay attachments{' '}
-            <input
-              type="file"
-              multiple
-              accept={fileLimits.types
-                .filter((type) => type.startsWith('.') || type.includes('/'))
-                .join(',')}
-              onChange={(event) => {
-                const files = Array.from(event.target.files ?? [])
-                event.target.value = ''
-                if (
-                  files.length > fileLimits.max ||
-                  files.some((file) => !file.size || file.size > fileLimits.bytes) ||
-                  files.reduce((sum, file) => sum + file.size, 0) > maxUploadBytes
-                ) {
-                  setFileError(
-                    `Choose up to ${fileLimits.max} files, each up to ${fileSize(fileLimits.bytes)}.`,
-                  )
-                  return
-                }
-                setFileError('')
-                change(files)
-              }}
-            />
-          </label>
-          {attachments.length > 0 && (
-            <p>
-              {attachments.map((file) => file.name).join(', ')}
-              {fileLimits.existing.length ? ' · Replaces saved files' : ''}{' '}
-              <Button type="button" variant="ghost" onClick={() => change([])}>
-                Clear selection
-              </Button>
-            </p>
-          )}
-          {fileError && (
-            <p role="alert" className="notice error-notice">
-              {fileError}
-            </p>
-          )}
-        </div>
-      )}
-      {question.flaggable && !question.unsupported && (
-        <label className="quiz-choice">
-          <input
-            type="checkbox"
-            checked={answer?.flagged ?? question.flagged}
-            onChange={(event) => change(event.target.checked)}
-          />
-          Flag for review
-        </label>
-      )}
+        )}
+      </div>
     </fieldset>
   )
 }

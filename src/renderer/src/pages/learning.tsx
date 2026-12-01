@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useCallback, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -5,7 +6,8 @@ import type { ActivityLocation, LearningActivity, LearningFile } from '../../../
 import { Button } from '../components/ui/button'
 import { Page } from '../components/page'
 import { useAcademic } from '../features/academic/hooks'
-import { learningData } from '../features/learning/files'
+import { ActivityBreadcrumbs, activityType } from '../features/learning/detail'
+import { fileKind, fileSize, learningData } from '../features/learning/files'
 import { EducationalContent } from '../features/learning/content'
 import { FileList } from '../features/learning/file-list'
 import { BookReader } from '../features/learning/book-reader'
@@ -34,21 +36,24 @@ export default function Learning() {
       : undefined)
   const valid = [courseId, moduleId].every((id) => Number.isSafeInteger(id) && id > 0)
   return (
-    <Page title={module?.name ?? 'Learning activity'}>
-      <div className="section-toolbar">
-        <Button variant="outline" asChild>
-          <Link to={valid ? `/courses/${courseId}` : '/courses'}>
-            {course?.name ?? 'Back to courses'}
+    <Page
+      layout="learning"
+      title={module?.name ?? 'Learning activity'}
+      leading={
+        <Button variant="outline" size="icon" asChild>
+          <Link to={valid ? `/courses/${courseId}` : '/courses'} aria-label="Back to course">
+            <ArrowLeft size={15} aria-hidden />
           </Link>
         </Button>
-      </div>
+      }
+    >
       {account && valid ? (
         <ActivityWorkspace
           key={`${account.id}:${courseId}:${moduleId}`}
           account={account.id}
           location={{ courseId, moduleId }}
           knownType={type}
-          knownName={module?.name}
+          courseName={course?.name}
         />
       ) : (
         <p className="notice">
@@ -63,12 +68,12 @@ function ActivityWorkspace({
   account,
   location,
   knownType,
-  knownName,
+  courseName,
 }: {
   account: string
   location: ActivityLocation
   knownType?: string
-  knownName?: string
+  courseName?: string
 }) {
   const query = useQuery({
     queryKey: ['learning', account, location.courseId, location.moduleId],
@@ -97,17 +102,17 @@ function ActivityWorkspace({
       </section>
     )
 
-  return <ActivityContents account={account} activity={query.data} knownName={knownName} />
+  return <ActivityContents account={account} activity={query.data} courseName={courseName} />
 }
 
 function ActivityContents({
   account,
   activity,
-  knownName,
+  courseName,
 }: {
   account: string
   activity: LearningActivity
-  knownName?: string
+  courseName?: string
 }) {
   const navigate = useNavigate()
   const [file, setSelected] = useState<LearningFile>()
@@ -126,16 +131,24 @@ function ActivityContents({
   )
   const chapterIds = new Set(activity.chapters?.map(({ fileId }) => fileId))
   const files = activity.files.filter((item) => !chapterIds.has(item.id))
+  const primaryFile = activity.type === 'resource' ? files[0] : undefined
+  const { icon: Icon, label } = activityType(activity.type)
   return (
     <>
-      <div className="section-toolbar">
-        {knownName === activity.name ? null : <h2>{activity.name}</h2>}
-        <span>{activity.section}</span>
-      </div>
-      {activity.offline && (
-        <p className="notice" role="status">
-          Offline · Showing cached learning material
-        </p>
+      {!file && (
+        <>
+          <ActivityBreadcrumbs
+            courseId={activity.courseId}
+            course={courseName}
+            section={activity.section}
+            type={activity.type}
+          />
+          {activity.offline && (
+            <p className="notice" role="status">
+              Offline · Showing cached learning material
+            </p>
+          )}
+        </>
       )}
       {file && (
         <ResourceViewer
@@ -167,6 +180,28 @@ function ActivityContents({
           </Suspense>
         ) : (
           <>
+            <header className="activity-hero group-list">
+              <span className="activity-icon">
+                <Icon size={22} aria-hidden />
+              </span>
+              <div>
+                <h2>{primaryFile?.name ?? activity.name}</h2>
+                <p>
+                  {[
+                    primaryFile ? fileKind(primaryFile).toUpperCase() : label,
+                    primaryFile?.size === undefined ? undefined : fileSize(primaryFile.size),
+                    primaryFile?.cached ? 'Cached offline' : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              </div>
+              {primaryFile && (
+                <Button type="button" onClick={() => setSelected(primaryFile)}>
+                  Open file
+                </Button>
+              )}
+            </header>
             {activity.html && (
               <EducationalContent
                 html={activity.html}

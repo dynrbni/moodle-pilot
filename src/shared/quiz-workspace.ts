@@ -132,7 +132,15 @@ export interface QuizPage {
 }
 
 export interface QuizSummary {
-  questions: { slot: number; number: string; page: number; status: string; flagged: boolean }[]
+  questions: {
+    slot: number
+    number: string
+    page: number
+    status: string
+    flagged: boolean
+    answered?: boolean
+    prompt?: string
+  }[]
   unanswered?: number
   end?: number
   serverNow: number

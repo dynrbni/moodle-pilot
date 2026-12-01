@@ -1,24 +1,15 @@
 import '../styles/learning.css'
+import { ArrowLeft, ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { CourseCard, Progress } from '../features/academic/records'
+import { CourseCard, CourseDot, Progress } from '../features/academic/records'
 import { AcademicPage } from '../features/academic/components'
 import { CompletionButton, CourseExtras } from '../features/learning/course-extras'
+import { activityType } from '../features/learning/detail'
 import { dateTime } from '../features/academic/status'
 import { nativeActivityTypes } from '../../../shared/learning'
 import { moodleMessages } from '../features/accounts/accounts'
 import { Button } from '../components/ui/button'
-
-const labels: Record<string, string> = {
-  assign: 'Assignment',
-  quiz: 'Quiz',
-  resource: 'File',
-  url: 'Link',
-  page: 'Page',
-  book: 'Book',
-  label: 'Text and media',
-  folder: 'Files',
-}
 
 export default function Courses() {
   const { courseId } = useParams()
@@ -27,6 +18,15 @@ export default function Courses() {
     <AcademicPage
       title={courseId ? 'Course details' : 'Courses'}
       section="courses"
+      leading={
+        courseId && (
+          <Button asChild variant="outline" size="icon">
+            <Link to="/courses" aria-label="Back to courses">
+              <ArrowLeft size={15} aria-hidden />
+            </Link>
+          </Button>
+        )
+      }
       search={
         courseId ? undefined : { label: 'Search courses', value: search, onChange: setSearch }
       }
@@ -53,12 +53,33 @@ export default function Courses() {
             .sort((a, b) => (a.date ?? 0) - (b.date ?? 0))
           return (
             <>
-              <div className="section-toolbar">
+              <header className="course-hero">
+                <span className="course-chip">
+                  <CourseDot id={course.id} />
+                  {course.shortName}
+                </span>
                 <h2>{course.name}</h2>
-                <Button variant="outline" asChild>
-                  <Link to="/courses">All courses</Link>
-                </Button>
-              </div>
+                <div className="course-hero-meta">
+                  {course.sections && <span>{course.sections.length} sections</span>}
+                  {course.sections && (
+                    <span>
+                      {course.sections.reduce(
+                        (count, section) => count + section.modules.length,
+                        0,
+                      )}{' '}
+                      activities
+                    </span>
+                  )}
+                  {course.completed === true && <span>Course complete</span>}
+                </div>
+                {course.summary && <p className="academic-description">{course.summary}</p>}
+                {course.progress !== undefined && (
+                  <div className="course-detail-progress">
+                    <Progress value={course.progress} label="Course completion" />
+                    <span>{Math.round(course.progress)}% complete</span>
+                  </div>
+                )}
+              </header>
               {account?.capabilities.includes('core_enrol_get_users_courses') && (
                 <CourseExtras
                   key={account.id + ':' + course.id}
@@ -66,17 +87,10 @@ export default function Courses() {
                   course={course.id}
                 />
               )}
-              {course.summary && <p className="academic-description">{course.summary}</p>}
-              {course.completed === true && <p>Course complete</p>}
-              {course.progress !== undefined && (
-                <div className="course-detail-progress">
-                  <Progress value={course.progress} label="Course completion" />
-                  <span>{Math.round(course.progress)}% complete</span>
-                </div>
-              )}
               {deadlineList.length > 0 && (
-                <details className="connection-panel course-section">
+                <details className="course-section">
                   <summary>
+                    <ChevronDown size={15} aria-hidden />
                     <strong>Upcoming deadlines</strong>
                     <span>{deadlineList.length}</span>
                   </summary>
@@ -100,61 +114,74 @@ export default function Courses() {
               )}
               {course.sections?.length
                 ? course.sections.map((section) => (
-                    <details open key={section.id} className="connection-panel course-section">
+                    <details open key={section.id} className="course-section">
                       <summary>
+                        <ChevronDown size={15} aria-hidden />
                         <strong>{section.name}</strong>
                         <span>
                           {section.modules.length} activities
                           {section.visible === false ? ' · Hidden from learners' : ''}
                         </span>
                       </summary>
-                      {section.summary && <p className="academic-description">{section.summary}</p>}
-                      {!section.modules.length && <p>No activities in this section.</p>}
+                      {section.summary && (
+                        <p className="course-section-description">{section.summary}</p>
+                      )}
+                      {!section.modules.length && (
+                        <p className="course-section-description">No activities in this section.</p>
+                      )}
                       <ul className="record-list">
-                        {section.modules.map((module) => (
-                          <li key={module.id}>
-                            <div>
-                              <strong>{module.name}</strong>
-                              <p>
-                                {labels[module.type] ?? module.type}
-                                {module.completed ? ' · Complete' : ''}
-                              </p>
-                              {!module.available && (
-                                <p>{module.restriction || 'Restricted in Moodle'}</p>
-                              )}
-                            </div>
-                            {module.available &&
-                              (nativeActivityTypes.some((type) => type === module.type) ? (
-                                <Button variant="outline" asChild>
-                                  <Link
-                                    to={`/courses/${course.id}/activity/${module.id}`}
-                                    aria-label={`Open ${module.name}`}
-                                  >
-                                    Open
-                                  </Link>
-                                </Button>
-                              ) : (
-                                <small>
-                                  {module.type === 'url'
-                                    ? 'External link'
-                                    : 'Native access unavailable'}
-                                </small>
-                              ))}
-                            {module.available &&
-                              module.completionTracking === 1 &&
-                              account?.capabilities.includes(
-                                'core_completion_update_activity_completion_status_manually',
-                              ) && (
-                                <CompletionButton
-                                  key={account.id}
-                                  account={account.id}
-                                  course={course.id}
-                                  module={module.id}
-                                  completed={module.completed === true}
-                                />
-                              )}
-                          </li>
-                        ))}
+                        {section.modules.map((module) => {
+                          const { label, icon: Icon } = activityType(module.type)
+                          return (
+                            <li key={module.id}>
+                              <div className="learning-file-label">
+                                <span className="activity-icon">
+                                  <Icon size={16} aria-hidden />
+                                </span>
+                                <div>
+                                  <strong>{module.name}</strong>
+                                  <p>
+                                    {label}
+                                    {module.completed ? ' · Complete' : ''}
+                                  </p>
+                                  {!module.available && (
+                                    <p>{module.restriction || 'Restricted in Moodle'}</p>
+                                  )}
+                                </div>
+                              </div>
+                              {module.available &&
+                                (nativeActivityTypes.some((type) => type === module.type) ? (
+                                  <Button variant="outline" asChild>
+                                    <Link
+                                      to={`/courses/${course.id}/activity/${module.id}`}
+                                      aria-label={`Open ${module.name}`}
+                                    >
+                                      Open
+                                    </Link>
+                                  </Button>
+                                ) : (
+                                  <small>
+                                    {module.type === 'url'
+                                      ? 'External link'
+                                      : 'Native access unavailable'}
+                                  </small>
+                                ))}
+                              {module.available &&
+                                module.completionTracking === 1 &&
+                                account?.capabilities.includes(
+                                  'core_completion_update_activity_completion_status_manually',
+                                ) && (
+                                  <CompletionButton
+                                    key={account.id}
+                                    account={account.id}
+                                    course={course.id}
+                                    module={module.id}
+                                    completed={module.completed === true}
+                                  />
+                                )}
+                            </li>
+                          )
+                        })}
                       </ul>
                     </details>
                   ))
