@@ -58,7 +58,7 @@ test('connects, switches, verifies, reconnects and removes Moodle accounts', asy
     app = await electron.launch({ args })
     page = await app.firstWindow()
     await expect(page.getByRole('heading', { name: 'Welcome, Fixture Learner' })).toBeVisible()
-    await page.getByRole('link', { name: 'Manage Moodle connection' }).click()
+    await page.getByRole('link', { name: 'Manage account' }).click()
     const restored = page
       .getByRole('listitem')
       .filter({ has: page.getByRole('heading', { name: 'Fixture Learner' }) })

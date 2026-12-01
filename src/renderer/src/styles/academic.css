@@ -446,3 +446,8 @@ summary {
   font-size: 12px;
   font-weight: 600;
 }
+
+.overview-metric-note {
+  display: block;
+  color: var(--secondary);
+}

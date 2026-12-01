@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { startMoodleFixture } from '../fixtures/moodle'
 
 async function connect(page: Page, server: string, username: string, displayName: string) {
-  await page.getByRole('link', { name: 'Connections', exact: true }).click()
+  await page.getByRole('link', { name: 'Account', exact: true }).click()
   await page.getByRole('button', { name: 'Add Moodle account' }).click()
   await page.getByLabel('Moodle server URL').fill(server)
   await page.getByLabel('Username').fill(username)

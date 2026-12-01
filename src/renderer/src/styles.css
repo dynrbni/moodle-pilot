@@ -122,14 +122,16 @@ button:disabled {
 }
 
 .workspace-account {
-  margin-top: 22px;
-  padding: 12px 2px 0;
-  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 0 2px;
   overflow-wrap: anywhere;
 }
 
 .workspace-account h2 {
-  font-size: 13px;
+  font-size: clamp(24px, 3vw, 32px);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
 }
 
 .section-toolbar {

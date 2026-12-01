@@ -45,15 +45,21 @@ export function academicCounts(snapshot: AcademicSnapshot | undefined, now: numb
   const assignments = snapshot?.assignments
   const quizzes = snapshot?.quizzes
 
+  const knownAssignments = assignments?.items.filter(({ status }) => status !== undefined) ?? []
+  const assignmentsPartial = Boolean(
+    assignments &&
+    (assignments.state === 'partial' || knownAssignments.length < assignments.items.length),
+  )
+  const hasAssignmentCount =
+    hasAcademicData(assignments) && (!assignmentsPartial || knownAssignments.length > 0)
+
   return {
-    assignments:
-      hasAcademicData(assignments) &&
-      assignments?.state !== 'partial' &&
-      assignments?.items.every(({ status }) => status !== undefined)
-        ? assignments.items.filter((item) =>
-            ['Available', 'In progress', 'Overdue'].includes(assignmentStatus(item, now)),
-          ).length
-        : undefined,
+    assignments: hasAssignmentCount
+      ? knownAssignments.filter((item) =>
+          ['Available', 'In progress', 'Overdue'].includes(assignmentStatus(item, now)),
+        ).length
+      : undefined,
+    assignmentsPartial: hasAssignmentCount && assignmentsPartial,
     quizzes:
       hasAcademicData(quizzes) &&
       quizzes?.state !== 'partial' &&

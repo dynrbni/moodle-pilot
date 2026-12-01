@@ -12,7 +12,7 @@ test('shows per-service diagnostics and copies only sanitized results', async ({
   })
   try {
     const page = await app.firstWindow()
-    await page.getByRole('link', { name: 'Connections', exact: true }).click()
+    await page.getByRole('link', { name: 'Account', exact: true }).click()
     await page.getByRole('button', { name: 'Add Moodle account' }).click()
     await page.getByLabel('Moodle server URL').fill(fixture.url)
     await page.getByLabel('Username').fill('fixture-learner')

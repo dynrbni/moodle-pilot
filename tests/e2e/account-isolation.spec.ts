@@ -3,7 +3,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { startMoodleFixture } from '../fixtures/moodle'
 
 async function connect(page: Page, server: string) {
-  await page.getByRole('link', { name: 'Connections', exact: true }).click()
+  await page.getByRole('link', { name: 'Account', exact: true }).click()
   await page.getByRole('button', { name: 'Add Moodle account' }).click()
   await page.getByLabel('Moodle server URL').fill(server)
   await page.getByLabel('Username').fill('fixture-learner')
@@ -14,13 +14,18 @@ async function connect(page: Page, server: string) {
 }
 
 async function useAccount(page: Page, server: string) {
-  await page.getByRole('link', { name: 'Connections', exact: true }).click()
-  await page
-    .getByRole('listitem')
-    .filter({ hasText: server })
-    .getByRole('button', { name: 'Use account' })
+  const trigger = page.getByRole('button', { name: /^Switch Moodle account/ })
+  await trigger.click()
+  const popup = page.getByRole('group', { name: 'Moodle accounts' })
+  await expect(popup).toBeVisible()
+  const triggerBox = await trigger.boundingBox()
+  const popupBox = await popup.boundingBox()
+  expect(popupBox!.y + popupBox!.height).toBeLessThan(triggerBox!.y)
+  await popup
+    .getByRole('button')
+    .filter({ hasText: new URL(server).host })
     .click()
-  await expect(page.getByText('Active · Signed in', { exact: false }).last()).toBeVisible()
+  await expect(popup).toBeHidden()
 }
 
 test('isolates matching Moodle resource IDs across hosts, switches during a request, and restores the matching cache', async ({}, testInfo) => {
@@ -29,6 +34,7 @@ test('isolates matching Moodle resource IDs across hosts, switches during a requ
     courseName: 'Fixture Remote Biology',
     variant: true,
     detailFailure: true,
+    assignmentRestrictions: true,
   })
   const args = ['.', `--user-data-dir=${testInfo.outputPath('profile')}`]
   let app: ElectronApplication | undefined
@@ -46,6 +52,13 @@ test('isolates matching Moodle resource IDs across hosts, switches during a requ
     await expect(page.getByRole('link', { name: 'Fixture Remote Biology' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Fixture Local Biology' })).toHaveCount(0)
     await expect(page.getByText('Some Moodle data could not update')).toBeVisible()
+    await page.getByRole('link', { name: 'Overview', exact: true }).click()
+    const welcome = page.getByRole('heading', { name: 'Welcome, Fixture Learner' })
+    await expect(welcome).toHaveCSS('font-size', '32px')
+    const metrics = page.getByRole('list', { name: 'Academic summary' })
+    await expect(metrics.getByRole('link', { name: /Pending assignments/ })).toContainText('1+')
+    await expect(metrics.getByText('Partial Moodle data')).toBeVisible()
+    expect((await welcome.boundingBox())!.y).toBeLessThan((await metrics.boundingBox())!.y)
     await page.getByRole('link', { name: 'Assignments', exact: true }).click()
     await expect(page.getByText('Field notes', { exact: true })).toBeVisible()
 

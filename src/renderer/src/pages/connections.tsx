@@ -66,7 +66,7 @@ export default function Connections() {
   }
 
   return (
-    <Page title="Connections">
+    <Page title="Account">
       {mutation.isError && (
         <p className="notice error-notice" role="alert" tabIndex={-1} ref={lastError}>
           {mutation.error.message}

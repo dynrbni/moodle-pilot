@@ -8,7 +8,7 @@ import {
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
-  Plug,
+  CircleUserRound,
   Settings2,
 } from 'lucide-react'
 import { lazy, Suspense } from 'react'
@@ -17,6 +17,7 @@ import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { Button } from './components/ui/button'
 import { useAcademic, useAcademicLifecycle, useClock } from './features/academic/hooks'
 import { academicCounts } from './features/academic/status'
+import { AccountSwitcher } from './features/accounts/account-switcher'
 import { diagnosticsPath } from './features/accounts/diagnostics-route'
 import { Overview } from './pages/overview'
 import { usePreferences } from './preferences'
@@ -51,7 +52,7 @@ const navigationGroups = [
   {
     name: 'App',
     links: [
-      { name: 'Connections', to: '/connections', icon: Plug, Page: Connections },
+      { name: 'Account', to: '/connections', icon: CircleUserRound, Page: Connections },
       { name: 'Settings', to: '/settings', icon: Settings2, Page: Settings },
     ],
   },
@@ -72,7 +73,7 @@ export function App() {
     staleTime: Infinity,
     retry: false,
   })
-  const { account, data } = useAcademic()
+  const { accounts, account, data } = useAcademic()
   const now = useClock()
   const counts = academicCounts(data.data?.snapshot, now)
   const SidebarIcon = collapsed ? PanelLeftOpen : PanelLeftClose
@@ -115,6 +116,7 @@ export function App() {
                       {typeof count === 'number' && count > 0 && (
                         <span className="nav-count" aria-hidden>
                           {count}
+                          {to === '/assignments' && counts.assignmentsPartial ? '+' : ''}
                         </span>
                       )}
                     </NavLink>
@@ -143,21 +145,8 @@ export function App() {
               <SidebarIcon size={19} aria-hidden />
             </Button>
           </div>
-          {account && (
-            <NavLink
-              className="sidebar-account"
-              to="/connections"
-              aria-label={`Manage account for ${account.displayName}`}
-              title={account.displayName}
-            >
-              <span className="avatar-initial" aria-hidden>
-                {Array.from(account.displayName)[0]?.toLocaleUpperCase()}
-              </span>
-              <span className="sidebar-account-text">
-                <strong>{account.displayName}</strong>
-                <small>{account.institution}</small>
-              </span>
-            </NavLink>
+          {account && accounts.data && (
+            <AccountSwitcher active={account} entries={accounts.data.entries} />
           )}
         </aside>
         <main id="workspace-content">

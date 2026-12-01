@@ -32,7 +32,12 @@ function OverviewData({ snapshot, now }: { snapshot: AcademicSnapshot; now: numb
       value: hasAcademicData(snapshot.courses) ? snapshot.courses.items.length : undefined,
       path: '/courses',
     },
-    { name: 'Pending assignments', value: counts.assignments, path: '/assignments' },
+    {
+      name: 'Pending assignments',
+      value: counts.assignments,
+      partial: counts.assignmentsPartial,
+      path: '/assignments',
+    },
     { name: 'Available quizzes', value: counts.quizzes, path: '/quizzes' },
     {
       name: 'Completed activities',
@@ -53,13 +58,17 @@ function OverviewData({ snapshot, now }: { snapshot: AcademicSnapshot; now: numb
   return (
     <>
       <ul className="overview-metrics" aria-label="Academic summary">
-        {metrics.map(({ name, value, path }) => (
+        {metrics.map(({ name, value, partial, path }) => (
           <li key={name}>
             <Link to={path}>
-              <strong data-unavailable={value === undefined}>{value ?? '—'}</strong>
+              <strong data-unavailable={value === undefined}>
+                {value ?? '—'}
+                {partial && <span aria-hidden>+</span>}
+              </strong>
               <span>
                 {name}
                 {value === undefined && <span className="sr-only"> unavailable</span>}
+                {partial && <small className="overview-metric-note">Partial Moodle data</small>}
               </span>
             </Link>
           </li>
@@ -111,7 +120,7 @@ function OverviewData({ snapshot, now }: { snapshot: AcademicSnapshot; now: numb
                 key={course.id}
                 course={course}
                 assignmentCount={
-                  counts.assignments === undefined
+                  counts.assignments === undefined || counts.assignmentsPartial
                     ? undefined
                     : snapshot.assignments.items.filter(
                         (item) =>
@@ -153,6 +162,15 @@ export function Overview() {
     <Page title="Overview" actions={account && <SyncBar />}>
       {account ? (
         <>
+          <div className="workspace-account section-toolbar">
+            <div>
+              <h2>Welcome, {account.displayName}</h2>
+              <p className="muted">{account.institution}</p>
+            </div>
+            <Button asChild variant="outline">
+              <Link to="/connections">Manage account</Link>
+            </Button>
+          </div>
           {data.isPending && (
             <p className="notice" role="status">
               Loading cached Moodle data…
@@ -164,15 +182,6 @@ export function Overview() {
             </p>
           )}
           {snapshot && <OverviewData snapshot={snapshot} now={now} />}
-          <div className="workspace-account section-toolbar">
-            <div>
-              <h2>Welcome, {account.displayName}</h2>
-              <p className="muted">{account.institution}</p>
-            </div>
-            <Button asChild variant="outline">
-              <Link to="/connections">Manage Moodle connection</Link>
-            </Button>
-          </div>
         </>
       ) : (
         <section className="empty-panel" aria-labelledby="empty-title">

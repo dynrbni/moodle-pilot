@@ -13,6 +13,7 @@ export async function startMoodleFixture(
     timeline?: boolean
     denyCourses?: boolean
     detailFailure?: boolean
+    assignmentRestrictions?: boolean
     calendarFallback?: boolean
     courseName?: string
     protectedPdf?: { pages: number; pagePadding?: number }
@@ -221,6 +222,7 @@ export async function startMoodleFixture(
           return
         case 'mod_assign_get_assignments':
           send({
+            warnings: options.assignmentRestrictions ? [{ warningcode: '1' }] : undefined,
             courses: [
               {
                 assignments: [
