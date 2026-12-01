@@ -6,6 +6,10 @@ export default tseslint.config(
   { ignores: ['out/**', 'dist/**', 'coverage/**', 'playwright-report/**', 'test-results/**'] },
   js.configs.recommended,
   tseslint.configs.recommended,
+  {
+    files: ['tests/e2e/**/*.spec.ts'],
+    rules: { 'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }] },
+  },
   { ...reactHooks.configs.flat.recommended, files: ['src/renderer/**/*.{ts,tsx}'] },
   {
     files: ['src/renderer/**/*.{ts,tsx}'],

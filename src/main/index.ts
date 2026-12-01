@@ -3,17 +3,16 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { appInfoChannel } from '../shared/desktop'
 import { isTrustedRenderer } from './renderer-location'
+import { restoreWindowState, saveWindowState } from './window-state'
 
 const rendererFile = join(__dirname, '../renderer/index.html')
 const developmentUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
 const rendererUrl = developmentUrl ?? pathToFileURL(rendererFile).href
 
 function createMainWindow(): void {
+  const { maximized, ...bounds } = restoreWindowState()
   const window = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    minWidth: 900,
-    minHeight: 600,
+    ...bounds,
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -30,7 +29,11 @@ function createMainWindow(): void {
     reply(false),
   )
   window.webContents.session.setPermissionCheckHandler(() => false)
-  window.once('ready-to-show', () => window.show())
+  window.once('ready-to-show', () => {
+    if (maximized) window.maximize()
+    window.show()
+  })
+  window.on('close', () => saveWindowState(window))
   window.loadURL(rendererUrl).catch(() => app.exit(1))
 }
 

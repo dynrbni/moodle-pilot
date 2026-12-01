@@ -1,49 +1,47 @@
-import { StrictMode, useEffect, useState } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Component, StrictMode } from 'react'
+import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { AppInfo } from '../../shared/desktop'
+import { HashRouter } from 'react-router-dom'
+import { App } from './App'
+import { Button } from './components/ui/button'
 import './styles.css'
 
-type Status = { state: 'loading' } | { state: 'ready'; info: AppInfo } | { state: 'error' }
+class WorkspaceErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
 
-function DesktopHome() {
-  const [status, setStatus] = useState<Status>({ state: 'loading' })
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
 
-  useEffect(() => {
-    let active = true
-    window.moodlePilot
-      .getAppInfo()
-      .then((info) => {
-        if (active) setStatus({ state: 'ready', info })
-      })
-      .catch(() => {
-        if (active) setStatus({ state: 'error' })
-      })
-    return () => {
-      active = false
-    }
-  }, [])
+  render() {
+    if (!this.state.failed) return this.props.children
 
-  return (
-    <main>
-      <section aria-labelledby="page-title">
-        <h1 id="page-title">MoodlePilot</h1>
-        <p>Desktop workspace for Moodle</p>
-        <p role="status">
-          {status.state === 'loading' && 'Reading application version…'}
-          {status.state === 'ready' && `Version ${status.info.version}`}
-          {status.state === 'error' &&
-            'Application version unavailable. Restart MoodlePilot to retry.'}
-        </p>
-      </section>
-    </main>
-  )
+    return (
+      <main className="page">
+        <h1>MoodlePilot could not load</h1>
+        <p>Reload the workspace to try again.</p>
+        <Button type="button" onClick={() => window.location.reload()}>
+          Reload workspace
+        </Button>
+      </main>
+    )
+  }
 }
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing application root.')
 
+const queryClient = new QueryClient()
+
 createRoot(root).render(
   <StrictMode>
-    <DesktopHome />
+    <WorkspaceErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <HashRouter>
+          <App />
+        </HashRouter>
+      </QueryClientProvider>
+    </WorkspaceErrorBoundary>
   </StrictMode>,
 )

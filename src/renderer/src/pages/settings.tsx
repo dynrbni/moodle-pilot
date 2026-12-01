@@ -1,0 +1,48 @@
+import { Page } from '../components/page'
+import { appearances, usePreferences } from '../preferences'
+
+export default function Settings() {
+  const appearance = usePreferences((state) => state.appearance)
+  const setAppearance = usePreferences((state) => state.setAppearance)
+  const reduceMotion = usePreferences((state) => state.reduceMotion)
+  const setReduceMotion = usePreferences((state) => state.setReduceMotion)
+  const sidebarCollapsed = usePreferences((state) => state.sidebarCollapsed)
+  const toggleSidebar = usePreferences((state) => state.toggleSidebar)
+
+  return (
+    <Page title="Settings">
+      <section className="settings-section" aria-labelledby="appearance-title">
+        <h2 id="appearance-title">Appearance</h2>
+        <fieldset className="setting-row">
+          <legend className="sr-only">Theme</legend>
+          <span aria-hidden>Theme</span>
+          <div className="theme-options">
+            {appearances.map((option) => (
+              <label key={option}>
+                <input
+                  type="radio"
+                  name="theme"
+                  checked={appearance === option}
+                  onChange={() => setAppearance(option)}
+                />
+                {option}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <label className="setting-row">
+          Reduce motion
+          <input
+            type="checkbox"
+            checked={reduceMotion}
+            onChange={(event) => setReduceMotion(event.target.checked)}
+          />
+        </label>
+        <label className="setting-row">
+          Collapse sidebar
+          <input type="checkbox" checked={sidebarCollapsed} onChange={toggleSidebar} />
+        </label>
+      </section>
+    </Page>
+  )
+}
