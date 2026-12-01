@@ -20,6 +20,8 @@ const rawSections = z.array(
   z.object({
     id: remoteId,
     name: label,
+    summary: optionalText,
+    visible: flag,
     uservisible: flag,
     modules: z.array(
       z.object({
@@ -29,6 +31,7 @@ const rawSections = z.array(
         uservisible: flag,
         description: optionalText,
         availabilityinfo: optionalText,
+        completion: timestamp,
         completiondata: z.object({ state: integer }).nullish(),
       }),
     ),
@@ -223,6 +226,8 @@ export class AcademicReader {
           .map((section) => ({
             id: section.id,
             name: text(section.name),
+            summary: text(section.summary),
+            visible: section.visible,
             modules: section.modules.map((module) => ({
               id: module.id,
               name: text(module.name),
@@ -230,6 +235,7 @@ export class AcademicReader {
               description: text(module.description),
               available: module.uservisible !== false,
               restriction: text(module.availabilityinfo),
+              completionTracking: module.completion,
               completed: module.completiondata
                 ? [1, 2, 3].includes(module.completiondata.state)
                 : undefined,

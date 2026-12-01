@@ -1,6 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
-import { optionalText, remoteId } from './response-values'
+import { flag, optionalText, remoteId, timestamp } from './response-values'
 import type { MoodleErrorCode, SignInInput } from '../../../shared/accounts'
 
 export class MoodleError extends Error {
@@ -28,6 +28,9 @@ const siteInfoSchema = z.object({
     .nullish()
     .transform((value) => (value == null ? undefined : String(value))),
   release: optionalText,
+  uploadfiles: flag,
+  downloadfiles: flag,
+  usermaxuploadfilesize: timestamp,
 })
 
 export function normalizeMoodleUrl(address: string, allowLocalHttp = false): string {
@@ -66,6 +69,17 @@ function classifyException(
     case 'usernotconfirmed':
     case 'restoredaccountresetpassword':
       return 'credentials'
+    case 'passworderror':
+      return 'quiz_password'
+    case 'notyourattempt':
+    case 'attemptalreadyclosed':
+    case 'stateoverdue':
+    case 'attempterror':
+    case 'errorcoursecontextnotvalid':
+    case 'Out of sequence access':
+      return 'denied'
+    case 'submissionoutofsequencefriendlymessage':
+      return 'conflict'
     case 'invalidtoken':
     case 'invalidkey':
     case 'expiredtoken':
@@ -109,6 +123,7 @@ interface ReadOptions {
   signal?: AbortSignal
   timeoutMs?: number
   retries?: number
+  onServerDate?: (date: number) => void
 }
 
 export class MoodleClient {
@@ -173,7 +188,7 @@ export class MoodleClient {
     path: string,
     fields: Record<string, string>,
     schema: z.ZodType<T>,
-    { timeoutMs = 30_000, signal }: ReadOptions,
+    { timeoutMs = 30_000, signal, onServerDate }: ReadOptions,
   ): Promise<T> {
     const deadline = AbortSignal.timeout(timeoutMs)
     const combined = signal ? AbortSignal.any([deadline, signal]) : deadline
@@ -188,6 +203,8 @@ export class MoodleClient {
         redirect: 'manual',
         credentials: 'omit',
       })
+      const date = response.headers.get('date')
+      if (date && Number.isFinite(Date.parse(date))) onServerDate?.(Date.parse(date))
       if (response.status >= 300 && response.status < 400) throw new MoodleError('redirect')
       if (response.status === 429) {
         throw new MoodleError('rate_limit', retryDelay(response.headers.get('retry-after')))

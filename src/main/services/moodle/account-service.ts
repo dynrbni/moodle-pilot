@@ -68,6 +68,9 @@ export class AccountService {
       username: site.username,
       displayName: site.fullname?.trim() || site.username,
       institution: site.sitename,
+      uploadFiles: site.uploadfiles,
+      downloadFiles: site.downloadfiles,
+      maxUploadBytes: site.usermaxuploadfilesize,
       moodleVersion: site.version,
       moodleRelease: site.release,
       capabilities: [...new Set(site.functions.map(({ name }) => name))].sort(),
@@ -116,6 +119,9 @@ export class AccountService {
       entry.capabilities = [...new Set(site.functions.map(({ name }) => name))].sort()
       entry.displayName = site.fullname?.trim() || site.username
       entry.institution = site.sitename
+      entry.uploadFiles = site.uploadfiles
+      entry.downloadFiles = site.downloadfiles
+      entry.maxUploadBytes = site.usermaxuploadfilesize
       entry.moodleVersion = site.version ?? entry.moodleVersion
       entry.moodleRelease = site.release ?? entry.moodleRelease
       this.save(state)

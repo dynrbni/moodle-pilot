@@ -11,7 +11,13 @@ export interface Course {
   lastAccess?: number
   timeline?: 'inprogress' | 'future' | 'past' | 'hidden'
   contentsError?: MoodleErrorCode
-  sections?: { id: number; name: string; modules: CourseModule[] }[]
+  sections?: {
+    id: number
+    name: string
+    summary?: string
+    visible?: boolean
+    modules: CourseModule[]
+  }[]
 }
 
 export interface CourseModule {
@@ -22,6 +28,7 @@ export interface CourseModule {
   available: boolean
   restriction: string
   completed?: boolean
+  completionTracking?: number
 }
 
 export interface Assignment {
@@ -102,7 +109,6 @@ export type AcademicResult =
 export const academicChannels = {
   read: 'academic:read',
   sync: 'academic:sync',
-  open: 'academic:open',
   changed: 'academic:changed',
   online: 'academic:online',
 } as const

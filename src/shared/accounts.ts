@@ -31,6 +31,9 @@ export const moodleErrorCodes = [
   'cancelled',
   'not_found',
   'storage',
+  'file_size',
+  'quiz_password',
+  'conflict',
 ] as const
 
 export type MoodleErrorCode = (typeof moodleErrorCodes)[number]
