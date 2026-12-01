@@ -1,8 +1,7 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { appInfoChannel } from '../shared/desktop'
-import { isTrustedRenderer } from './renderer-location'
+import { registerDesktopIpc } from './ipc/register'
 import { restoreWindowState, saveWindowState } from './window-state'
 
 const rendererFile = join(__dirname, '../renderer/index.html')
@@ -38,13 +37,7 @@ function createMainWindow(): void {
 }
 
 app.whenReady().then(() => {
-  ipcMain.handle(appInfoChannel, (event, ...args: unknown[]) => {
-    const frame = event.senderFrame
-    if (!frame || frame.parent || !isTrustedRenderer(frame.url, rendererUrl) || args.length) {
-      throw new Error('Invalid desktop request.')
-    }
-    return { version: app.getVersion() }
-  })
+  registerDesktopIpc(rendererUrl)
   createMainWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow()

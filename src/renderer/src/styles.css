@@ -267,3 +267,128 @@ h2 {
     transition: none;
   }
 }
+
+.section-toolbar,
+.account-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.notice,
+.connection-panel {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.error-notice {
+  color: var(--danger);
+}
+.error-notice button {
+  margin-top: 8px;
+}
+
+.connection-panel p,
+.account-heading > span {
+  margin-top: 4px;
+  color: var(--muted-foreground);
+}
+
+.account-heading h3 {
+  font-size: 16px;
+  font-weight: 650;
+}
+.form-fields {
+  display: grid;
+  gap: 14px;
+  margin-block: 16px;
+  max-width: 440px;
+}
+.form-fields label {
+  display: grid;
+  gap: 5px;
+  font-weight: 550;
+}
+.field {
+  min-height: 36px;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--control);
+  background: var(--background);
+  font-weight: 400;
+}
+.field::placeholder {
+  color: var(--muted-foreground);
+}
+
+.checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 14px;
+}
+.account-list details {
+  margin-top: 14px;
+}
+.account-list details ul {
+  margin-top: 8px;
+  padding-left: 16px;
+  list-style: disc;
+}
+summary {
+  cursor: pointer;
+  color: var(--primary);
+}
+
+.sidebar-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  margin-top: auto;
+  border-radius: 6px;
+}
+.sidebar-account:hover {
+  background: var(--hover);
+}
+.sidebar-account + .sidebar-footer {
+  margin-top: 4px;
+}
+.avatar-initial {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 2px;
+  flex: none;
+  border-radius: 6px;
+  background: var(--accent-surface);
+  color: var(--primary);
+  font-weight: 650;
+}
+.sidebar-account-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar[data-collapsed='true'] .sidebar-account-name {
+  display: none;
+}
+@media (max-width: 580px) {
+  .sidebar-account-name {
+    display: none;
+  }
+}

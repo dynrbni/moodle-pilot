@@ -7,7 +7,9 @@ test('opens the workspace with a functioning preload bridge', async ({}, testInf
   try {
     const page = await app.firstWindow()
     await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
-    await expect(page.getByRole('status')).toHaveText(/Version \d+\.\d+\.\d+/)
+    await expect(page.getByRole('status').filter({ hasText: /version/i })).toHaveText(
+      /Version \d+\.\d+\.\d+/,
+    )
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined')
 
     await page.getByRole('link', { name: 'Settings' }).click()

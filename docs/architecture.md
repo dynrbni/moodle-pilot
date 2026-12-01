@@ -4,6 +4,6 @@ The main process owns the Electron window, validated IPC handlers, and privilege
 
 Shared contracts live in `src/shared`. The application version comes from Electron. The main process rejects IPC calls from an unexpected document or a child frame, and the window denies navigation, new windows, webviews, and permission requests. The renderer has a production content security policy and no direct network connection.
 
-Moodle authentication, credentials, requests, and the SQLite cache will live in the main process. The renderer will receive domain data rather than raw credentials or Moodle HTML. Cache records will be scoped to an authenticated account.
+Moodle authentication, credentials, and requests live in the main process. The academic SQLite cache will also live there. The renderer will receive domain data rather than raw credentials or Moodle HTML. Cache records will be scoped to an authenticated account.
 
 The React workspace uses hash routing to keep all desktop navigation inside the trusted renderer document. Local renderer preferences contain only appearance, sidebar, and motion options. The main process persists window bounds and clamps restored positions to the active display. The shell uses the native system font for platform continuity and a muted blue to identify the selected route and primary actions. The sidebar separates navigation from the work area, and brief entrance transitions help locate each new page heading.

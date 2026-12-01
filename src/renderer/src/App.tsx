@@ -1,16 +1,26 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Settings2 } from 'lucide-react'
+import {
+  BookOpen,
+  LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plug,
+  Settings2,
+} from 'lucide-react'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { lazy, Suspense } from 'react'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { Button } from './components/ui/button'
+import { useAccounts } from './features/accounts/accounts'
 import { Overview } from './pages/overview'
 import { usePreferences } from './preferences'
 
+const Connections = lazy(() => import('./pages/connections'))
 const Settings = lazy(() => import('./pages/settings'))
 
 const destinations = [
   { name: 'Overview', to: '/', icon: LayoutDashboard },
+  { name: 'Connections', to: '/connections', icon: Plug },
   { name: 'Settings', to: '/settings', icon: Settings2 },
 ]
 
@@ -25,6 +35,8 @@ export function App() {
     staleTime: Infinity,
     retry: false,
   })
+  const accounts = useAccounts()
+  const active = accounts.data?.entries.find(({ id }) => id === accounts.data?.activeId)
   const SidebarIcon = collapsed ? PanelLeftOpen : PanelLeftClose
 
   return (
@@ -50,6 +62,18 @@ export function App() {
                 </NavLink>
               ))}
             </nav>
+            {active && (
+              <NavLink
+                className="sidebar-account"
+                to="/connections"
+                aria-label={`Manage account for ${active.displayName}`}
+              >
+                <span className="avatar-initial" aria-hidden>
+                  {Array.from(active.displayName)[0]?.toLocaleUpperCase()}
+                </span>
+                <span className="sidebar-account-name">{active.displayName}</span>
+              </NavLink>
+            )}
             <div className="sidebar-footer">
               <p role="status">
                 {info.isPending
@@ -74,6 +98,20 @@ export function App() {
           <main id="workspace-content">
             <Routes>
               <Route path="/" element={<Overview />} />
+              <Route
+                path="/connections"
+                element={
+                  <Suspense
+                    fallback={
+                      <p className="page" role="status">
+                        Loading connections…
+                      </p>
+                    }
+                  >
+                    <Connections />
+                  </Suspense>
+                }
+              />
               <Route
                 path="/settings"
                 element={
