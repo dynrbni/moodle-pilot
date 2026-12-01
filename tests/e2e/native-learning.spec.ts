@@ -83,7 +83,16 @@ test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, t
     const start = page.getByRole('button', { name: 'Start attempt' })
     const resume = page.getByRole('button', { name: 'Resume attempt' })
     await expect(start.or(resume)).toBeVisible()
-    await start.or(resume).click({ timeout: 18_000 })
+    if (await start.isVisible()) {
+      await start.click()
+      await expect(page.getByRole('heading', { name: 'Start timed attempt?' })).toBeVisible()
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await expect(resume).toHaveCount(0)
+      await start.click()
+      await page.getByRole('button', { name: 'Confirm start' }).click()
+    } else {
+      await resume.click()
+    }
     const first = page.getByRole('group', { name: 'Question 1', exact: true })
     await expect(first.getByRole('radio').first()).toBeVisible()
     await expect(first.getByRole('img', { name: 'Synthetic diagram' })).toBeVisible()
@@ -116,6 +125,10 @@ test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, t
     await page.getByRole('button', { name: 'Submit attempt…' }).click()
     await page.getByRole('button', { name: 'Confirm quiz submission' }).click()
     await expect(page.getByText(/Moodle confirmed submission/)).toBeVisible()
+    await start.click({ timeout: 18_000 })
+    await page.getByRole('button', { name: 'Confirm start' }).click()
+    await expect(first.getByRole('radio').first()).toBeVisible()
+    await expect(page.getByText('Attempt 2', { exact: true })).toBeVisible()
   } finally {
     await app.close()
   }

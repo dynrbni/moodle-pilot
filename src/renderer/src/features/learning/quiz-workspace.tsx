@@ -51,6 +51,7 @@ export default function QuizWorkspace({
   const [review, setReview] = useState<QuizReview>()
   const [submitted, setSubmitted] = useState<NativeAttempt>()
   const [busy, setBusy] = useState(false)
+  const [confirmStart, setConfirmStart] = useState<number>()
   const [error, setError] = useState('')
   const actionInFlight = useRef(false)
   const perform = async (action: () => Promise<void>) => {
@@ -85,6 +86,12 @@ export default function QuizWorkspace({
     ({ state }) => state === 'inprogress' || state === 'overdue',
   )
   const preflight = info.password ? password : undefined
+  function start(confirmedTimeLimit?: number) {
+    void perform(async () => {
+      setAttempt(await run({ kind: 'start', password: preflight, confirmedTimeLimit }))
+      setConfirmStart(undefined)
+    })
+  }
   if (attempt)
     return (
       <AttemptWorkspace
@@ -250,14 +257,12 @@ export default function QuizWorkspace({
               />
             </label>
           )}
-          {info.canStart && (
+          {info.canStart && confirmStart === undefined && (
             <Button
               type="button"
               disabled={busy || (info.password && !password)}
               onClick={() =>
-                void perform(async () => {
-                  setAttempt(await run({ kind: 'start', password: preflight }))
-                })
+                info.confirmTimeLimit ? setConfirmStart(info.confirmTimeLimit) : start()
               }
             >
               {busy ? 'Starting…' : 'Start attempt'}
@@ -274,6 +279,30 @@ export default function QuizWorkspace({
           )}
         </div>
       )}
+      {info.canStart && confirmStart !== undefined && (
+        <section className="learning-reader" aria-labelledby="confirm-quiz-start">
+          <h3 id="confirm-quiz-start">Start timed attempt?</h3>
+          <p>Moodle will start the {Math.ceil(confirmStart / 60)} min timer when you confirm.</p>
+          <div className="learning-toolbar">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setConfirmStart(undefined)}
+              autoFocus
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={busy || (info.password && !password)}
+              onClick={() => start(confirmStart)}
+            >
+              {busy ? 'Starting…' : 'Confirm start'}
+            </Button>
+          </div>
+        </section>
+      )}
       <div>
         <Button
           type="button"
@@ -281,6 +310,7 @@ export default function QuizWorkspace({
           disabled={busy}
           onClick={() => {
             setError('')
+            setConfirmStart(undefined)
             void details.refetch()
           }}
         >

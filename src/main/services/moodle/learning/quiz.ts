@@ -180,6 +180,9 @@ export class NativeQuizzes {
     ])
     const unfinished = attempts.find(active)
     const needsPassword = access.activerulenames.includes('quizaccess_password')
+    const timed = access.activerulenames.includes('quizaccess_timelimit')
+    const confirmTimeLimit =
+      timed && quiz.timelimit && quiz.timelimit > 0 ? quiz.timelimit : undefined
     const knownRules = access.activerulenames.every((rule) => coreRules.has(rule))
     const available = participation.every((method) => account.capabilities.includes(method))
     const safeNavigation = quiz.navmethod === 'free' || quiz.navmethod === 'seq'
@@ -189,7 +192,9 @@ export class NativeQuizzes {
         ? 'This assessment requires an examination control that MoodlePilot cannot satisfy.'
         : !available
           ? 'This Moodle service does not expose the required manual participation functions.'
-          : undefined
+          : timed && !confirmTimeLimit
+            ? 'Moodle requires a timed attempt and did not provide its time limit.'
+            : undefined
     const canReview =
       access.canreviewmyattempts === true &&
       account.capabilities.includes('mod_quiz_get_attempt_review')
@@ -217,6 +222,7 @@ export class NativeQuizzes {
         opens: quiz.timeopen || undefined,
         closes: quiz.timeclose || undefined,
         limit: quiz.timelimit,
+        confirmTimeLimit,
         attemptsAllowed: quiz.attempts,
         maxGrade: quiz.grade,
         navigation: quiz.navmethod ?? 'unknown',
@@ -292,7 +298,15 @@ export class NativeQuizzes {
       throw new MoodleError('quiz_password')
     }
     const check = await checkAccess(command.kind === 'start' ? unfinished?.id : command.attemptId)
-    if (check.ispreflightcheckrequired && !needsPassword) throw new MoodleError('unsupported')
+    const startingTimedAttempt =
+      command.kind === 'start' && !unfinished && confirmTimeLimit !== undefined
+    if (startingTimedAttempt && command.confirmedTimeLimit !== confirmTimeLimit) {
+      throw new MoodleError('quiz_confirmation')
+    }
+    // Moodle also reports the standard time-limit notice as preflight on a timed retake.
+    if (check.ispreflightcheckrequired && !needsPassword && !startingTimedAttempt) {
+      throw new MoodleError('quiz_preflight')
+    }
     const end = check.endtime || undefined
     const authorization: Record<string, string> = preflight(command.password)
 

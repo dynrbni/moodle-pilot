@@ -8,7 +8,7 @@ const password = z.string().max(512).optional()
 const attempt = { attemptId: id, password }
 export const quizCommand = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('details') }).strict(),
-  z.object({ kind: z.literal('start'), password }).strict(),
+  z.object({ kind: z.literal('start'), password, confirmedTimeLimit: id.optional() }).strict(),
   z.object({ kind: z.literal('page'), ...attempt, page: page.optional() }).strict(),
   z
     .object({
@@ -74,6 +74,7 @@ export interface QuizDetails {
   opens?: number
   closes?: number
   limit?: number
+  confirmTimeLimit?: number
   attemptsAllowed?: number
   maxGrade?: number
   navigation: string

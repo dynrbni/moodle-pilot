@@ -127,7 +127,7 @@ $questiongenerator = $generator->get_plugin_generator('core_question');
 $category = $questiongenerator->create_question_category(['contextid' => context_course::instance($course->id)->id]);
 $quiz = $generator->create_module('quiz', [
     'course' => $course->id, 'name' => 'Fixture Manual Quiz', 'timelimit' => 900,
-    'navmethod' => 'free', 'questionsperpage' => 4, 'attempts' => 1,
+    'navmethod' => 'free', 'questionsperpage' => 4, 'attempts' => 2,
 ]);
 $questions = [];
 foreach ([

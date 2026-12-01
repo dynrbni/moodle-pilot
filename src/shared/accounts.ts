@@ -33,6 +33,8 @@ export const moodleErrorCodes = [
   'storage',
   'file_size',
   'quiz_password',
+  'quiz_confirmation',
+  'quiz_preflight',
   'conflict',
 ] as const
 
