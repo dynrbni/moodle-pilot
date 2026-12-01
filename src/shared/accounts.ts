@@ -9,28 +9,31 @@ export interface Accounts {
   entries: (Account & { session: 'saved' | 'temporary' | 'signed_out' | 'unavailable' })[]
 }
 
-export type MoodleErrorCode =
-  | 'invalid_input'
-  | 'invalid_url'
-  | 'credentials'
-  | 'expired'
-  | 'unavailable'
-  | 'denied'
-  | 'network'
-  | 'timeout'
-  | 'rate_limit'
-  | 'redirect'
-  | 'server'
-  | 'unsupported'
-  | 'unsupported_version'
-  | 'invalid_parameters'
-  | 'invalid_response'
-  | 'response_schema'
-  | 'course_dependency'
-  | 'partial_response'
-  | 'cancelled'
-  | 'not_found'
-  | 'storage'
+export const moodleErrorCodes = [
+  'invalid_input',
+  'invalid_url',
+  'credentials',
+  'expired',
+  'unavailable',
+  'denied',
+  'network',
+  'timeout',
+  'rate_limit',
+  'redirect',
+  'server',
+  'unsupported',
+  'unsupported_version',
+  'invalid_parameters',
+  'invalid_response',
+  'response_schema',
+  'course_dependency',
+  'partial_response',
+  'cancelled',
+  'not_found',
+  'storage',
+] as const
+
+export type MoodleErrorCode = (typeof moodleErrorCodes)[number]
 
 export type AccountResult = { ok: true; data: Accounts } | { ok: false; error: MoodleErrorCode }
 

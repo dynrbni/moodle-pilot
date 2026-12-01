@@ -512,3 +512,18 @@ summary {
 .sync-settings .field {
   width: 92px;
 }
+
+.diagnostic-account {
+  margin-top: 16px;
+}
+.diagnostic-link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.diagnostic-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+}
+.diagnostic-summary dd {
+  text-transform: none;
+}

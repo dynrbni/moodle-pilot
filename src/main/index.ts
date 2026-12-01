@@ -39,7 +39,7 @@ function createMainWindow(): void {
 app.whenReady().then(() => {
   const synchronization = registerDesktopIpc(rendererUrl)
   createMainWindow()
-  synchronization.background()
+  synchronization.background(true)
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
   })

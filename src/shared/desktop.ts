@@ -1,3 +1,4 @@
+import type { DiagnosticAction, DiagnosticResult } from './diagnostics'
 import type { SyncSettings } from './sync-settings'
 import type { AcademicResult } from './academic'
 import type { AccountResult, SignInInput } from './accounts'
@@ -21,6 +22,9 @@ export interface DesktopApi {
   openMoodle(accountId: string, kind: 'course' | 'module', id: number): Promise<boolean>
   onAcademicChange(callback: (accountId?: string) => void): () => void
   onNetworkReconnect(): Promise<void>
+  getDiagnostics(accountId: string): Promise<DiagnosticResult>
+  runDiagnostics(accountId: string, action: DiagnosticAction): Promise<DiagnosticResult>
+  copyDiagnosticReport(accountId: string): Promise<DiagnosticResult>
   getSyncSettings(): Promise<SyncSettings>
   saveSyncSettings(settings: SyncSettings): Promise<SyncSettings>
   clearAcademicCache(accountId: string): Promise<boolean>

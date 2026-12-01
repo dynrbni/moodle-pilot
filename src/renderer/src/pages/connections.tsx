@@ -1,6 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { diagnosticsPath } from '../features/accounts/diagnostics-route'
 import { toast } from 'sonner'
 import type { AccountResult, Accounts, SignInInput } from '../../../shared/accounts'
 import { Page } from '../components/page'
@@ -162,6 +164,11 @@ export default function Connections() {
                     )}
                     {connected ? (
                       <>
+                        <Button asChild variant="outline">
+                          <Link to={`${diagnosticsPath}?account=${account.id}&test=connection`}>
+                            Test connection
+                          </Link>
+                        </Button>
                         <Button
                           type="button"
                           variant="outline"
@@ -169,11 +176,11 @@ export default function Connections() {
                           onClick={() =>
                             mutation.mutate({
                               run: () => window.moodlePilot.checkAccount(account.id),
-                              message: 'Moodle connection verified.',
+                              message: 'Moodle authentication verified.',
                             })
                           }
                         >
-                          Test connection
+                          Test authentication
                         </Button>
                         <Button
                           type="button"

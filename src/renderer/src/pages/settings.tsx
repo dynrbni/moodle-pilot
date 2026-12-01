@@ -1,3 +1,6 @@
+import { Link } from 'react-router-dom'
+import { Button } from '../components/ui/button'
+import { diagnosticsPath } from '../features/accounts/diagnostics-route'
 import { SynchronizationSettings } from '../features/academic/settings'
 import { Page } from '../components/page'
 import { appearances, usePreferences } from '../preferences'
@@ -45,6 +48,14 @@ export default function Settings() {
         </label>
       </section>
       <SynchronizationSettings />
+      <section className="connection-panel" aria-labelledby="moodle-connections">
+        <div className="section-toolbar">
+          <h2 id="moodle-connections">Moodle Connections</h2>
+          <Button asChild variant="outline">
+            <Link to={diagnosticsPath}>Diagnostics</Link>
+          </Button>
+        </div>
+      </section>
     </Page>
   )
 }

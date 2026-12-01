@@ -18,6 +18,7 @@ import { Toaster } from 'sonner'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { Button } from './components/ui/button'
 import { useAcademicLifecycle } from './features/academic/hooks'
+import { diagnosticsPath } from './features/accounts/diagnostics-route'
 import { useAccounts } from './features/accounts/accounts'
 import { Overview } from './pages/overview'
 import { usePreferences } from './preferences'
@@ -28,6 +29,7 @@ const Quizzes = lazy(() => import('./pages/quizzes'))
 const Calendar = lazy(() => import('./pages/calendar'))
 const Grades = lazy(() => import('./pages/grades'))
 const Connections = lazy(() => import('./pages/connections'))
+const Diagnostics = lazy(() => import('./pages/diagnostics'))
 const Settings = lazy(() => import('./pages/settings'))
 
 const destinations = [
@@ -71,7 +73,7 @@ export function App() {
                 <NavLink
                   key={to}
                   to={to}
-                  end={to !== '/courses'}
+                  end={to !== '/courses' && to !== '/settings'}
                   aria-label={name}
                   title={collapsed ? name : undefined}
                 >
@@ -126,6 +128,7 @@ export function App() {
                   <Route key={to} path={to} element={<Page />} />
                 ))}
                 <Route path="/courses/:courseId" element={<Courses />} />
+                <Route path={diagnosticsPath} element={<Diagnostics />} />
                 <Route path="*" element={<Navigate replace to="/" />} />
               </Routes>
             </Suspense>

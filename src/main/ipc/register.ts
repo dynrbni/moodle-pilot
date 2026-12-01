@@ -1,15 +1,18 @@
-import { app, ipcMain, shell } from 'electron'
+import { app, clipboard, ipcMain, shell } from 'electron'
 import { z } from 'zod'
 import { accountIdSchema, signInSchema } from '../../shared/account-schemas'
 import { accountChannels } from '../../shared/accounts'
 import type { AccountResult, Accounts } from '../../shared/accounts'
 import { academicChannels } from '../../shared/academic'
 import type { AcademicResult, AcademicStatus } from '../../shared/academic'
+import { diagnosticActions, diagnosticChannels } from '../../shared/diagnostics'
+import type { DiagnosticReport, DiagnosticResult } from '../../shared/diagnostics'
 import { syncSettingsChannels } from '../../shared/sync-settings'
 import { appInfoChannel } from '../../shared/desktop'
 import { isTrustedRenderer } from '../renderer-location'
 import { AccountService } from '../services/moodle/account-service'
-import { MoodleError } from '../services/moodle/client'
+import { MoodleDiagnostics, textReport } from '../services/moodle/diagnostics'
+import { MoodleError, normalizeMoodleUrl } from '../services/moodle/client'
 import {
   readSyncSettings,
   saveSyncSettings,
@@ -20,6 +23,7 @@ import { Synchronization } from '../services/moodle/synchronization'
 export function registerDesktopIpc(rendererUrl: string): Synchronization {
   const accounts = new AccountService()
   const synchronization = new Synchronization(accounts)
+  const diagnostics = new MoodleDiagnostics(accounts, synchronization)
 
   function register<T, R>(channel: string, schema: z.ZodType<T>, handle: (args: T) => R) {
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
@@ -70,11 +74,13 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   account(accountChannels.check, accountId, ([id]) => accounts.check(id))
   account(accountChannels.signOut, accountId, async ([id]) => {
     const data = accounts.signOut(id)
+    diagnostics.clear(id)
     await synchronization.cancel(id)
     return data
   })
   account(accountChannels.remove, accountId, async ([id]) => {
     await synchronization.remove(id)
+    diagnostics.clear(id)
     return accounts.remove(id)
   })
 
@@ -105,6 +111,31 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
     await synchronization.remove(id)
     return true
   })
+  function diagnostic<T>(
+    channel: string,
+    schema: z.ZodType<T>,
+    action: (args: T) => Promise<DiagnosticReport>,
+  ) {
+    register(channel, schema, async (args): Promise<DiagnosticResult> => {
+      try {
+        return { ok: true, data: await action(args) }
+      } catch (error) {
+        return { ok: false, error: error instanceof MoodleError ? error.code : 'storage' }
+      }
+    })
+  }
+
+  diagnostic(diagnosticChannels.read, accountId, ([id]) => diagnostics.report(id))
+  diagnostic(
+    diagnosticChannels.run,
+    z.tuple([accountIdSchema, z.enum(diagnosticActions)]),
+    ([id, action]) => diagnostics.run(id, action),
+  )
+  diagnostic(diagnosticChannels.copy, accountId, async ([id]) => {
+    const report = await diagnostics.report(id)
+    clipboard.writeText(textReport(report))
+    return report
+  })
   register(academicChannels.online, noArgs, () => synchronization.reconnected())
   register(
     academicChannels.open,
@@ -113,10 +144,11 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
       const { activeId, entries } = accounts.list()
       const account = entries.find((entry) => entry.id === activeId)
       if (!account || account.id !== expectedId) return false
+      const base = normalizeMoodleUrl(account.server, true)
       const cached = await synchronization.current(account.id)
       const course = cached.snapshot.courses.items.find((item) => item.id === id)
       if (kind === 'course' && course) {
-        await shell.openExternal(`${account.server}/course/view.php?id=${course.id}`)
+        await shell.openExternal(`${base}/course/view.php?id=${course.id}`)
         return true
       }
       if (kind !== 'module') return false
@@ -131,7 +163,7 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
         cached.snapshot.quizzes.items.find((item) => item.moduleId === id)
       if (!activity || (module && !/^[a-z][a-z0-9_]*$/.test(module.type))) return false
       const mod = module?.type ?? ('instructions' in activity ? 'assign' : 'quiz')
-      await shell.openExternal(`${account.server}/mod/${mod}/view.php?id=${id}`)
+      await shell.openExternal(`${base}/mod/${mod}/view.php?id=${id}`)
       return true
     },
   )

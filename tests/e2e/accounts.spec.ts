@@ -32,8 +32,8 @@ test('connects, switches, verifies, reconnects and removes Moodle accounts', asy
       .filter({ has: page.getByRole('heading', { name: 'Fixture Learner' }) })
     await learner.getByText('API capabilities').click()
     await expect(learner.getByText('core_webservice_get_site_info', { exact: true })).toBeVisible()
-    await learner.getByRole('button', { name: 'Test connection' }).click()
-    await expect(page.getByText('Moodle connection verified.')).toBeVisible()
+    await learner.getByRole('button', { name: 'Test authentication' }).click()
+    await expect(page.getByText('Moodle authentication verified.')).toBeVisible()
 
     const profile = await app.evaluate(({ app }) => app.getPath('userData'))
     expect(profile).toBe(userData)
@@ -65,7 +65,7 @@ test('connects, switches, verifies, reconnects and removes Moodle accounts', asy
     if (encrypted) {
       await expect(restored.getByText('Active · Signed in', { exact: true })).toBeVisible()
       fixture.expireTokens()
-      await restored.getByRole('button', { name: 'Test connection' }).click()
+      await restored.getByRole('button', { name: 'Test authentication' }).click()
       await expect(page.getByRole('alert')).toContainText('expired or was revoked')
     }
     await restored.getByRole('button', { name: 'Reconnect' }).click()

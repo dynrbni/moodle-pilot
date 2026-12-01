@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { diagnosticChannels } from '../shared/diagnostics'
 import { syncSettingsChannels } from '../shared/sync-settings'
 import { academicChannels } from '../shared/academic'
 import { accountChannels } from '../shared/accounts'
@@ -24,6 +25,9 @@ const api: DesktopApi = {
     return () => ipcRenderer.removeListener(academicChannels.changed, listener)
   },
   onNetworkReconnect: () => ipcRenderer.invoke(academicChannels.online),
+  getDiagnostics: (id) => ipcRenderer.invoke(diagnosticChannels.read, id),
+  runDiagnostics: (id, action) => ipcRenderer.invoke(diagnosticChannels.run, id, action),
+  copyDiagnosticReport: (id) => ipcRenderer.invoke(diagnosticChannels.copy, id),
   getSyncSettings: () => ipcRenderer.invoke(syncSettingsChannels.read),
   saveSyncSettings: (settings) => ipcRenderer.invoke(syncSettingsChannels.write, settings),
   clearAcademicCache: (id) => ipcRenderer.invoke(syncSettingsChannels.clearCache, id),
