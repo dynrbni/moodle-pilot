@@ -836,7 +836,9 @@ function Question({
         const current = values[control.name] ?? ''
         const label =
           control.label || (control.kind === 'select' ? `Choice ${index + 1}` : 'Answer')
-        if (control.kind === 'radio')
+        if (control.kind === 'radio') {
+          const clear = control.clearChoice
+          const hasSelection = control.options.some((option) => option.value === current)
           return (
             <div key={control.name} role="group" aria-label="Choose one answer">
               {control.options.map((option) => (
@@ -850,8 +852,20 @@ function Question({
                   <EducationalContent html={option.html} {...educational} />
                 </label>
               ))}
+              {clear && (
+                <Button
+                  className="quiz-clear-choice"
+                  type="button"
+                  variant="ghost"
+                  disabled={!hasSelection}
+                  onClick={() => update(clear.value)}
+                >
+                  {clear.label}
+                </Button>
+              )}
             </div>
           )
+        }
         if (control.kind === 'checkbox')
           return (
             <label key={control.name} className="quiz-choice">

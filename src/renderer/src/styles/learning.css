@@ -153,6 +153,11 @@
 .quiz-question {
   min-width: 0;
 }
+.quiz-clear-choice {
+  margin: 4px 0 6px;
+  color: var(--accent);
+}
+
 .quiz-question legend {
   padding-inline: 6px;
   font-weight: 600;

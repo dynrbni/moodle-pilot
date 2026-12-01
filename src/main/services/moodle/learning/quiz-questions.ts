@@ -208,7 +208,13 @@ export function quizQuestion(
       const existing = controls.get(name)
       if (!existing) controls.set(name, { kind: 'radio', name, options: [] })
       const control = controls.get(name)
-      if (control?.kind === 'radio') control.options.push({ value, html: render(label) })
+      if (control?.kind === 'radio') {
+        if (field.closest('.qtype_multichoice_clearchoice').length) {
+          control.clearChoice = { value, label: readable || 'Clear my choice' }
+        } else {
+          control.options.push({ value, html: render(label) })
+        }
+      }
       if (field.is('[checked]')) question.values[name] = value
       continue
     }
@@ -308,7 +314,8 @@ export function answerFields(
       if (value === undefined) continue
       if (
         (control.kind === 'radio' || control.kind === 'select') &&
-        !control.options.some((option) => option.value === value)
+        !control.options.some((option) => option.value === value) &&
+        !(control.kind === 'radio' && control.clearChoice?.value === value)
       )
         throw new MoodleError('invalid_parameters')
       if (control.kind === 'checkbox' && ![control.value, control.unchecked].includes(value))

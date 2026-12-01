@@ -94,7 +94,14 @@ export interface QuestionOption {
   html: string
 }
 export type QuestionControl =
-  | { kind: 'radio' | 'select'; name: string; options: QuestionOption[]; label?: string }
+  | {
+      kind: 'radio'
+      name: string
+      options: QuestionOption[]
+      clearChoice?: { value: string; label: string }
+      label?: string
+    }
+  | { kind: 'select'; name: string; options: QuestionOption[]; label?: string }
   | { kind: 'checkbox'; name: string; label: string; value: string; unchecked: string }
   | { kind: 'text' | 'essay'; name: string; label?: string; format?: string }
 
