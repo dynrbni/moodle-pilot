@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { moodleMessages } from '../features/accounts/accounts'
 import { Button } from '../components/ui/button'
 import { AcademicPage, CourseFilter } from '../features/academic/components'
-import { openMoodle, useClock } from '../features/academic/hooks'
+import { useClock } from '../features/academic/hooks'
 import { ActivityDetails, SegmentedFilter } from '../features/academic/records'
 import { dateTime, quizStatus } from '../features/academic/status'
 
@@ -20,7 +21,7 @@ export default function Quizzes() {
       section="quizzes"
       search={{ label: 'Search quizzes', value: search, onChange: setSearch }}
     >
-      {({ data, account }) => {
+      {({ data }) => {
         const courses = data.data?.snapshot.courses.items ?? []
         const courseById = new Map(courses.map((course) => [course.id, course]))
         const query = search.trim().toLocaleLowerCase()
@@ -158,12 +159,10 @@ export default function Quizzes() {
                                 ))}
                               </ul>
                             ) : null}
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={() => void openMoodle(account?.id, 'module', quiz.moduleId)}
-                            >
-                              Open in Moodle
+                            <Button variant="outline" asChild>
+                              <Link to={`/courses/${quiz.courseId}/activity/${quiz.moduleId}`}>
+                                Open quiz
+                              </Link>
                             </Button>
                           </ActivityDetails>
                         ))}

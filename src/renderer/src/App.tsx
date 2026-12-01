@@ -21,6 +21,7 @@ import { diagnosticsPath } from './features/accounts/diagnostics-route'
 import { Overview } from './pages/overview'
 import { usePreferences } from './preferences'
 
+const Learning = lazy(() => import('./pages/learning'))
 const Courses = lazy(() => import('./pages/courses'))
 const Assignments = lazy(() => import('./pages/assignments'))
 const Quizzes = lazy(() => import('./pages/quizzes'))
@@ -172,6 +173,7 @@ export function App() {
                 <Route key={to} path={to} element={<Page />} />
               ))}
               <Route path="/courses/:courseId" element={<Courses />} />
+              <Route path="/courses/:courseId/activity/:moduleId" element={<Learning />} />
               <Route path={diagnosticsPath} element={<Diagnostics />} />
               <Route path="*" element={<Navigate replace to="/" />} />
             </Routes>

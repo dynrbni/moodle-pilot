@@ -1,0 +1,190 @@
+import { useQuery } from '@tanstack/react-query'
+import { lazy, Suspense, useCallback, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import type { ActivityLocation, LearningActivity, LearningFile } from '../../../shared/learning'
+import { Button } from '../components/ui/button'
+import { Page } from '../components/page'
+import { useAcademic } from '../features/academic/hooks'
+import { learningData } from '../features/learning/files'
+import { EducationalContent } from '../features/learning/content'
+import { FileList } from '../features/learning/file-list'
+import { BookReader } from '../features/learning/book-reader'
+import { CacheSettings } from '../features/learning/cache-settings'
+import { ResourceViewer } from '../features/learning/resource-viewer'
+import '../styles/learning.css'
+
+const AssignmentWorkspace = lazy(() => import('../features/learning/assignment-workspace'))
+const QuizWorkspace = lazy(() => import('../features/learning/quiz-workspace'))
+
+export default function Learning() {
+  const { courseId: courseParam, moduleId: moduleParam } = useParams()
+  const courseId = Number(courseParam)
+  const moduleId = Number(moduleParam)
+  const { account, data } = useAcademic()
+  const course = data.data?.snapshot.courses.items.find(({ id }) => id === courseId)
+  const module = course?.sections
+    ?.flatMap(({ modules }) => modules)
+    .find(({ id }) => id === moduleId)
+  const type =
+    module?.type ??
+    (data.data?.snapshot.assignments.items.some(
+      (item) => item.courseId === courseId && item.moduleId === moduleId,
+    )
+      ? 'assign'
+      : undefined)
+  const valid = [courseId, moduleId].every((id) => Number.isSafeInteger(id) && id > 0)
+  return (
+    <Page title={module?.name ?? 'Learning activity'}>
+      <div className="section-toolbar">
+        <Button variant="outline" asChild>
+          <Link to={valid ? `/courses/${courseId}` : '/courses'}>
+            {course?.name ?? 'Back to courses'}
+          </Link>
+        </Button>
+      </div>
+      {account && valid ? (
+        <ActivityWorkspace
+          key={`${account.id}:${courseId}:${moduleId}`}
+          account={account.id}
+          location={{ courseId, moduleId }}
+          knownType={type}
+        />
+      ) : (
+        <p className="notice">
+          {valid ? 'Connect Moodle to view this activity.' : 'This activity is unavailable.'}
+        </p>
+      )}
+    </Page>
+  )
+}
+
+function ActivityWorkspace({
+  account,
+  location,
+  knownType,
+}: {
+  account: string
+  location: ActivityLocation
+  knownType?: string
+}) {
+  const query = useQuery({
+    queryKey: ['learning', account, location.courseId, location.moduleId],
+    queryFn: async () =>
+      learningData(await window.moodlePilot.getLearningActivity(account, location)),
+    retry: false,
+    networkMode: 'always',
+    gcTime: 0,
+  })
+  if (query.isPending) return <p role="status">Loading Moodle activity…</p>
+  if (query.isError && knownType === 'assign')
+    return (
+      <Suspense fallback={<p role="status">Loading assignment…</p>}>
+        <AssignmentWorkspace account={account} {...location} openFile={() => {}} />
+      </Suspense>
+    )
+  if (query.isError)
+    return (
+      <section className="connection-panel">
+        <p className="notice error-notice" role="alert">
+          {query.error.message}
+        </p>
+        <Button type="button" variant="outline" onClick={() => void query.refetch()}>
+          Try again
+        </Button>
+      </section>
+    )
+
+  return <ActivityContents account={account} activity={query.data} />
+}
+
+function ActivityContents({ account, activity }: { account: string; activity: LearningActivity }) {
+  const navigate = useNavigate()
+  const [file, setSelected] = useState<LearningFile>()
+  const openFile = useCallback(
+    (id: string) => {
+      const selected = activity.files.find((item) => item.id === id)
+      if (selected) setSelected(selected)
+    },
+    [activity.files],
+  )
+  const openModule = useCallback(
+    (id: number) => {
+      void navigate(`/courses/${activity.courseId}/activity/${id}`)
+    },
+    [activity.courseId, navigate],
+  )
+  const chapterIds = new Set(activity.chapters?.map(({ fileId }) => fileId))
+  const files = activity.files.filter((item) => !chapterIds.has(item.id))
+  return (
+    <>
+      <div className="section-toolbar">
+        <h2>{activity.name}</h2>
+        <span>{activity.section}</span>
+      </div>
+      {activity.offline && (
+        <p className="notice" role="status">
+          Offline · Showing cached learning material
+        </p>
+      )}
+      {file && (
+        <ResourceViewer
+          key={file.id}
+          account={account}
+          location={activity}
+          file={file}
+          close={() => setSelected(undefined)}
+        />
+      )}
+      <div hidden={Boolean(file)} className="learning-reader">
+        {activity.type === 'quiz' ? (
+          <Suspense fallback={<p role="status">Loading quiz workspace…</p>}>
+            <QuizWorkspace
+              account={account}
+              courseId={activity.courseId}
+              moduleId={activity.moduleId}
+              openFile={setSelected}
+            />
+          </Suspense>
+        ) : activity.type === 'assign' ? (
+          <Suspense fallback={<p role="status">Loading assignment workspace…</p>}>
+            <AssignmentWorkspace
+              account={account}
+              courseId={activity.courseId}
+              moduleId={activity.moduleId}
+              openFile={setSelected}
+            />
+          </Suspense>
+        ) : (
+          <>
+            {activity.html && (
+              <EducationalContent
+                html={activity.html}
+                account={account}
+                location={activity}
+                files={activity.files}
+                openFile={openFile}
+                openModule={openModule}
+              />
+            )}
+            {(activity.type === 'book' || Boolean(activity.chapters?.length)) && (
+              <BookReader
+                account={account}
+                activity={activity}
+                openFile={openFile}
+                openModule={openModule}
+              />
+            )}
+            <FileList title="Files" files={files} open={setSelected} />
+            {!activity.html &&
+              !files.length &&
+              activity.type !== 'book' &&
+              !activity.chapters?.length && (
+                <p className="notice">Native content is unavailable for this activity.</p>
+              )}
+            {(files.length > 0 || chapterIds.size > 0) && <CacheSettings account={account} />}
+          </>
+        )}
+      </div>
+    </>
+  )
+}

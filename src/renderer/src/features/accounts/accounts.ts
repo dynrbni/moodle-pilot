@@ -26,6 +26,9 @@ export const moodleMessages: Record<MoodleErrorCode, string> = {
   invalid_response: 'Moodle returned a response that could not be read as JSON.',
   cancelled: 'The request was cancelled.',
   not_found: 'This account is no longer saved on this device.',
+  quiz_password: 'Moodle requires the correct quiz password.',
+  conflict: 'Moodle has a newer version of this response. Review it before saving again.',
+  file_size: 'This file exceeds the maximum allowed size.',
   storage: 'MoodlePilot could not access its local account storage.',
 }
 

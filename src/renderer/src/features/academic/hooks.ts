@@ -58,19 +58,6 @@ export function useSync() {
   })
 }
 
-export async function openMoodle(
-  accountId: string | undefined,
-  kind: 'course' | 'module',
-  id: number,
-) {
-  try {
-    if (accountId && (await window.moodlePilot.openMoodle(accountId, kind, id))) return
-  } catch {
-    // The operating system may fail to open the default browser.
-  }
-  toast.error('Could not open this activity in Moodle.')
-}
-
 export function useClock() {
   const [seconds, setSeconds] = useState(() => Date.now() / 1000)
   useEffect(() => {

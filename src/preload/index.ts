@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { learningChannels } from '../shared/learning'
 import { diagnosticChannels } from '../shared/diagnostics'
 import { syncSettingsChannels } from '../shared/sync-settings'
 import { academicChannels } from '../shared/academic'
@@ -7,6 +8,34 @@ import { appInfoChannel } from '../shared/desktop'
 import type { DesktopApi } from '../shared/desktop'
 
 const api: DesktopApi = {
+  runAssignment: (id, location, command) =>
+    ipcRenderer.invoke(learningChannels.assignment, id, location, command),
+  runQuiz: (id, location, command) =>
+    ipcRenderer.invoke(learningChannels.quiz, id, location, command),
+  getLearningActivity: (id, location) =>
+    ipcRenderer.invoke(learningChannels.activity, id, location),
+  setLearningCompletion: (id, location, completed) =>
+    ipcRenderer.invoke(learningChannels.completion, id, location, completed),
+  getLearningChapter: (id, location, fileId) =>
+    ipcRenderer.invoke(learningChannels.chapter, id, location, fileId),
+  prepareLearningFile: (id, location, file, request) =>
+    ipcRenderer.invoke(learningChannels.prepareFile, id, location, file, request),
+  readLearningFile: (id, ticket, offset, length) =>
+    ipcRenderer.invoke(learningChannels.readFile, id, ticket, offset, length),
+  downloadLearningFile: (id, ticket) => ipcRenderer.invoke(learningChannels.download, id, ticket),
+  cancelLearningRequest: (id, request) => ipcRenderer.invoke(learningChannels.cancel, id, request),
+  releaseLearningFile: (id, ticket) => ipcRenderer.invoke(learningChannels.release, id, ticket),
+  getLearningCache: (id, limit) => ipcRenderer.invoke(learningChannels.cache, id, limit),
+  clearLearningCache: (id) => ipcRenderer.invoke(learningChannels.clear, id),
+  onLearningProgress: (callback) => {
+    const listener = (_event: unknown, id: unknown, received: unknown, total: unknown) => {
+      if (typeof id === 'string' && typeof received === 'number') {
+        callback(id, received, typeof total === 'number' ? total : undefined)
+      }
+    }
+    ipcRenderer.on(learningChannels.progress, listener)
+    return () => ipcRenderer.removeListener(learningChannels.progress, listener)
+  },
   getAppInfo: () => ipcRenderer.invoke(appInfoChannel),
   getAccounts: () => ipcRenderer.invoke(accountChannels.list),
   signIn: (input) => ipcRenderer.invoke(accountChannels.signIn, input),
@@ -16,8 +45,6 @@ const api: DesktopApi = {
   removeAccount: (id) => ipcRenderer.invoke(accountChannels.remove, id),
   getAcademic: (id) => ipcRenderer.invoke(academicChannels.read, id),
   syncAcademic: (id) => ipcRenderer.invoke(academicChannels.sync, id),
-  openMoodle: (accountId, kind, id) =>
-    ipcRenderer.invoke(academicChannels.open, accountId, kind, id),
   onAcademicChange: (callback) => {
     const listener = (_event: unknown, id: unknown) =>
       callback(typeof id === 'string' && /^[a-f0-9]{64}$/.test(id) ? id : undefined)

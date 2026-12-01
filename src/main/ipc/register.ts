@@ -1,4 +1,4 @@
-import { app, clipboard, ipcMain, shell } from 'electron'
+import { app, clipboard, ipcMain } from 'electron'
 import { z } from 'zod'
 import { accountIdSchema, signInSchema } from '../../shared/account-schemas'
 import { accountChannels } from '../../shared/accounts'
@@ -8,11 +8,19 @@ import type { AcademicResult, AcademicStatus } from '../../shared/academic'
 import { diagnosticActions, diagnosticChannels } from '../../shared/diagnostics'
 import type { DiagnosticReport, DiagnosticResult } from '../../shared/diagnostics'
 import { syncSettingsChannels } from '../../shared/sync-settings'
+import { assignmentCommand } from '../../shared/assignment-workspace'
+import { NativeAssignments } from '../services/moodle/learning/assignments'
+import { quizCommand } from '../../shared/quiz-workspace'
+import { NativeQuizzes } from '../services/moodle/learning/quiz'
+import { learningChannels } from '../../shared/learning'
+import type { LearningResult } from '../../shared/learning'
+import { LearningSession } from '../services/moodle/learning/session'
+import { LearningResources } from '../services/moodle/learning/resources'
 import { appInfoChannel } from '../../shared/desktop'
 import { isTrustedRenderer } from '../renderer-location'
 import { AccountService } from '../services/moodle/account-service'
 import { MoodleDiagnostics, textReport } from '../services/moodle/diagnostics'
-import { MoodleError, normalizeMoodleUrl } from '../services/moodle/client'
+import { MoodleError } from '../services/moodle/client'
 import {
   readSyncSettings,
   saveSyncSettings,
@@ -22,10 +30,22 @@ import { Synchronization } from '../services/moodle/synchronization'
 
 export function registerDesktopIpc(rendererUrl: string): Synchronization {
   const accounts = new AccountService()
+  const learningSession = new LearningSession(accounts)
   const synchronization = new Synchronization(accounts)
+  const resources = new LearningResources(learningSession, () => synchronization.background(true))
+  const assignments = new NativeAssignments(learningSession, resources, () =>
+    synchronization.background(true),
+  )
+  const quizzes = new NativeQuizzes(learningSession, resources, () =>
+    synchronization.background(true),
+  )
   const diagnostics = new MoodleDiagnostics(accounts, synchronization)
 
-  function register<T, R>(channel: string, schema: z.ZodType<T>, handle: (args: T) => R) {
+  function register<T, R>(
+    channel: string,
+    schema: z.ZodType<T>,
+    handle: (args: T, event: Electron.IpcMainInvokeEvent) => R,
+  ) {
     ipcMain.handle(channel, (event, ...args: unknown[]) => {
       const frame = event.senderFrame
       if (!frame || frame.parent || !isTrustedRenderer(frame.url, rendererUrl)) {
@@ -33,7 +53,7 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
       }
       const parsed = schema.safeParse(args)
       if (!parsed.success) throw new Error('Invalid desktop request.')
-      return handle(parsed.data)
+      return handle(parsed.data, event)
     })
   }
 
@@ -59,7 +79,7 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
     const previous = accounts.list().activeId
     const data = await accounts.signIn(input)
     for (const id of new Set([previous, data.activeId])) {
-      if (id) await synchronization.cancel(id)
+      if (id) await Promise.all([synchronization.cancel(id), resources.cancel(id)])
     }
     if (accounts.list().activeId === data.activeId) synchronization.background(true)
     return data
@@ -67,7 +87,8 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   account(accountChannels.select, accountId, async ([id]) => {
     const previous = accounts.list().activeId
     const data = accounts.select(id)
-    if (previous && previous !== id) await synchronization.cancel(previous)
+    if (previous && previous !== id)
+      await Promise.all([synchronization.cancel(previous), resources.cancel(previous)])
     if (accounts.list().activeId === id) synchronization.background(true)
     return data
   })
@@ -75,13 +96,15 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   account(accountChannels.signOut, accountId, async ([id]) => {
     const data = accounts.signOut(id)
     diagnostics.clear(id)
-    await synchronization.cancel(id)
+    await Promise.all([synchronization.cancel(id), resources.clear(id, false)])
     return data
   })
   account(accountChannels.remove, accountId, async ([id]) => {
-    await synchronization.remove(id)
+    const data = accounts.remove(id)
+    assignments.clear(id)
+    await Promise.all([synchronization.remove(id), resources.clear(id, false, false)])
     diagnostics.clear(id)
-    return accounts.remove(id)
+    return data
   })
 
   function academic<T>(
@@ -108,7 +131,7 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   })
   register(syncSettingsChannels.clearCache, accountId, async ([id]) => {
     if (accounts.list().activeId !== id) return false
-    await synchronization.remove(id)
+    await Promise.all([synchronization.remove(id), resources.clear(id)])
     return true
   })
   function diagnostic<T>(
@@ -137,35 +160,91 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
     return report
   })
   register(academicChannels.online, noArgs, () => synchronization.reconnected())
-  register(
-    academicChannels.open,
-    z.tuple([accountIdSchema, z.enum(['course', 'module']), z.int().positive()]),
-    async ([expectedId, kind, id]) => {
-      const { activeId, entries } = accounts.list()
-      const account = entries.find((entry) => entry.id === activeId)
-      if (!account || account.id !== expectedId) return false
-      const base = normalizeMoodleUrl(account.server, true)
-      const cached = await synchronization.current(account.id)
-      const course = cached.snapshot.courses.items.find((item) => item.id === id)
-      if (kind === 'course' && course) {
-        await shell.openExternal(`${base}/course/view.php?id=${course.id}`)
-        return true
+  function learning<T, R>(
+    channel: string,
+    schema: z.ZodType<T>,
+    action: (args: T, event: Electron.IpcMainInvokeEvent) => Promise<R>,
+  ) {
+    register(channel, schema, async (args, event): Promise<LearningResult<R>> => {
+      try {
+        return { ok: true, data: await action(args, event) }
+      } catch (error) {
+        return { ok: false, error: error instanceof MoodleError ? error.code : 'storage' }
       }
-      if (kind !== 'module') return false
-      const module = cached.snapshot.courses.items
-        .flatMap((item) => item.sections ?? [])
-        .flatMap(({ modules }) => modules)
-        .find((item) => item.id === id)
-      if (module && !module.available) return false
-      const activity =
-        module ??
-        cached.snapshot.assignments.items.find((item) => item.moduleId === id) ??
-        cached.snapshot.quizzes.items.find((item) => item.moduleId === id)
-      if (!activity || (module && !/^[a-z][a-z0-9_]*$/.test(module.type))) return false
-      const mod = module?.type ?? ('instructions' in activity ? 'assign' : 'quiz')
-      await shell.openExternal(`${base}/mod/${mod}/view.php?id=${id}`)
-      return true
-    },
+    })
+  }
+
+  const remoteId = z.int().positive()
+  const location = z.object({ courseId: remoteId, moduleId: remoteId }).strict()
+  const resourceLocation = location.extend({ moduleId: z.int().nonnegative() })
+  learning(
+    learningChannels.completion,
+    z.tuple([accountIdSchema, location, z.boolean()]),
+    ([id, target, complete]) => resources.completion(id, target, complete),
+  )
+  learning(
+    learningChannels.quiz,
+    z.tuple([accountIdSchema, location, quizCommand]),
+    ([id, target, command]) => quizzes.execute(id, target, command),
+  )
+  learning(
+    learningChannels.assignment,
+    z.tuple([accountIdSchema, location, assignmentCommand]),
+    ([id, target, command], event) =>
+      assignments.execute(id, target, command, (request, received, total) => {
+        if (!event.sender.isDestroyed())
+          event.sender.send(learningChannels.progress, request, received, total)
+      }),
+  )
+  const uuid = z.uuid()
+  const fileId = z.string().regex(/^[a-f0-9]{64}$/)
+  learning(
+    learningChannels.activity,
+    z.tuple([accountIdSchema, resourceLocation]),
+    ([id, target]) => resources.activity(id, target),
+  )
+  learning(
+    learningChannels.chapter,
+    z.tuple([accountIdSchema, location, fileId]),
+    ([id, target, file]) => resources.chapter(id, target, file),
+  )
+  learning(
+    learningChannels.prepareFile,
+    z.tuple([accountIdSchema, resourceLocation, fileId, uuid]),
+    ([id, target, file, request], event) =>
+      resources.prepare(id, target, file, request, (received, total) => {
+        if (!event.sender.isDestroyed())
+          event.sender.send(learningChannels.progress, request, received, total)
+      }),
+  )
+  learning(
+    learningChannels.readFile,
+    z.tuple([
+      accountIdSchema,
+      uuid,
+      z.int().nonnegative(),
+      z
+        .int()
+        .min(1)
+        .max(1024 * 1024),
+    ]),
+    ([id, ticket, offset, length]) => resources.read(id, ticket, offset, length),
+  )
+  learning(learningChannels.download, z.tuple([accountIdSchema, uuid]), ([id, ticket]) =>
+    resources.download(id, ticket),
+  )
+  learning(
+    learningChannels.cache,
+    z.tuple([accountIdSchema, z.int().min(0).max(4096).optional()]),
+    ([id, limit]) => resources.cacheInfo(id, limit),
+  )
+  learning(learningChannels.clear, accountId, ([id]) => resources.clear(id))
+  register(learningChannels.cancel, z.tuple([accountIdSchema, uuid]), ([id, request]) => {
+    resources.cancelRequest(id, request)
+    assignments.cancel(id, request)
+  })
+  register(learningChannels.release, z.tuple([accountIdSchema, uuid]), ([id, ticket]) =>
+    resources.release(id, ticket),
   )
   return synchronization
 }

@@ -1,3 +1,6 @@
+import type { AssignmentCommand, AssignmentResult } from './assignment-workspace'
+import type { QuizCommand, QuizResult } from './quiz-workspace'
+import type { ActivityLocation, LearningApi } from './learning'
 import type { DiagnosticAction, DiagnosticResult } from './diagnostics'
 import type { SyncSettings } from './sync-settings'
 import type { AcademicResult } from './academic'
@@ -9,7 +12,17 @@ export interface AppInfo {
   version: string
 }
 
-export interface DesktopApi {
+export interface DesktopApi extends LearningApi {
+  runAssignment<T extends AssignmentCommand>(
+    account: string,
+    location: ActivityLocation,
+    command: T,
+  ): Promise<AssignmentResult<T>>
+  runQuiz<T extends QuizCommand>(
+    account: string,
+    location: ActivityLocation,
+    command: T,
+  ): Promise<QuizResult<T>>
   getAppInfo(): Promise<AppInfo>
   getAccounts(): Promise<AccountResult>
   signIn(input: SignInInput): Promise<AccountResult>
@@ -19,7 +32,6 @@ export interface DesktopApi {
   removeAccount(id: string): Promise<AccountResult>
   getAcademic(accountId: string): Promise<AcademicResult>
   syncAcademic(accountId: string): Promise<AcademicResult>
-  openMoodle(accountId: string, kind: 'course' | 'module', id: number): Promise<boolean>
   onAcademicChange(callback: (accountId?: string) => void): () => void
   onNetworkReconnect(): Promise<void>
   getDiagnostics(accountId: string): Promise<DiagnosticResult>

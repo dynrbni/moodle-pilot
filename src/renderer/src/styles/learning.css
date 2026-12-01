@@ -1,0 +1,237 @@
+.course-section > summary {
+  cursor: pointer;
+}
+
+.course-section > summary > span {
+  color: var(--muted-foreground);
+  margin-inline-start: 12px;
+}
+
+.learning-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.learning-field {
+  padding: 5px 8px;
+  border: 1px solid var(--control);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--foreground);
+  min-width: 0;
+}
+
+.learning-content {
+  display: flow-root;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.learning-content :is(h1, h2, h3, h4, p, ul, ol, pre, table, blockquote) {
+  margin-block: 0 0.65em;
+}
+
+.learning-content :is(ul, ol) {
+  padding-inline-start: 1.5em;
+}
+.learning-content ul {
+  list-style: disc;
+}
+.learning-content ol {
+  list-style: decimal;
+}
+.learning-content :is(pre, table) {
+  overflow: auto;
+  max-width: 100%;
+}
+.learning-content :is(td, th) {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+}
+.learning-content :is(img, video) {
+  max-width: 100%;
+  height: auto;
+}
+.learning-content-link {
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.learning-reader {
+  display: grid;
+  gap: 12px;
+}
+.learning-reader[data-focused='true'] {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  overflow: auto;
+  padding: var(--page-gutter);
+  background: var(--background);
+  align-content: start;
+}
+.pdf-page-number {
+  width: 5ch;
+}
+.pdf-stage {
+  height: min(70vh, 900px);
+  display: flex;
+  overflow: auto;
+  padding: 12px;
+  background: var(--rail);
+  border-radius: 7px;
+  align-items: flex-start;
+}
+.learning-reader[data-focused='true'] .pdf-stage {
+  height: 76vh;
+}
+.pdf-sheet {
+  position: relative;
+  margin-inline: auto;
+  flex: none;
+}
+.pdf-sheet canvas {
+  display: block;
+}
+.pdf-text {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  text-align: start;
+  line-height: 1;
+  user-select: text;
+  -webkit-text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+}
+.pdf-text :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  transform-origin: 0 0;
+}
+.pdf-text > :not(.markedContent),
+.pdf-text .markedContent span:not(.markedContent) {
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1))
+    scale(calc(1 / var(--min-font-size)));
+}
+.pdf-text .markedContent {
+  display: contents;
+}
+.pdf-match {
+  background: rgb(255 191 0 / 40%);
+}
+.pdf-match-active {
+  outline: 1px solid #885800;
+}
+.learning-image-stage {
+  overflow: auto;
+}
+.learning-image-stage img {
+  height: auto;
+}
+.learning-media {
+  width: 100%;
+  max-height: 74vh;
+}
+.learning-plain-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  background: var(--rail);
+  border-radius: 7px;
+  max-height: 66vh;
+  overflow: auto;
+}
+
+.quiz-question {
+  min-width: 0;
+}
+.quiz-question legend {
+  padding-inline: 6px;
+  font-weight: 600;
+}
+.quiz-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-block: 4px;
+}
+.quiz-choice .learning-content {
+  flex: 1;
+}
+.quiz-choice input {
+  flex: none;
+}
+.quiz-text-answer {
+  display: grid;
+  gap: 4px;
+}
+.quiz-text-answer textarea {
+  resize: vertical;
+}
+
+.learning-file-label {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.learning-file-label svg {
+  flex: none;
+  align-self: center;
+}
+.learning-chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.learning-chapters [aria-current] {
+  background: var(--selected);
+}
+
+.learning-reader[hidden] {
+  display: none;
+}
+.learning-content .learning-content-link:has(img) {
+  display: block;
+  max-width: 100%;
+}
+.learning-content audio {
+  max-width: 100%;
+}
+
+.learning-sheet-grid {
+  max-height: 65vh;
+  overflow: auto;
+}
+.learning-sheet-grid table {
+  border-collapse: collapse;
+}
+.learning-sheet-grid :is(td, th) {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  white-space: nowrap;
+  max-width: 32ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.learning-sheet-grid th {
+  background: var(--rail);
+}
+.learning-sheet-grid [data-bold='true'] {
+  font-weight: 700;
+}
+
+.course-thumbnail {
+  max-width: 340px;
+}
+.course-thumbnail img {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}

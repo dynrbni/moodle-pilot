@@ -1,0 +1,502 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  getDocument,
+  PDFDataRangeTransport,
+  PDFWorker,
+  TextLayer,
+  AnnotationMode,
+} from 'pdfjs-dist'
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist'
+import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker'
+import { Button } from '../../components/ui/button'
+import type { OpenLearningFile } from '../../../../shared/learning'
+import { fileChunk, learningData } from './files'
+
+type Zoom = number | 'width' | 'page'
+type Reading = { page: number; zoom: Zoom; opened: number; scroll?: { x: number; y: number } }
+type Match = { page: number; start: number; end: number }
+
+function readPosition(key: string): Reading {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<Reading> | null
+    if (
+      typeof saved?.page === 'number' &&
+      Number.isInteger(saved.page) &&
+      saved.page > 0 &&
+      (saved.zoom === 'width' ||
+        saved.zoom === 'page' ||
+        (typeof saved.zoom === 'number' && saved.zoom >= 0.25 && saved.zoom <= 4))
+    ) {
+      return {
+        page: saved.page,
+        zoom: saved.zoom,
+        opened: Date.now(),
+        scroll:
+          saved.scroll && Number.isFinite(saved.scroll.x) && Number.isFinite(saved.scroll.y)
+            ? saved.scroll
+            : undefined,
+      }
+    }
+  } catch {
+    // Reading preferences are optional.
+  }
+  return { page: 1, zoom: 'width', opened: Date.now() }
+}
+
+function pdfRanges(account: string, file: OpenLearningFile, onError: () => void) {
+  const transport = new PDFDataRangeTransport(file.size, null, true)
+  let active = true
+  transport.abort = () => {
+    active = false
+  }
+  transport.requestDataRange = (begin, end) => {
+    void (async () => {
+      const range = new Uint8Array(end - begin)
+      for (let offset = begin; active && offset < end; offset += fileChunk) {
+        const bytes = learningData(
+          await window.moodlePilot.readLearningFile(
+            account,
+            file.ticket,
+            offset,
+            Math.min(fileChunk, end - offset),
+          ),
+        )
+        range.set(bytes, offset - begin)
+      }
+      if (active) transport.onDataRange(begin, range)
+    })().catch(() => {
+      if (active) onError()
+    })
+  }
+  return transport
+}
+
+function textRuns(items: readonly ({ str: string; hasEOL: boolean } | object)[]) {
+  let text = ''
+  const positions: { start: number; end: number }[] = []
+  for (const item of items) {
+    if (!('str' in item) || typeof item.str !== 'string') continue
+    const start = text.length
+    text += item.str
+    positions.push({ start, end: text.length })
+    if ('hasEOL' in item && item.hasEOL) text += '\n'
+  }
+  return { text, positions }
+}
+
+export default function PdfViewer({
+  account,
+  file,
+  readingId,
+}: {
+  account: string
+  file: OpenLearningFile
+  readingId: string
+}) {
+  const storageKey = `moodlepilot:learning:${account}:pdf:${readingId}`
+  const [reading, setReading] = useState(() => readPosition(storageKey))
+  const [document, setDocument] = useState<PDFDocumentProxy>()
+  const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [search, setSearch] = useState<{ term: string; matches: Match[]; hasText: boolean }>()
+  const [activeMatch, setActiveMatch] = useState(0)
+  const [actualScale, setActualScale] = useState(1)
+  const [dim, setDim] = useState({ width: 780, height: 630 })
+  const stage = useRef<HTMLDivElement>(null)
+  const scroll = useRef<{ page: number; x: number; y: number } | undefined>(undefined)
+  const restored = useRef(false)
+  const total = document?.numPages ?? 0
+  const page = Math.min(total || reading.page, reading.page)
+  const setPage = (value: number) => {
+    const next = Math.max(1, Math.min(total, value))
+    if (next === page) return
+    restored.current = true
+    scroll.current = { page: next, x: 0, y: 0 }
+    stage.current?.scrollTo(0, 0)
+    setReading((previous) => ({ ...previous, page: next, scroll: undefined }))
+  }
+  const setZoom = (zoom: Zoom) => setReading((previous) => ({ ...previous, zoom }))
+  function savePosition() {
+    if (!document || !stage.current || !restored.current) return
+    const { scrollLeft: x, scrollTop: y } = stage.current
+    scroll.current = { page, x, y }
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({ ...reading, page, scroll: { x, y }, opened: Date.now() }),
+    )
+  }
+  const reportScale = useCallback(
+    (value: number) => {
+      setActualScale(value)
+      if (!restored.current) {
+        restored.current = true
+        const position = reading.scroll
+        if (position) requestAnimationFrame(() => stage.current?.scrollTo(position.x, position.y))
+      }
+    },
+    [reading.scroll],
+  )
+  const term = query.trim()
+  const currentSearch = search?.term === term ? search : undefined
+  const matches = currentSearch?.matches ?? []
+  const currentMatch = matches[activeMatch]
+
+  useEffect(() => {
+    let stopped = false
+    const port = new PdfWorker()
+    const worker = PDFWorker.create({ port })
+    let loading: PDFDocumentLoadingTask | undefined
+    const fail = () => {
+      if (!stopped)
+        setError(
+          'The PDF could not be opened. It may be damaged, protected by a password, or missing file data.',
+        )
+    }
+    const range = pdfRanges(account, file, fail)
+    try {
+      loading = getDocument({
+        range,
+        worker,
+        disableAutoFetch: true,
+        disableStream: true,
+        rangeChunkSize: 128 * 1024,
+        useWasm: false,
+        stopAtErrors: true,
+      })
+      loading.onPassword = fail
+      void loading.promise.then((pdf) => {
+        if (!stopped) setDocument(pdf)
+      }, fail)
+    } catch {
+      fail()
+    }
+    return () => {
+      stopped = true
+      range.abort()
+      void (loading?.destroy() ?? Promise.resolve())
+        .catch(() => {})
+        .finally(() => {
+          worker.destroy()
+          port.terminate()
+        })
+    }
+  }, [account, file])
+
+  useEffect(() => {
+    const node = stage.current
+    if (!node) return
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return
+      const width = Math.max(100, Math.floor(entry.contentRect.width) - 24)
+      const height = Math.max(100, Math.floor(entry.contentRect.height) - 24)
+      setDim((previous) =>
+        previous.width === width && previous.height === height ? previous : { width, height },
+      )
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!document) return
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        ...reading,
+        page,
+        scroll: scroll.current?.page === page ? scroll.current : reading.scroll,
+        opened: Date.now(),
+      }),
+    )
+  }, [storageKey, document, reading, page])
+
+  useEffect(() => {
+    if (!document || !term) return
+    let stopped = false
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        const pattern = new RegExp(escaped, 'giu')
+        const matches: Match[] = []
+        let hasText = false
+        for (let number = 1; number <= document.numPages && !stopped; number++) {
+          const source = await document.getPage(number)
+          const { text } = textRuns((await source.getTextContent()).items)
+          hasText ||= Boolean(text.trim())
+          for (const result of text.matchAll(pattern))
+            matches.push({
+              page: number,
+              start: result.index,
+              end: result.index + result[0].length,
+            })
+          source.cleanup()
+        }
+        if (!stopped) {
+          setSearch({ term, matches, hasText })
+          setActiveMatch(0)
+        }
+      })().catch(() => {
+        if (!stopped) setSearch({ term, matches: [], hasText: true })
+      })
+    }, 250)
+    return () => {
+      stopped = true
+      window.clearTimeout(timer)
+    }
+  }, [document, term])
+
+  function goToMatch(direction: number) {
+    if (!matches.length) return
+    const index = (activeMatch + direction + matches.length) % matches.length
+    const match = matches[index]
+    if (!match) return
+    setActiveMatch(index)
+    setPage(match.page)
+  }
+
+  return (
+    <>
+      <div className="learning-toolbar" aria-label="PDF controls">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={page <= 1}
+          onClick={() => setPage(page - 1)}
+        >
+          Previous page
+        </Button>
+        <label>
+          Page{' '}
+          <input
+            className="learning-field pdf-page-number"
+            type="number"
+            min={1}
+            max={total || 1}
+            value={page}
+            disabled={!total}
+            onChange={(event) => {
+              if (event.target.valueAsNumber) setPage(event.target.valueAsNumber)
+            }}
+          />
+        </label>
+        <span>of {total || '…'}</span>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!total || page === total}
+          onClick={() => setPage(page + 1)}
+        >
+          Next page
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          aria-label="Zoom out"
+          onClick={() => setZoom(Math.max(0.25, actualScale / 1.25))}
+        >
+          −
+        </Button>
+        <output aria-label="PDF zoom">{Math.round(actualScale * 100)}%</output>
+        <Button
+          type="button"
+          variant="outline"
+          aria-label="Zoom in"
+          onClick={() => setZoom(Math.min(4, actualScale * 1.25))}
+        >
+          +
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          aria-pressed={reading.zoom === 'width'}
+          onClick={() => setZoom('width')}
+        >
+          Fit width
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          aria-pressed={reading.zoom === 'page'}
+          onClick={() => setZoom('page')}
+        >
+          Fit page
+        </Button>
+      </div>
+      <div className="learning-toolbar">
+        <input
+          type="search"
+          className="learning-field"
+          value={query}
+          maxLength={200}
+          onChange={(event) => setQuery(event.target.value)}
+          aria-label="Search PDF"
+          placeholder="Search PDF"
+        />
+        {term && (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!matches.length}
+              onClick={() => goToMatch(-1)}
+            >
+              Previous match
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!matches.length}
+              onClick={() =>
+                goToMatch(currentMatch && currentMatch.page !== page && activeMatch === 0 ? 0 : 1)
+              }
+            >
+              Next match
+            </Button>
+            <span role="status">
+              {!currentSearch
+                ? 'Searching…'
+                : !currentSearch.hasText
+                  ? 'This PDF has no searchable text.'
+                  : `${matches.length} matches`}
+            </span>
+          </>
+        )}
+      </div>
+      {error && (
+        <p className="notice error-notice" role="alert">
+          {error}
+        </p>
+      )}
+      {!total && !error && <p role="status">Opening PDF…</p>}
+      <div className="pdf-stage" ref={stage} onScroll={savePosition}>
+        {document && !error && (
+          <PdfPage
+            pdf={document}
+            page={page}
+            zoom={reading.zoom}
+            dim={dim}
+            onScale={reportScale}
+            matches={matches}
+            activeMatch={currentMatch}
+          />
+        )}
+      </div>
+    </>
+  )
+}
+
+function PdfPage({
+  pdf,
+  page,
+  zoom,
+  dim,
+  onScale,
+  matches,
+  activeMatch,
+}: {
+  pdf: PDFDocumentProxy
+  page: number
+  zoom: Zoom
+  dim: { width: number; height: number }
+  onScale: (value: number) => void
+  matches: Match[]
+  activeMatch?: Match
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const text = useRef<HTMLDivElement>(null)
+  const [layer, setLayer] = useState<{ page: number; text: TextLayer }>()
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    let task: RenderTask | undefined
+    let renderedPage: PDFPageProxy | undefined
+    let textLayer: TextLayer | undefined
+    const element = canvas.current
+    const container = text.current
+    if (!element || !container) return
+    void pdf
+      .getPage(page)
+      .then(async (source) => {
+        if (cancelled) return
+        renderedPage = source
+        const base = source.getViewport({ scale: 1 })
+        const requested =
+          typeof zoom === 'number'
+            ? zoom
+            : zoom === 'width'
+              ? dim.width / base.width
+              : Math.min(dim.width / base.width, dim.height / base.height)
+        const scale = Math.min(requested, 4, 6000 / Math.max(base.width, base.height))
+        const viewport = source.getViewport({ scale })
+        const density = Math.min(
+          devicePixelRatio || 1,
+          Math.sqrt(12_000_000 / (viewport.width * viewport.height)),
+          6000 / Math.max(viewport.width, viewport.height),
+        )
+        onScale(scale)
+        element.width = Math.max(1, Math.floor(viewport.width * density))
+        element.height = Math.max(1, Math.floor(viewport.height * density))
+        element.style.width = `${viewport.width}px`
+        element.style.height = `${viewport.height}px`
+        container.style.setProperty('--total-scale-factor', String(scale * source.userUnit))
+        container.style.setProperty('--scale-round-x', '1px')
+        container.style.setProperty('--scale-round-y', '1px')
+        container.replaceChildren()
+        task = source.render({
+          canvas: element,
+          viewport,
+          annotationMode: AnnotationMode.DISABLE,
+          transform: [density, 0, 0, density, 0, 0],
+        })
+        textLayer = new TextLayer({
+          container,
+          viewport,
+          textContentSource: source.streamTextContent(),
+        })
+        await Promise.all([task.promise, textLayer.render()])
+        if (!cancelled) setLayer({ page, text: textLayer })
+      })
+      .catch(() => {
+        if (!cancelled) setError('This PDF page could not be rendered.')
+      })
+    return () => {
+      cancelled = true
+      task?.cancel()
+      textLayer?.cancel()
+      void (task?.promise ?? Promise.resolve()).catch(() => {}).then(() => renderedPage?.cleanup())
+    }
+  }, [pdf, page, zoom, dim.height, dim.width, onScale])
+
+  useEffect(() => {
+    if (layer?.page !== page) return
+    const found = matches.filter((match) => match.page === page)
+    const patternText = layer.text.textContentItemsStr
+    let cursor = 0
+    layer.text.textDivs.forEach((span, index) => {
+      const value = patternText[index] ?? ''
+      const start = cursor
+      cursor += value.length
+      span.classList.toggle(
+        'pdf-match',
+        found.some((match) => match.start < cursor && match.end > start),
+      )
+      const active =
+        activeMatch?.page === page && activeMatch.start < cursor && activeMatch.end > start
+      span.classList.toggle('pdf-match-active', active)
+      if (active) span.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      if (span.nextElementSibling?.tagName === 'BR') cursor++
+    })
+  }, [layer, page, matches, activeMatch])
+
+  return (
+    <div className="pdf-sheet">
+      {error && (
+        <p role="alert" className="notice error-notice">
+          {error}
+        </p>
+      )}
+      <canvas ref={canvas} aria-label={`PDF page ${page}`} />
+      <div className="pdf-text" ref={text} />
+    </div>
+  )
+}

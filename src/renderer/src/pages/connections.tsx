@@ -115,7 +115,15 @@ export default function Connections() {
                   disabled={busy}
                   onClick={() =>
                     mutation.mutate({
-                      run: () => window.moodlePilot.removeAccount(dialog.account.id),
+                      run: async () => {
+                        const removed = await window.moodlePilot.removeAccount(dialog.account.id)
+                        if (removed.ok) {
+                          const prefix = `moodlepilot:learning:${dialog.account.id}:`
+                          for (const key of Object.keys(localStorage))
+                            if (key.startsWith(prefix)) localStorage.removeItem(key)
+                        }
+                        return removed
+                      },
                       message: 'Moodle account removed.',
                     })
                   }

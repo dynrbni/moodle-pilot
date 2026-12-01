@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { moodleMessages } from '../features/accounts/accounts'
 import { Button } from '../components/ui/button'
 import { AcademicPage, CourseFilter } from '../features/academic/components'
-import { openMoodle, useClock } from '../features/academic/hooks'
+import { useClock } from '../features/academic/hooks'
 import { ActivityDetails, SegmentedFilter } from '../features/academic/records'
 import { assignmentStatus, dateTime } from '../features/academic/status'
 
@@ -33,7 +34,7 @@ export default function Assignments() {
       section="assignments"
       search={{ label: 'Search assignments', value: search, onChange: setSearch }}
     >
-      {({ data, account }) => {
+      {({ data }) => {
         const courses = data.data?.snapshot.courses.items ?? []
         const assignments = data.data?.snapshot.assignments.items ?? []
         const courseById = new Map(courses.map((course) => [course.id, course]))
@@ -186,12 +187,10 @@ export default function Assignments() {
                             {item.attachments.length > 0 && (
                               <p>Attachments in Moodle · {item.attachments.join(', ')}</p>
                             )}
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={() => void openMoodle(account?.id, 'module', item.moduleId)}
-                            >
-                              Open in Moodle
+                            <Button variant="outline" asChild>
+                              <Link to={`/courses/${item.courseId}/activity/${item.moduleId}`}>
+                                Open assignment
+                              </Link>
                             </Button>
                           </ActivityDetails>
                         ))}
