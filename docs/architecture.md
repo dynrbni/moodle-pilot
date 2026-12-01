@@ -6,7 +6,7 @@ Shared contracts live in `src/shared`. The application version comes from Electr
 
 Moodle authentication, credentials, and requests live in the main process. The academic SQLite cache also lives there. The renderer will receive domain data rather than raw credentials or Moodle HTML. Cache records will be scoped to an authenticated account.
 
-The React workspace uses hash routing to keep all desktop navigation inside the trusted renderer document. Local renderer preferences contain only appearance, sidebar, and motion options. The main process persists window bounds and clamps restored positions to the active display. The shell uses the native system font for platform continuity and a muted blue to identify the selected route and primary actions. The sidebar separates navigation from the work area, and brief entrance transitions help locate each new page heading.
+The React workspace uses hash routing to keep all desktop navigation inside the trusted renderer document. Local renderer preferences contain only appearance, sidebar, and motion options. The main process persists window bounds and clamps restored positions to the active display. The shell uses the native system font, a grouped sidebar, and a compact heading bar for page search and synchronization. Platform window controls remain native.
 
 The synchronization engine reads the active Moodle account’s authorized datasets, converts rich descriptions into plain text, and commits a dated snapshot through Drizzle ORM. If a dataset fails, the previous cached result remains available with its original timestamp. On sign-out, the main process cancels work for that account before deleting its token. Account removal also clears the account snapshot.
 

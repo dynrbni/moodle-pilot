@@ -1,95 +1,170 @@
-import { BookOpen } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import type { Dataset } from '../../../shared/academic'
+import type { AcademicSnapshot } from '../../../shared/academic'
 import { Page } from '../components/page'
 import { Button } from '../components/ui/button'
 import { SyncBar } from '../features/academic/components'
 import { useAcademic, useClock } from '../features/academic/hooks'
-import { assignmentStatus, dateTime, quizStatus } from '../features/academic/status'
+import { ActivityRow, CourseCard } from '../features/academic/records'
+import {
+  academicCounts,
+  assignmentStatus,
+  hasAcademicData,
+  quizStatus,
+} from '../features/academic/status'
 
-const countdownFormat = new Intl.RelativeTimeFormat(undefined, { numeric: 'always' })
-function countdown(deadline: number, now: number) {
-  const minutes = Math.ceil((deadline - now) / 60)
-  if (minutes < 60) return countdownFormat.format(minutes, 'minute')
-  if (minutes < 1440) return countdownFormat.format(Math.ceil(minutes / 60), 'hour')
-  return countdownFormat.format(Math.ceil(minutes / 1440), 'day')
-}
-
-function hasData(dataset: Dataset<unknown[]> | undefined) {
-  return (
-    dataset?.state === 'ready' ||
-    dataset?.state === 'partial' ||
-    (dataset?.state === 'error' && dataset.updatedAt !== undefined)
+function completedActivities(courses: AcademicSnapshot['courses']) {
+  if (courses.state === 'partial' || !hasAcademicData(courses)) return undefined
+  const completions = courses.items.flatMap(({ sections }) =>
+    (sections ?? []).flatMap(({ modules }) =>
+      modules.map(({ completed }) => completed).filter((completed) => completed !== undefined),
+    ),
   )
+  return courses.items.length && !completions.length
+    ? undefined
+    : completions.filter(Boolean).length
 }
 
-function count<T>(dataset: Dataset<T[]>, include: (item: T) => boolean = () => true) {
-  if (!hasData(dataset)) return 'Unavailable'
-  return dataset.items.filter(include).length
+function OverviewData({ snapshot, now }: { snapshot: AcademicSnapshot; now: number }) {
+  const counts = academicCounts(snapshot, now)
+  const metrics = [
+    {
+      name: 'Enrolled courses',
+      value: hasAcademicData(snapshot.courses) ? snapshot.courses.items.length : undefined,
+      path: '/courses',
+    },
+    { name: 'Pending assignments', value: counts.assignments, path: '/assignments' },
+    { name: 'Available quizzes', value: counts.quizzes, path: '/quizzes' },
+    {
+      name: 'Completed activities',
+      value: completedActivities(snapshot.courses),
+      path: '/courses',
+    },
+  ]
+  const courses = snapshot.courses.items
+  const courseById = new Map(courses.map((course) => [course.id, course]))
+  const deadlines = snapshot.events.items
+    .filter((event) => event.date >= now)
+    .toSorted((a, b) => a.date - b.date)
+    .slice(0, 5)
+  const recentCourses = courses
+    .toSorted((a, b) => (b.lastAccess ?? 0) - (a.lastAccess ?? 0))
+    .slice(0, 3)
+
+  return (
+    <>
+      <ul className="overview-metrics" aria-label="Academic summary">
+        {metrics.map(({ name, value, path }) => (
+          <li key={name}>
+            <Link to={path}>
+              <strong data-unavailable={value === undefined}>{value ?? '—'}</strong>
+              <span>
+                {name}
+                {value === undefined && <span className="sr-only"> unavailable</span>}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+
+      <section className="content-group" aria-labelledby="due-next">
+        <div className="group-heading">
+          <h2 id="due-next">Due next</h2>
+          <Link to="/calendar" aria-label="See all Moodle events">
+            See all
+          </Link>
+        </div>
+        {deadlines.length ? (
+          <ul className="group-list">
+            {deadlines.map((event) => (
+              <li key={event.id} className="activity-row">
+                <ActivityRow
+                  name={event.name}
+                  course={event.courseId === undefined ? undefined : courseById.get(event.courseId)}
+                  date={event.date}
+                  now={now}
+                  status={event.date - now <= 86_400 ? 'Due soon' : undefined}
+                  tone={event.date - now <= 86_400 ? 'warning' : undefined}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="notice">
+            {hasAcademicData(snapshot.events)
+              ? 'No upcoming deadlines in the current Moodle data.'
+              : 'Calendar data is unavailable.'}
+          </p>
+        )}
+      </section>
+
+      <section className="content-group" aria-labelledby="overview-courses">
+        <div className="group-heading">
+          <h2 id="overview-courses">Courses</h2>
+          <Link to="/courses" aria-label="See all courses">
+            See all
+          </Link>
+        </div>
+        {recentCourses.length ? (
+          <ul className="course-grid">
+            {recentCourses.map((course) => (
+              <CourseCard
+                key={course.id}
+                course={course}
+                assignmentCount={
+                  counts.assignments === undefined
+                    ? undefined
+                    : snapshot.assignments.items.filter(
+                        (item) =>
+                          item.courseId === course.id &&
+                          ['Available', 'In progress', 'Overdue'].includes(
+                            assignmentStatus(item, now),
+                          ),
+                      ).length
+                }
+                quizCount={
+                  counts.quizzes === undefined
+                    ? undefined
+                    : snapshot.quizzes.items.filter(
+                        (item) =>
+                          item.courseId === course.id && quizStatus(item, now) === 'Available',
+                      ).length
+                }
+              />
+            ))}
+          </ul>
+        ) : (
+          <p className="notice">
+            {hasAcademicData(snapshot.courses)
+              ? 'Moodle returned no enrolled courses.'
+              : 'Course data is unavailable.'}
+          </p>
+        )}
+      </section>
+    </>
+  )
 }
 
 export function Overview() {
   const now = useClock()
   const { accounts, account, data } = useAcademic()
   const snapshot = data.data?.snapshot
-  const metrics = snapshot
-    ? [
-        { name: 'Enrolled courses', value: count(snapshot.courses), path: '/courses' },
-        {
-          name: 'Pending assignments',
-          value:
-            snapshot.assignments.state === 'partial' ||
-            snapshot.assignments.items.some(({ status }) => !status)
-              ? 'Unavailable'
-              : count(snapshot.assignments, (item) =>
-                  ['Available', 'In progress', 'Overdue'].includes(assignmentStatus(item, now)),
-                ),
-          path: '/assignments',
-        },
-        {
-          name: 'Available quizzes',
-          value:
-            snapshot.quizzes.state === 'partial' ||
-            snapshot.quizzes.items.some(({ attempts }) => !attempts)
-              ? 'Unavailable'
-              : count(snapshot.quizzes, (item) => quizStatus(item, now) === 'Available'),
-          path: '/quizzes',
-        },
-        {
-          name: 'Reported activity completions',
-          value:
-            snapshot.courses.items.length &&
-            !snapshot.courses.items.some((course) =>
-              course.sections?.some(({ modules }) =>
-                modules.some((module) => module.completed !== undefined),
-              ),
-            )
-              ? 'Unavailable'
-              : snapshot.courses.state === 'ready' ||
-                  (snapshot.courses.state === 'error' && snapshot.courses.updatedAt)
-                ? snapshot.courses.items
-                    .flatMap((course) => course.sections ?? [])
-                    .flatMap(({ modules }) => modules)
-                    .filter(({ completed }) => completed).length
-                : 'Unavailable',
-          path: '/courses',
-        },
-      ]
-    : []
-  const deadlines = (snapshot?.events.items ?? [])
-    .filter((event) => event.date >= now)
-    .toSorted((a, b) => a.date - b.date)
-    .slice(0, 5)
-  const recent = (snapshot?.courses.items ?? [])
-    .filter((course) => course.lastAccess)
-    .toSorted((a, b) => (b.lastAccess ?? 0) - (a.lastAccess ?? 0))
-    .slice(0, 4)
 
   return (
-    <Page title="Overview">
+    <Page title="Overview" actions={account && <SyncBar />}>
       {account ? (
         <>
-          <div className="section-toolbar">
+          {data.isPending && (
+            <p className="notice" role="status">
+              Loading cached Moodle data…
+            </p>
+          )}
+          {data.isError && (
+            <p className="notice error-notice" role="alert">
+              {data.error.message}
+            </p>
+          )}
+          {snapshot && <OverviewData snapshot={snapshot} now={now} />}
+          <div className="workspace-account section-toolbar">
             <div>
               <h2>Welcome, {account.displayName}</h2>
               <p className="muted">{account.institution}</p>
@@ -98,75 +173,10 @@ export function Overview() {
               <Link to="/connections">Manage Moodle connection</Link>
             </Button>
           </div>
-          <SyncBar />
-          {data.isPending && <p role="status">Loading cached Moodle data…</p>}
-          {data.isError && (
-            <p className="notice error-notice" role="alert">
-              {data.error.message}
-            </p>
-          )}
-          {metrics.length > 0 && (
-            <dl className="metrics">
-              {metrics.map((metric) => (
-                <div key={metric.name}>
-                  <dt>
-                    <Link to={metric.path}>{metric.name}</Link>
-                  </dt>
-                  <dd>{metric.value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {snapshot && (
-            <div className="overview-columns">
-              <section className="connection-panel" aria-labelledby="deadlines">
-                <h2 id="deadlines">Upcoming deadlines</h2>
-                {deadlines.length ? (
-                  <ul className="record-list">
-                    {deadlines.map((event) => (
-                      <li key={event.id}>
-                        <strong>{event.name}</strong>
-                        <span>
-                          {dateTime(event.date)} · {countdown(event.date, now)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>
-                    {hasData(snapshot.events)
-                      ? 'No upcoming deadlines in the current Moodle data.'
-                      : 'Calendar data is unavailable.'}
-                  </p>
-                )}
-              </section>
-              <section className="connection-panel" aria-labelledby="recent">
-                <h2 id="recent">Recently accessed courses</h2>
-                {recent.length ? (
-                  <ul className="record-list">
-                    {recent.map((course) => (
-                      <li key={course.id}>
-                        <Link to={`/courses/${course.id}`}>{course.name}</Link>
-                        <span>{dateTime(course.lastAccess)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>
-                    {hasData(snapshot.courses)
-                      ? 'Moodle has reported no recent course access.'
-                      : 'Recent course activity is unavailable.'}
-                  </p>
-                )}
-              </section>
-            </div>
-          )}
         </>
       ) : (
         <section className="empty-panel" aria-labelledby="empty-title">
-          <div className="empty-icon">
-            <BookOpen size={24} aria-hidden />
-          </div>
+          <img src={`${import.meta.env.BASE_URL}moodlepilot.png`} alt="" width={48} height={48} />
           <h2 id="empty-title">Moodle workspace</h2>
           {accounts.isPending ? (
             <p role="status">Loading Moodle connection…</p>

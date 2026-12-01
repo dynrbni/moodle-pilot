@@ -1,6 +1,7 @@
 import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import windowIcon from '../renderer/public/moodlepilot.png?asset'
 import { registerDesktopIpc } from './ipc/register'
 import { restoreWindowState, saveWindowState } from './window-state'
 
@@ -13,6 +14,11 @@ function createMainWindow(): void {
   const window = new BrowserWindow({
     ...bounds,
     show: false,
+    icon: windowIcon,
+    ...(process.platform === 'darwin' && {
+      titleBarStyle: 'hidden',
+      trafficLightPosition: { x: 18, y: 16 },
+    }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -37,6 +43,7 @@ function createMainWindow(): void {
 }
 
 app.whenReady().then(() => {
+  if (!app.isPackaged) app.dock?.setIcon(windowIcon)
   const synchronization = registerDesktopIpc(rendererUrl)
   createMainWindow()
   synchronization.background(true)

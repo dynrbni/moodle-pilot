@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { readLocalFile, writeLocalFile } from './local-file'
 
-const defaults = { width: 1280, height: 800, minWidth: 900, minHeight: 600 }
+const defaults = { width: 1160, height: 760, minWidth: 680, minHeight: 540 }
 const stateSchema = z.object({
   x: z.int(),
   y: z.int(),

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { CourseCard, Progress } from '../features/academic/records'
 import { AcademicPage } from '../features/academic/components'
 import { openMoodle } from '../features/academic/hooks'
 import { moodleMessages } from '../features/accounts/accounts'
@@ -18,7 +19,13 @@ export default function Courses() {
   const { courseId } = useParams()
   const [search, setSearch] = useState('')
   return (
-    <AcademicPage title={courseId ? 'Course details' : 'Courses'} section="courses">
+    <AcademicPage
+      title={courseId ? 'Course details' : 'Courses'}
+      section="courses"
+      search={
+        courseId ? undefined : { label: 'Search courses', value: search, onChange: setSearch }
+      }
+    >
       {({ data, account }) => {
         const courses = data.data?.snapshot.courses.items ?? []
         if (courseId) {
@@ -42,7 +49,12 @@ export default function Courses() {
                 </Button>
               </div>
               {course.summary && <p className="academic-description">{course.summary}</p>}
-              {course.progress !== undefined && <p>{Math.round(course.progress)}% complete</p>}
+              {course.progress !== undefined && (
+                <div className="course-detail-progress">
+                  <Progress value={course.progress} label="Course completion" />
+                  <span>{Math.round(course.progress)}% complete</span>
+                </div>
+              )}
               {course.contentsError && (
                 <p role="status" className="notice">
                   {course.sections ? 'Saved course contents · ' : ''}
@@ -91,37 +103,16 @@ export default function Courses() {
         const visible = courses.filter((course) =>
           `${course.name} ${course.shortName}`.toLocaleLowerCase().includes(query),
         )
-        return (
-          <>
-            <label className="filter">
-              Search courses
-              <input
-                className="field"
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </label>
-            {visible.length === 0 ? (
-              <p className="notice">
-                {search ? 'No courses match this search.' : 'Moodle returned no enrolled courses.'}
-              </p>
-            ) : (
-              <ul className="record-list connection-panel">
-                {visible.map((course) => (
-                  <li key={course.id}>
-                    <div>
-                      <Link to={`/courses/${course.id}`}>{course.name}</Link>
-                      <p>{course.shortName}</p>
-                    </div>
-                    {course.progress !== undefined && (
-                      <span>{Math.round(course.progress)}% complete</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
+        return visible.length ? (
+          <ul className="course-grid">
+            {visible.map((course) => (
+              <CourseCard key={course.id} course={course} />
+            ))}
+          </ul>
+        ) : (
+          <p className="notice">
+            {query ? 'No courses match this search.' : 'Moodle returned no enrolled courses.'}
+          </p>
         )
       }}
     </AcademicPage>

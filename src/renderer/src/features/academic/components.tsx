@@ -1,28 +1,40 @@
 import { RefreshCw } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { AcademicSection } from '../../../../shared/academic'
 import { Page } from '../../components/page'
 import { Button } from '../../components/ui/button'
 import { moodleMessages } from '../accounts/accounts'
 import { useAcademic, useSync } from './hooks'
+import { hasAcademicData } from './status'
 
 type AcademicContext = ReturnType<typeof useAcademic>
+const syncTimeFormat = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
 
 export function AcademicPage({
   title,
   section,
+  search,
   children,
 }: {
   title: string
   section: AcademicSection
+  search?: ComponentProps<typeof Page>['search']
   children: (context: AcademicContext) => ReactNode
 }) {
   const context = useAcademic()
   const { data, account, accounts } = context
   const dataset = data.data?.snapshot[section]
   return (
-    <Page title={title}>
+    <Page
+      title={title}
+      search={account && dataset && hasAcademicData(dataset) ? search : undefined}
+      actions={account && <SyncBar />}
+    >
       {accounts.isPending && <p role="status">Loading Moodle accounts…</p>}
       {accounts.isError && (
         <p role="alert" className="notice error-notice">
@@ -39,7 +51,6 @@ export function AcademicPage({
       )}
       {account && (
         <>
-          <SyncBar />
           {data.isPending && <p role="status">Loading cached Moodle data…</p>}
           {data.isError && (
             <p role="alert" className="notice error-notice">
@@ -64,11 +75,7 @@ export function AcademicPage({
                 : moodleMessages[dataset.error]}
             </p>
           )}
-          {dataset &&
-            (dataset.state === 'ready' ||
-              dataset.state === 'partial' ||
-              (dataset.state === 'error' && dataset.updatedAt !== undefined)) &&
-            children(context)}
+          {hasAcademicData(dataset) && children(context)}
         </>
       )}
     </Page>
@@ -85,8 +92,23 @@ export function SyncBar() {
   const lastAttempt = data.data?.lastAttempt
   const lastSuccess = data.data?.lastSuccessfulSync
   return (
-    <div className="sync-bar">
-      <p role="status">
+    <div
+      className="sync-bar"
+      data-status={connected ? (busy ? 'syncing' : status) : 'reauthenticate'}
+    >
+      <span className="sync-dot" aria-hidden />
+      <p
+        className="sync-label"
+        role="status"
+        title={
+          [
+            lastSuccess && `Last successful sync ${new Date(lastSuccess).toLocaleString()}`,
+            lastAttempt && !busy && `Last attempt ${new Date(lastAttempt).toLocaleString()}`,
+          ]
+            .filter(Boolean)
+            .join(' · ') || undefined
+        }
+      >
         {!connected
           ? 'Moodle sign-in required'
           : busy
@@ -100,11 +122,11 @@ export function SyncBar() {
                   : status === 'error'
                     ? 'Moodle synchronization failed'
                     : 'Ready to synchronize'}
-        {lastSuccess && (
-          <small>Last successful sync {new Date(lastSuccess).toLocaleString()}</small>
-        )}
-        {lastAttempt && !busy && (
-          <small>Last attempt {new Date(lastAttempt).toLocaleString()}</small>
+        {!busy && connected && lastSuccess && (
+          <time dateTime={new Date(lastSuccess).toISOString()}>
+            {' · '}
+            {syncTimeFormat.format(lastSuccess)}
+          </time>
         )}
       </p>
       {connected ? (
@@ -114,7 +136,8 @@ export function SyncBar() {
           disabled={busy}
           onClick={() => sync.mutate(account.id)}
         >
-          <RefreshCw size={15} aria-hidden /> Sync now
+          {busy && <RefreshCw size={13} aria-hidden />}
+          {busy ? 'Syncing…' : 'Sync now'}
         </Button>
       ) : (
         <Button asChild variant="outline">

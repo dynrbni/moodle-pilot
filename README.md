@@ -6,7 +6,7 @@ MoodlePilot is a cross-platform desktop client for Moodle. The current build con
 
 ## Technology
 
-Electron, React, TypeScript, Electron Vite, Tailwind CSS, Motion, TanStack Query, SQLite, Drizzle ORM, Vitest, and Playwright. The desktop UI uses web services available to the signed-in Moodle account. AI integration is planned.
+Electron, React, TypeScript, Electron Vite, Tailwind CSS, TanStack Query, SQLite, Drizzle ORM, Vitest, and Playwright. The desktop UI uses web services available to the signed-in Moodle account. AI integration is planned.
 
 ## Development
 

@@ -83,7 +83,7 @@ export default function Connections() {
       )}
       {accounts.data && (
         <>
-          <div className="section-toolbar">
+          <div className="group-heading account-list-heading">
             <h2>Moodle accounts</h2>
             <Button
               type="button"
@@ -128,92 +128,95 @@ export default function Connections() {
           {accounts.data.entries.length === 0 && !dialog && (
             <p className="notice">Connect a Moodle account to add it to your workspace.</p>
           )}
-          <ul className="account-list" aria-label="Saved Moodle accounts">
+          <ul className="account-list group-list" aria-label="Saved Moodle accounts">
             {accounts.data.entries.map((account) => {
               const active = accounts.data.activeId === account.id
               const connected = account.session === 'saved' || account.session === 'temporary'
               return (
-                <li key={account.id} className="connection-panel">
+                <li key={account.id} className="account-row">
                   <div className="account-heading">
-                    <div>
+                    <span className="avatar-initial" aria-hidden>
+                      {Array.from(account.displayName)[0]?.toLocaleUpperCase()}
+                    </span>
+                    <div className="account-identity">
                       <h3>{account.displayName}</h3>
                       <p>
                         {account.institution} · {account.server}
                       </p>
                     </div>
-                    <span>
+                    <span className="account-status" data-connected={active && connected}>
                       {active ? 'Active · ' : ''}
                       {sessionLabels[account.session]}
                     </span>
-                  </div>
-                  <div className="form-actions">
-                    {!active && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() =>
-                          mutation.mutate({
-                            run: () => window.moodlePilot.selectAccount(account.id),
-                            message: 'Active Moodle account changed.',
-                          })
-                        }
-                      >
-                        Use account
-                      </Button>
-                    )}
-                    {connected ? (
-                      <>
-                        <Button asChild variant="outline">
-                          <Link to={`${diagnosticsPath}?account=${account.id}&test=connection`}>
-                            Test connection
-                          </Link>
-                        </Button>
+                    <div className="form-actions account-actions">
+                      {!active && (
                         <Button
                           type="button"
                           variant="outline"
                           disabled={busy}
                           onClick={() =>
                             mutation.mutate({
-                              run: () => window.moodlePilot.checkAccount(account.id),
-                              message: 'Moodle authentication verified.',
+                              run: () => window.moodlePilot.selectAccount(account.id),
+                              message: 'Active Moodle account changed.',
                             })
                           }
                         >
-                          Test authentication
+                          Use account
                         </Button>
+                      )}
+                      {connected ? (
+                        <>
+                          <Button asChild variant="outline">
+                            <Link to={`${diagnosticsPath}?account=${account.id}&test=connection`}>
+                              Test connection
+                            </Link>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() =>
+                              mutation.mutate({
+                                run: () => window.moodlePilot.checkAccount(account.id),
+                                message: 'Moodle authentication verified.',
+                              })
+                            }
+                          >
+                            Test authentication
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() =>
+                              mutation.mutate({
+                                run: () => window.moodlePilot.signOut(account.id),
+                                message: 'Signed out of MoodlePilot.',
+                              })
+                            }
+                          >
+                            Sign out
+                          </Button>
+                        </>
+                      ) : (
                         <Button
                           type="button"
-                          variant="ghost"
+                          variant="outline"
                           disabled={busy}
-                          onClick={() =>
-                            mutation.mutate({
-                              run: () => window.moodlePilot.signOut(account.id),
-                              message: 'Signed out of MoodlePilot.',
-                            })
-                          }
+                          onClick={() => open({ kind: 'reconnect', account })}
                         >
-                          Sign out
+                          Reconnect
                         </Button>
-                      </>
-                    ) : (
+                      )}
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="ghost"
                         disabled={busy}
-                        onClick={() => open({ kind: 'reconnect', account })}
+                        onClick={() => open({ kind: 'remove', account })}
                       >
-                        Reconnect
+                        Remove
                       </Button>
-                    )}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => open({ kind: 'remove', account })}
-                    >
-                      Remove
-                    </Button>
+                    </div>
                   </div>
                   <details>
                     <summary>API capabilities ({account.capabilities.length})</summary>

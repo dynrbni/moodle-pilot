@@ -15,28 +15,31 @@ export default function Settings() {
 
   return (
     <Page title="Settings">
-      <section className="settings-section" aria-labelledby="appearance-title">
-        <h2 id="appearance-title">Appearance</h2>
-        <fieldset className="setting-row">
-          <legend className="sr-only">Theme</legend>
-          <span aria-hidden>Theme</span>
-          <div className="theme-options">
-            {appearances.map((option) => (
-              <label key={option}>
-                <input
-                  type="radio"
-                  name="theme"
-                  checked={appearance === option}
-                  onChange={() => setAppearance(option)}
-                />
-                {option}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+      <SynchronizationSettings
+        theme={
+          <fieldset className="setting-row">
+            <legend className="sr-only">Theme</legend>
+            <span aria-hidden>Theme</span>
+            <div className="theme-options">
+              {appearances.map((option) => (
+                <label key={option}>
+                  <input
+                    type="radio"
+                    name="theme"
+                    checked={appearance === option}
+                    onChange={() => setAppearance(option)}
+                  />
+                  <span>{option}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        }
+      >
         <label className="setting-row">
           Reduce motion
           <input
+            className="toggle"
             type="checkbox"
             checked={reduceMotion}
             onChange={(event) => setReduceMotion(event.target.checked)}
@@ -44,11 +47,15 @@ export default function Settings() {
         </label>
         <label className="setting-row">
           Collapse sidebar
-          <input type="checkbox" checked={sidebarCollapsed} onChange={toggleSidebar} />
+          <input
+            className="toggle"
+            type="checkbox"
+            checked={sidebarCollapsed}
+            onChange={toggleSidebar}
+          />
         </label>
-      </section>
-      <SynchronizationSettings />
-      <section className="connection-panel" aria-labelledby="moodle-connections">
+      </SynchronizationSettings>
+      <section className="connection-panel settings-links" aria-labelledby="moodle-connections">
         <div className="section-toolbar">
           <h2 id="moodle-connections">Moodle Connections</h2>
           <Button asChild variant="outline">

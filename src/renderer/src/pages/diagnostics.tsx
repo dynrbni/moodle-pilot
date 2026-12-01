@@ -53,7 +53,7 @@ export default function Diagnostics() {
   return (
     <Page title="Moodle connection diagnostics">
       <div className="section-toolbar">
-        <p className="muted">Settings / Moodle Connections</p>
+        <h2>Diagnostics report</h2>
         <Link className="diagnostic-link" to="/settings">
           Back to settings
         </Link>

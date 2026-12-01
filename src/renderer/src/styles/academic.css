@@ -1,0 +1,448 @@
+.overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.overview-metrics li + li {
+  border-left: 1px solid var(--border);
+}
+
+.overview-metrics a {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  height: 100%;
+  padding: 14px 18px;
+}
+
+.overview-metrics li:first-child a {
+  border-radius: 11px 0 0 11px;
+}
+
+.overview-metrics li:last-child a {
+  border-radius: 0 11px 11px 0;
+}
+
+.overview-metrics a:hover,
+.activity-details > summary:hover {
+  background: var(--hover);
+}
+
+.overview-metrics strong {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-metrics strong[data-unavailable='true'],
+.overview-metrics a > span {
+  color: var(--muted-foreground);
+}
+
+.content-group {
+  margin-top: 22px;
+}
+
+.group-heading,
+.section-toolbar,
+.account-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.group-heading {
+  margin: 0 2px 8px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.group-heading h2 {
+  font-size: inherit;
+}
+
+.group-heading a,
+.group-count {
+  font-weight: 500;
+}
+
+.group-heading a,
+.account-list-heading > button {
+  margin-left: auto;
+}
+
+.group-heading a,
+.diagnostic-link,
+.notice a,
+summary {
+  color: var(--accent);
+}
+
+.group-heading a:hover,
+.diagnostic-link:hover,
+.notice a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.group-count {
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.group-list > * + * {
+  border-top: 1px solid var(--border);
+}
+
+.filter-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.segmented,
+.theme-options {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--field);
+}
+
+.segmented button,
+.theme-options span {
+  display: block;
+  padding: 4px 12px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.segmented [aria-pressed='true'],
+.theme-options input:checked + span {
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
+}
+
+.theme-options label {
+  position: relative;
+}
+
+.theme-options input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.theme-options input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.advanced-filters > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--control);
+  border-radius: 7px;
+  color: var(--foreground);
+  font-weight: 500;
+  list-style: none;
+}
+
+.advanced-filters .filters {
+  margin: 8px 0 0;
+}
+
+.advanced-filters[open] {
+  flex: 1 1 100%;
+  order: 1;
+}
+
+.filter-dot {
+  background: var(--accent);
+}
+
+.activity-row,
+.grade-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+}
+
+.activity-row {
+  min-height: 61px;
+}
+
+.activity-details > summary {
+  color: var(--foreground);
+  list-style: none;
+}
+
+.activity-details > summary::-webkit-details-marker,
+.advanced-filters > summary::-webkit-details-marker {
+  display: none;
+}
+
+.activity-details:first-child summary {
+  border-radius: 11px 11px 0 0;
+}
+
+.activity-details:last-child:not([open]) summary {
+  border-bottom-right-radius: 11px;
+  border-bottom-left-radius: 11px;
+}
+
+.activity-details[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.activity-marker {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--control);
+  border-radius: 50%;
+}
+
+.activity-marker[data-complete='true'] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.activity-name,
+.grade-row > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.activity-name strong,
+.grade-row strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.activity-name small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-foreground);
+}
+
+.course-dot {
+  background: var(--course-color);
+}
+
+.activity-status,
+.activity-chevron {
+  color: var(--muted-foreground);
+}
+
+.activity-status,
+.account-status {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.activity-status[data-tone='success'],
+.account-status[data-connected='true'] {
+  color: var(--success);
+}
+
+.activity-status[data-tone='danger'] {
+  color: var(--danger);
+}
+
+.activity-status[data-tone='warning'] {
+  color: var(--warning);
+}
+
+.activity-date {
+  min-width: 88px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.activity-date span,
+.activity-date small {
+  display: block;
+}
+
+.activity-date span {
+  font-weight: 500;
+}
+
+.activity-date small {
+  color: var(--secondary);
+}
+
+.activity-chevron {
+  flex: none;
+}
+
+.activity-details[open] .activity-chevron {
+  transform: rotate(180deg);
+}
+
+.activity-body {
+  padding: 4px 16px 16px 46px;
+}
+
+.activity-body > button {
+  margin-top: 10px;
+}
+
+.course-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 12px;
+}
+
+.course-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  height: 100%;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+
+.course-card:hover {
+  border-color: var(--control);
+  background: color-mix(in srgb, var(--hover), var(--surface));
+}
+
+.course-code,
+.course-summary,
+.course-card-meta,
+.course-detail-progress > span {
+  color: var(--muted-foreground);
+}
+
+.course-code {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.course-card h3 {
+  font-size: 15px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.course-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.course-card-footer {
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+.progress-track {
+  display: block;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border: none;
+  border-radius: 8px;
+  appearance: none;
+  background: var(--selected);
+}
+
+.progress-track::-webkit-progress-bar {
+  background: var(--selected);
+}
+
+.progress-track::-webkit-progress-value {
+  border-radius: 8px;
+  background: var(--primary);
+}
+
+.course-card-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.course-detail-progress {
+  display: grid;
+  gap: 5px;
+  max-width: 360px;
+  margin-top: 12px;
+}
+
+.grade-row .progress-track {
+  max-width: 360px;
+  margin-top: 8px;
+}
+
+.grade-score {
+  flex: none;
+  max-width: 50%;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--border);
+}
+
+.calendar-grid li {
+  min-height: 70px;
+  padding: 8px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.calendar-grid li[data-other-month='true'] {
+  background: var(--rail);
+  color: var(--muted-foreground);
+}
+
+.calendar-grid li[data-today='true'] strong {
+  color: var(--accent);
+}
+
+.calendar-grid strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}

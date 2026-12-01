@@ -18,7 +18,7 @@ class WorkspaceErrorBoundary extends Component<{ children: ReactNode }, { failed
     if (!this.state.failed) return this.props.children
 
     return (
-      <main className="page">
+      <main className="workspace-error">
         <h1>MoodlePilot could not load</h1>
         <p>Reload the workspace to try again.</p>
         <Button type="button" onClick={() => window.location.reload()}>

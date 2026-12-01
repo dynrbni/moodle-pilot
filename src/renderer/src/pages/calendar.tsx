@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import type { CalendarEvent } from '../../../shared/academic'
 import { Button } from '../components/ui/button'
 import { AcademicPage, CourseFilter } from '../features/academic/components'
-import { dateTime } from '../features/academic/status'
+import { useClock } from '../features/academic/hooks'
+import { ActivityRow, activityDay } from '../features/academic/records'
 
 const formatter = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
@@ -20,6 +22,7 @@ function firstOfWeek(date: Date) {
 }
 
 export default function Calendar() {
+  const now = useClock()
   const [view, setView] = useState<View>('agenda')
   const [cursor, setCursor] = useState(() => new Date())
   const [courseId, setCourseId] = useState('')
@@ -50,6 +53,15 @@ export default function Calendar() {
           .filter((item) => !courseId || String(item.courseId) === courseId)
           .toSorted((a, b) => a.date - b.date)
 
+        const coursesById = new Map(courses.map((course) => [course.id, course]))
+        const days = new Map<number, CalendarEvent[]>()
+        for (const event of rows) {
+          const day = new Date(event.date * 1000).setHours(0, 0, 0, 0)
+          const events = days.get(day)
+          if (events) events.push(event)
+          else days.set(day, [event])
+        }
+
         return (
           <>
             <div className="filters">
@@ -73,21 +85,40 @@ export default function Calendar() {
               </label>
             </div>
             {view === 'agenda' ? (
-              <section className="connection-panel" aria-labelledby="agenda-title">
-                <h2 id="agenda-title">Moodle events</h2>
-                {rows.length ? (
-                  <ul className="record-list">
-                    {rows.map((event) => (
-                      <li key={event.id}>
-                        <strong>{event.name}</strong>
-                        <span>{dateTime(event.date)}</span>
-                      </li>
-                    ))}
-                  </ul>
+              <div className="calendar-agenda">
+                {days.size ? (
+                  Array.from(days, ([day, events]) => (
+                    <section
+                      key={day}
+                      className="content-group"
+                      aria-label={activityDay(day / 1000, now)}
+                    >
+                      <div className="group-heading">
+                        <h2>{activityDay(day / 1000, now)}</h2>
+                        <span className="group-count">{events.length}</span>
+                      </div>
+                      <ul className="group-list">
+                        {events.map((event) => (
+                          <li key={event.id} className="activity-row">
+                            <ActivityRow
+                              name={event.name}
+                              course={
+                                event.courseId === undefined
+                                  ? undefined
+                                  : coursesById.get(event.courseId)
+                              }
+                              date={event.date}
+                              now={now}
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))
                 ) : (
-                  <p>No events in the selected courses.</p>
+                  <p className="notice">No events in the selected courses.</p>
                 )}
-              </section>
+              </div>
             ) : (
               <section className="connection-panel" aria-label="Calendar grid">
                 <div className="section-toolbar">
@@ -111,19 +142,16 @@ export default function Calendar() {
                 <p>Dates outside Moodle’s synchronized window may have no cached events.</p>
                 <ul className="calendar-grid">
                   {Array.from({ length: dayCount }, (_, i) => addDays(first, i)).map((day) => {
-                    const start = day.getTime() / 1000
-                    const end = addDays(day, 1).getTime() / 1000
                     return (
                       <li
                         key={day.getTime()}
                         data-other-month={view === 'month' && day.getMonth() !== month.getMonth()}
+                        data-today={day.toDateString() === new Date(now * 1000).toDateString()}
                       >
                         <strong>{formatter.format(day)}</strong>
-                        {rows
-                          .filter(({ date }) => date >= start && date < end)
-                          .map((event) => (
-                            <p key={event.id}>{event.name}</p>
-                          ))}
+                        {days.get(day.getTime())?.map((event) => (
+                          <p key={event.id}>{event.name}</p>
+                        ))}
                       </li>
                     )
                   })}

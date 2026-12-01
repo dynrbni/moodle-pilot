@@ -1,13 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { SyncSettings } from '../../../../shared/sync-settings'
 import { Button } from '../../components/ui/button'
 import { useAccounts } from '../accounts/accounts'
 import { academicKey } from './hooks'
 
-export function SynchronizationSettings() {
+export function SynchronizationSettings({
+  theme,
+  children,
+}: {
+  theme: ReactNode
+  children: ReactNode
+}) {
   const queryClient = useQueryClient()
   const accounts = useAccounts()
   const id = accounts.data?.activeId
@@ -50,66 +56,87 @@ export function SynchronizationSettings() {
   }
 
   return (
-    <section className="settings-section sync-settings" aria-labelledby="sync-settings-title">
-      <h2 id="sync-settings-title">Synchronization</h2>
-      {settings.isPending && <p role="status">Loading synchronization settings…</p>}
-      {settings.isError && <p role="alert">Synchronization settings could not load.</p>}
-      {update.isError && <p role="alert">Synchronization settings could not be saved.</p>}
-      {settings.data && (
-        <form onSubmit={submit}>
-          <label className="setting-row">
-            Automatic synchronization
-            <input name="automatic" type="checkbox" defaultChecked={settings.data.automatic} />
-          </label>
-          <label className="setting-row">
-            Sync interval in minutes
-            <input
-              name="interval"
-              className="field"
-              type="number"
-              min={2}
-              max={120}
-              defaultValue={settings.data.intervalMinutes}
-              required
-            />
-          </label>
-          <label className="setting-row">
-            Request timeout in seconds
-            <input
-              name="timeout"
-              className="field"
-              type="number"
-              min={5}
-              max={120}
-              defaultValue={settings.data.timeoutSeconds}
-              required
-            />
-          </label>
-          <label className="setting-row">
-            Maximum read retries
-            <input
-              name="retries"
-              className="field"
-              type="number"
-              min={0}
-              max={5}
-              defaultValue={settings.data.readRetries}
-              required
-            />
-          </label>
-          <label className="setting-row">
-            Notify me about deadlines
-            <input
-              name="notifications"
-              type="checkbox"
-              defaultChecked={settings.data.deadlineNotifications}
-            />
-          </label>
-          <Button type="submit" disabled={update.isPending}>
-            Save synchronization settings
-          </Button>
-        </form>
-      )}
+    <>
+      <form onSubmit={submit}>
+        <section className="settings-section settings-primary" aria-label="Workspace preferences">
+          {theme}
+          {settings.data && (
+            <>
+              <label className="setting-row">
+                <span>
+                  Automatic synchronization
+                  <small>Every {settings.data.intervalMinutes} minutes</small>
+                </span>
+                <input
+                  className="toggle"
+                  name="automatic"
+                  type="checkbox"
+                  defaultChecked={settings.data.automatic}
+                />
+              </label>
+              <label className="setting-row">
+                Deadline reminders
+                <input
+                  className="toggle"
+                  name="notifications"
+                  type="checkbox"
+                  defaultChecked={settings.data.deadlineNotifications}
+                />
+              </label>
+            </>
+          )}
+          {children}
+        </section>
+        <section className="settings-section sync-settings" aria-labelledby="sync-settings-title">
+          <h2 id="sync-settings-title">Synchronization</h2>
+          {settings.isPending && <p role="status">Loading synchronization settings…</p>}
+          {settings.isError && <p role="alert">Synchronization settings could not load.</p>}
+          {update.isError && <p role="alert">Synchronization settings could not be saved.</p>}
+          {settings.data && (
+            <>
+              <label className="setting-row">
+                Sync interval in minutes
+                <input
+                  name="interval"
+                  className="field"
+                  type="number"
+                  min={2}
+                  max={120}
+                  defaultValue={settings.data.intervalMinutes}
+                  required
+                />
+              </label>
+              <label className="setting-row">
+                Request timeout in seconds
+                <input
+                  name="timeout"
+                  className="field"
+                  type="number"
+                  min={5}
+                  max={120}
+                  defaultValue={settings.data.timeoutSeconds}
+                  required
+                />
+              </label>
+              <label className="setting-row">
+                Maximum read retries
+                <input
+                  name="retries"
+                  className="field"
+                  type="number"
+                  min={0}
+                  max={5}
+                  defaultValue={settings.data.readRetries}
+                  required
+                />
+              </label>
+              <Button className="save-settings" type="submit" disabled={update.isPending}>
+                Save synchronization settings
+              </Button>
+            </>
+          )}
+        </section>
+      </form>
       {id && (
         <div className="form-actions">
           {confirm ? (
@@ -130,6 +157,6 @@ export function SynchronizationSettings() {
           {clear.isError && <p role="alert">Saved data could not be cleared.</p>}
         </div>
       )}
-    </section>
+    </>
   )
 }

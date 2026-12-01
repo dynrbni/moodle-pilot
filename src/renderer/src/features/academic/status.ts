@@ -1,4 +1,4 @@
-import type { Assignment, Quiz } from '../../../../shared/academic'
+import type { AcademicSnapshot, Assignment, Dataset, Quiz } from '../../../../shared/academic'
 
 export function assignmentStatus(item: Assignment, now = Date.now() / 1000): string {
   if (item.status === 'graded') return 'Graded'
@@ -32,3 +32,33 @@ export function quizStatus(item: Quiz, now = Date.now() / 1000): string {
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 export const dateTime = (seconds: number | undefined) =>
   seconds ? dateFormat.format(seconds * 1000) : '—'
+
+export function hasAcademicData(dataset: Dataset<unknown[]> | undefined) {
+  return (
+    dataset?.state === 'ready' ||
+    dataset?.state === 'partial' ||
+    (dataset?.state === 'error' && dataset.updatedAt !== undefined)
+  )
+}
+
+export function academicCounts(snapshot: AcademicSnapshot | undefined, now: number) {
+  const assignments = snapshot?.assignments
+  const quizzes = snapshot?.quizzes
+
+  return {
+    assignments:
+      hasAcademicData(assignments) &&
+      assignments?.state !== 'partial' &&
+      assignments?.items.every(({ status }) => status !== undefined)
+        ? assignments.items.filter((item) =>
+            ['Available', 'In progress', 'Overdue'].includes(assignmentStatus(item, now)),
+          ).length
+        : undefined,
+    quizzes:
+      hasAcademicData(quizzes) &&
+      quizzes?.state !== 'partial' &&
+      quizzes?.items.every(({ attempts }) => attempts !== undefined)
+        ? quizzes.items.filter((item) => quizStatus(item, now) === 'Available').length
+        : undefined,
+  }
+}

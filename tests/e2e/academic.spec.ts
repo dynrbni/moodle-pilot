@@ -24,9 +24,18 @@ test('synchronizes Moodle data, browses each academic page, and preserves the of
     await expect(page.getByText('Opens next week')).toBeVisible()
 
     await page.getByRole('link', { name: 'Assignments', exact: true }).click()
+    const assignmentSearch = page.getByRole('searchbox', { name: 'Search assignments' })
+    await expect(assignmentSearch).toBeVisible()
+    await page.getByRole('link', { name: 'Assignments', exact: true }).press('/')
+    await expect(assignmentSearch).toBeFocused()
+    await assignmentSearch.fill('no matching assignment')
+    await expect(page.getByText('No assignments match the selected filters.')).toBeVisible()
+    await assignmentSearch.press('Escape')
+    await expect(assignmentSearch).toHaveValue('')
     await page.getByText('Field notes', { exact: true }).click()
     await expect(page.getByText(/Write about field observations/)).toBeVisible()
     await expect(page.getByText('throw 42')).toHaveCount(0)
+    await page.getByText('Filters', { exact: true }).click()
     await page.getByLabel('Status', { exact: true }).selectOption('In progress')
 
     await page.getByRole('link', { name: 'Quizzes', exact: true }).click()
