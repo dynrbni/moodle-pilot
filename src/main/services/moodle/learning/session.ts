@@ -11,6 +11,11 @@ export class LearningSession {
     if (this.accounts.list().activeId !== id) throw new MoodleError('cancelled')
   }
 
+  requireConnected(id: string) {
+    this.requireActive(id)
+    this.accounts.session(id)
+  }
+
   cancel(id: string) {
     this.controllers.get(id)?.abort()
     this.controllers.delete(id)

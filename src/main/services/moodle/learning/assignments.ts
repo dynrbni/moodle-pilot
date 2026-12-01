@@ -149,6 +149,7 @@ export class NativeAssignments {
     const directory = join(this.root, account)
     const path = join(directory, `${location.courseId}-${location.moduleId}.json`)
     if (command.kind === 'read-draft' || command.kind === 'write-draft') {
+      this.session.requireConnected(account)
       if (command.kind === 'read-draft') return readLocalFile(path, assignmentDraftSchema) ?? null
       if (!command.draft) rmSync(path, { force: true })
       else {
