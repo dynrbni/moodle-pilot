@@ -161,12 +161,15 @@ export class MoodleDiagnostics {
     let courseList: ReturnType<AcademicReader['courses']> | undefined
     const courses = () => (courseList ??= reader.courses())
 
+    let inventory: ReturnType<AcademicReader['contents']> | undefined
+    const contents = () => (inventory ??= courses().then((items) => reader.contents(items, [])))
+
     await Promise.all([
       isRequested('courses') &&
         probe('courses', supported('courses'), async () => ({ items: await courses() })),
       isRequested('contents') &&
         probe('contents', reader.supports('core_course_get_contents'), async () => {
-          const result = await reader.contents(await courses(), [])
+          const result = await contents()
           return {
             ...result,
             count: result.items.reduce(
@@ -176,7 +179,19 @@ export class MoodleDiagnostics {
           }
         }),
       isRequested('assignments') &&
-        probe('assignments', supported('assignments'), () => reader.assignments([], false)),
+        probe('assignments', supported('assignments'), () =>
+          reader.assignments([], false, async () => {
+            if (!supported('courses') || !reader.supports('core_course_get_contents'))
+              return undefined
+            try {
+              return (await contents()).items
+            } catch (error) {
+              if (error instanceof MoodleError && !['cancelled', 'expired'].includes(error.code))
+                return undefined
+              throw error
+            }
+          }),
+        ),
       isRequested('quizzes') &&
         probe('quizzes', supported('quizzes'), () => reader.quizzes([], false)),
       isRequested('events') &&

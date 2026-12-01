@@ -14,6 +14,7 @@ export async function startMoodleFixture(
     denyCourses?: boolean
     detailFailure?: boolean
     assignmentRestrictions?: boolean
+    scopedAssignments?: boolean
     calendarFallback?: boolean
     courseName?: string
     extraCourses?: number
@@ -231,6 +232,17 @@ export async function startMoodleFixture(
           ])
           return
         case 'mod_assign_get_assignments':
+          if (options.scopedAssignments && !body.has('courseids[0]')) {
+            send({
+              warnings: [
+                { item: 'module', itemid: 19, warningcode: '1' },
+                { item: 'module', itemid: 20, warningcode: '1' },
+                { item: 'course', itemid: 100, warningcode: '2' },
+              ],
+              courses: [],
+            })
+            return
+          }
           send({
             warnings: options.assignmentRestrictions ? [{ warningcode: '1' }] : undefined,
             courses: [

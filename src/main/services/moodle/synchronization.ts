@@ -289,24 +289,27 @@ export class Synchronization {
       return data.items
     })
 
+    const inventory = courses.then(async (items) => {
+      if (!items) return
+      const { data } = await measure(
+        'contents',
+        reader.supports('core_course_get_contents'),
+        () => reader.contents(items, previous.snapshot.courses.items),
+        (rows) => rows.reduce((total, course) => total + (course.sections?.length ?? 0), 0),
+      )
+      if (data) snapshot.courses = dataset(data.items, Date.now(), data.issue)
+      else if (services.contents?.state === 'unsupported')
+        snapshot.courses = dataset(items, Date.now())
+      await publish('syncing')
+      return data?.items ?? items
+    })
+
     const tasks = [
-      courses.then(async (items) => {
-        if (!items) return
-        const { data } = await measure(
-          'contents',
-          reader.supports('core_course_get_contents'),
-          () => reader.contents(items, previous.snapshot.courses.items),
-          (rows) => rows.reduce((total, course) => total + (course.sections?.length ?? 0), 0),
-        )
-        if (data) snapshot.courses = dataset(data.items, Date.now(), data.issue)
-        else if (services.contents?.state === 'unsupported')
-          snapshot.courses = dataset(items, Date.now())
-        await publish('syncing')
-      }),
+      inventory,
       refresh(
         'assignments',
         snapshot.assignments,
-        () => reader.assignments(previous.snapshot.assignments.items),
+        () => reader.assignments(previous.snapshot.assignments.items, true, () => inventory),
         (value) => {
           snapshot.assignments = value
         },

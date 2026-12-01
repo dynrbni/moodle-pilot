@@ -2,7 +2,7 @@ import { _electron as electron, expect, test } from '@playwright/test'
 import { startMoodleFixture } from '../fixtures/moodle'
 
 test('synchronizes Moodle data, browses each academic page, and preserves the offline cache', async ({}, testInfo) => {
-  const fixture = await startMoodleFixture({ variant: true })
+  const fixture = await startMoodleFixture({ variant: true, scopedAssignments: true })
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
@@ -23,6 +23,12 @@ test('synchronizes Moodle data, browses each academic page, and preserves the of
     await page.getByRole('link', { name: 'Fixture Biology' }).click()
     await expect(page.getByText('Opens next week')).toBeVisible()
 
+    await page.getByRole('link', { name: 'Assignments', exact: true }).click()
+    await expect(page.getByText('Moodle synchronized')).toBeVisible()
+    await expect(page.getByText(/Partial results/)).toHaveCount(0)
+    await page.getByRole('link', { name: 'Overview' }).click()
+    const pending = page.getByRole('link', { name: 'Pending assignments', exact: false })
+    await expect(pending.locator('strong')).toHaveText('1')
     await page.getByRole('link', { name: 'Assignments', exact: true }).click()
     const assignmentSearch = page.getByRole('searchbox', { name: 'Search assignments' })
     await expect(assignmentSearch).toBeVisible()
