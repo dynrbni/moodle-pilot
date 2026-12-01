@@ -8,6 +8,21 @@ import type { AccountResult, SignInInput } from './accounts'
 
 export const appInfoChannel = 'app:info'
 
+export const windowChannels = {
+  read: 'window:read',
+  run: 'window:run',
+  changed: 'window:changed',
+} as const
+
+export const windowCommands = ['back', 'forward', 'fullscreen', 'repository', 'releases'] as const
+export type WindowCommand = (typeof windowCommands)[number]
+
+export interface WindowState {
+  fullscreen: boolean
+  canGoBack: boolean
+  canGoForward: boolean
+}
+
 export interface AppInfo {
   version: string
 }
@@ -24,6 +39,9 @@ export interface DesktopApi extends LearningApi {
     command: T,
   ): Promise<QuizResult<T>>
   getAppInfo(): Promise<AppInfo>
+  getWindowState(): Promise<WindowState>
+  runWindowCommand(command: WindowCommand): Promise<void>
+  onWindowChange(callback: () => void): () => void
   getAccounts(): Promise<AccountResult>
   signIn(input: SignInInput): Promise<AccountResult>
   selectAccount(id: string): Promise<AccountResult>

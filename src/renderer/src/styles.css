@@ -16,26 +16,27 @@
 :root {
   color-scheme: light dark;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
-  --background: light-dark(#fff, #1c1d21);
-  --rail: light-dark(#f3f4f6, #24262c);
+  --background: light-dark(#f6f6f8, #1c1d21);
+  --rail: light-dark(#fbfbfc, #24262c);
   --surface: light-dark(#fff, #26282d);
-  --foreground: light-dark(#1d1d1f, #f2f2f4);
-  --muted-foreground: light-dark(#626269, #aaaab3);
-  --secondary: light-dark(#696970, #a0a0aa);
-  --border: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 9%));
-  --control: light-dark(rgb(0 0 0 / 17%), rgb(255 255 255 / 21%));
-  --primary: var(--foreground);
+  --foreground: light-dark(#141416, #f2f2f4);
+  --muted-foreground: light-dark(#71717a, #aaaab3);
+  --secondary: light-dark(#71717a, #a0a0aa);
+  --border: light-dark(#e8e8ec, rgb(255 255 255 / 9%));
+  --control: light-dark(#dedee3, rgb(255 255 255 / 21%));
+  --text-soft: light-dark(#3f3f46, #d0d0d6);
+  --primary: light-dark(#18181b, #f2f2f4);
   --primary-foreground: light-dark(#fff, #1d1d1f);
-  --primary-hover: light-dark(#3a3a3d, #d6d6d9);
-  --accent: light-dark(#005bd6, #82b2ff);
+  --primary-hover: light-dark(#26262b, #d6d6d9);
+  --accent: light-dark(#4f46e5, #a9a7ff);
   --hover: light-dark(rgb(0 0 0 / 4.5%), rgb(255 255 255 / 6%));
   --selected: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 10%));
   --field: light-dark(#f2f2f4, #2c2d32);
   --danger: light-dark(#b13226, #ff8b7e);
   --success: light-dark(#237044, #6bd59a);
-  --warning: light-dark(#945700, #ecb65f);
+  --warning: light-dark(#b45309, #ecb65f);
   --panel-radius: 12px;
-  --page-gutter: 24px;
+  --page-gutter: 32px;
   background: var(--background);
   color: var(--foreground);
 }
@@ -50,8 +51,8 @@
 
 body {
   min-width: 0;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 13.5px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -121,21 +122,37 @@ button:disabled {
   margin-top: 8px;
 }
 
-.workspace-account {
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 0 2px;
+.workspace-account.section-toolbar {
+  align-items: flex-start;
+  gap: 24px;
+  margin-bottom: 26px;
   overflow-wrap: anywhere;
 }
 
 .workspace-account h2 {
-  font-size: clamp(24px, 3vw, 32px);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.022em;
+}
+
+.workspace-account p {
+  margin-top: 7px;
+  font-size: 13px;
 }
 
 .section-toolbar {
   justify-content: space-between;
+}
+
+@media (max-width: 700px) {
+  .workspace-account.section-toolbar {
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .workspace-account h2 {
+    font-size: 21px;
+  }
 }
 
 .connection-panel,

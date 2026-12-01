@@ -1,4 +1,4 @@
-import { app, clipboard, ipcMain } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, shell } from 'electron'
 import { z } from 'zod'
 import { accountIdSchema, signInSchema } from '../../shared/account-schemas'
 import { accountChannels } from '../../shared/accounts'
@@ -16,7 +16,7 @@ import { learningChannels } from '../../shared/learning'
 import type { LearningResult } from '../../shared/learning'
 import { LearningSession } from '../services/moodle/learning/session'
 import { LearningResources } from '../services/moodle/learning/resources'
-import { appInfoChannel } from '../../shared/desktop'
+import { appInfoChannel, windowChannels, windowCommands } from '../../shared/desktop'
 import { isTrustedRenderer } from '../renderer-location'
 import { AccountService } from '../services/moodle/account-service'
 import { MoodleDiagnostics, textReport } from '../services/moodle/diagnostics'
@@ -74,6 +74,31 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   const noArgs = z.tuple([])
   const accountId = z.tuple([accountIdSchema])
   register(appInfoChannel, noArgs, () => ({ version: app.getVersion() }))
+  register(windowChannels.read, noArgs, (_args, { sender }) => ({
+    fullscreen: BrowserWindow.fromWebContents(sender)?.isFullScreen() ?? false,
+    canGoBack: sender.navigationHistory.canGoBack(),
+    canGoForward: sender.navigationHistory.canGoForward(),
+  }))
+  register(windowChannels.run, z.tuple([z.enum(windowCommands)]), ([command], { sender }) => {
+    const repository = 'https://github.com/dynrbni/moodle-pilot'
+    switch (command) {
+      case 'back':
+        sender.navigationHistory.goBack()
+        return
+      case 'forward':
+        sender.navigationHistory.goForward()
+        return
+      case 'fullscreen': {
+        const window = BrowserWindow.fromWebContents(sender)
+        if (window) window.setFullScreen(!window.isFullScreen())
+        return
+      }
+      case 'repository':
+        return shell.openExternal(repository)
+      case 'releases':
+        return shell.openExternal(`${repository}/releases`)
+    }
+  })
   account(accountChannels.list, noArgs, () => accounts.list())
   account(accountChannels.signIn, z.tuple([signInSchema]), async ([input]) => {
     const previous = accounts.list().activeId

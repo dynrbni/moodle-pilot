@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import windowIcon from '../renderer/public/moodlepilot.png?asset'
 import { registerDesktopIpc } from './ipc/register'
+import { windowChannels } from '../shared/desktop'
 import { restoreWindowState, saveWindowState } from './window-state'
 
 const rendererFile = join(__dirname, '../renderer/index.html')
@@ -17,7 +18,7 @@ function createMainWindow(): void {
     icon: windowIcon,
     ...(process.platform === 'darwin' && {
       titleBarStyle: 'hidden',
-      trafficLightPosition: { x: 18, y: 16 },
+      trafficLightPosition: { x: 16, y: 19 },
     }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -38,6 +39,12 @@ function createMainWindow(): void {
     if (maximized) window.maximize()
     window.show()
   })
+  function notifyWindowChange() {
+    if (!window.webContents.isDestroyed()) window.webContents.send(windowChannels.changed)
+  }
+  window.on('enter-full-screen', notifyWindowChange)
+  window.on('leave-full-screen', notifyWindowChange)
+  window.webContents.on('did-navigate-in-page', notifyWindowChange)
   window.on('close', () => saveWindowState(window))
   window.loadURL(rendererUrl).catch(() => app.exit(1))
 }

@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react'
 import { twMerge } from 'tailwind-merge'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 rounded-[7px] text-[13px] font-medium disabled:opacity-50',
+  'inline-flex items-center justify-center gap-[7px] rounded-[10px] text-[13px] font-medium disabled:opacity-50',
   {
     variants: {
       variant: {
@@ -13,8 +13,8 @@ const buttonVariants = cva(
         ghost: 'text-muted-foreground hover:bg-hover hover:text-foreground',
       },
       size: {
-        default: 'min-h-[30px] px-2.5',
-        icon: 'size-[30px] shrink-0',
+        default: 'px-3.5 py-2',
+        icon: 'size-[30px] shrink-0 rounded-lg',
       },
     },
     defaultVariants: { variant: 'default', size: 'default' },

@@ -16,6 +16,7 @@ export async function startMoodleFixture(
     assignmentRestrictions?: boolean
     calendarFallback?: boolean
     courseName?: string
+    extraCourses?: number
     protectedPdf?: { pages: number; pagePadding?: number }
   } = {},
 ) {
@@ -147,7 +148,16 @@ export async function startMoodleFixture(
                     unknownfield: 'ignored',
                   },
                 ]
-              : [{ id: 7, shortname: 'SCI', fullname: courseName, progress: 30, lastaccess: now }],
+              : [
+                  { id: 7, shortname: 'SCI', fullname: courseName, progress: 30, lastaccess: now },
+                  ...Array.from({ length: options.extraCourses ?? 0 }, (_, index) => ({
+                    id: 8 + index,
+                    shortname: `LAB ${index + 1}`,
+                    fullname: `Fixture Lab ${index + 1}`,
+                    progress: 20,
+                    lastaccess: now - index - 1,
+                  })),
+                ],
           )
           return
         case 'core_course_get_enrolled_courses_by_timeline_classification': {

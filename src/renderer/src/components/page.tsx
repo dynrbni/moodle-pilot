@@ -70,10 +70,14 @@ export function Page({
 }) {
   return (
     <div className="page">
-      <header className="page-heading window-drag">
+      <header className="page-heading">
         <h1>{title}</h1>
-        {search && <PageSearch {...search} />}
-        {actions}
+        {(search || actions) && (
+          <div className="page-actions">
+            {search && <PageSearch {...search} />}
+            {actions}
+          </div>
+        )}
       </header>
       <div className="page-view" key={title}>
         {children}

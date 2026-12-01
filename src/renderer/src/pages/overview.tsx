@@ -53,7 +53,7 @@ function OverviewData({ snapshot, now }: { snapshot: AcademicSnapshot; now: numb
     .slice(0, 5)
   const recentCourses = courses
     .toSorted((a, b) => (b.lastAccess ?? 0) - (a.lastAccess ?? 0))
-    .slice(0, 3)
+    .slice(0, 4)
 
   return (
     <>
@@ -114,7 +114,7 @@ function OverviewData({ snapshot, now }: { snapshot: AcademicSnapshot; now: numb
           </Link>
         </div>
         {recentCourses.length ? (
-          <ul className="course-grid">
+          <ul className="course-grid overview-course-grid">
             {recentCourses.map((course) => (
               <CourseCard
                 key={course.id}

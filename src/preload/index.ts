@@ -4,7 +4,7 @@ import { diagnosticChannels } from '../shared/diagnostics'
 import { syncSettingsChannels } from '../shared/sync-settings'
 import { academicChannels } from '../shared/academic'
 import { accountChannels } from '../shared/accounts'
-import { appInfoChannel } from '../shared/desktop'
+import { appInfoChannel, windowChannels } from '../shared/desktop'
 import type { DesktopApi } from '../shared/desktop'
 
 const api: DesktopApi = {
@@ -37,6 +37,13 @@ const api: DesktopApi = {
     return () => ipcRenderer.removeListener(learningChannels.progress, listener)
   },
   getAppInfo: () => ipcRenderer.invoke(appInfoChannel),
+  getWindowState: () => ipcRenderer.invoke(windowChannels.read),
+  runWindowCommand: (command) => ipcRenderer.invoke(windowChannels.run, command),
+  onWindowChange: (callback) => {
+    const listener = () => callback()
+    ipcRenderer.on(windowChannels.changed, listener)
+    return () => ipcRenderer.removeListener(windowChannels.changed, listener)
+  },
   getAccounts: () => ipcRenderer.invoke(accountChannels.list),
   signIn: (input) => ipcRenderer.invoke(accountChannels.signIn, input),
   selectAccount: (id) => ipcRenderer.invoke(accountChannels.select, id),

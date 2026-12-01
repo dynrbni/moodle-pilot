@@ -54,7 +54,7 @@ test('isolates matching Moodle resource IDs across hosts, switches during a requ
     await expect(page.getByText('Some Moodle data could not update')).toBeVisible()
     await page.getByRole('link', { name: 'Overview', exact: true }).click()
     const welcome = page.getByRole('heading', { name: 'Welcome, Fixture Learner' })
-    await expect(welcome).toHaveCSS('font-size', '32px')
+    await expect(welcome).toHaveCSS('font-size', '24px')
     const metrics = page.getByRole('list', { name: 'Academic summary' })
     await expect(metrics.getByRole('link', { name: /Pending assignments/ })).toContainText('1+')
     await expect(metrics.getByText('Partial Moodle data')).toBeVisible()

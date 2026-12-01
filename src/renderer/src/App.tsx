@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import {
   BookOpen,
   CalendarDays,
@@ -6,15 +5,13 @@ import {
   FileQuestion,
   GraduationCap,
   LayoutDashboard,
-  PanelLeftClose,
-  PanelLeftOpen,
   CircleUserRound,
   Settings2,
 } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { Toaster } from 'sonner'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
-import { Button } from './components/ui/button'
+import { WindowToolbar, useWindowState } from './components/window-toolbar'
 import { useAcademic, useAcademicLifecycle, useClock } from './features/academic/hooks'
 import { academicCounts } from './features/academic/status'
 import { AccountSwitcher } from './features/accounts/account-switcher'
@@ -67,16 +64,10 @@ export function App() {
   const collapsed = usePreferences((state) => state.sidebarCollapsed)
   const toggleSidebar = usePreferences((state) => state.toggleSidebar)
   const reduceMotion = usePreferences((state) => state.reduceMotion)
-  const info = useQuery({
-    queryKey: ['app-info'],
-    queryFn: () => window.moodlePilot.getAppInfo(),
-    staleTime: Infinity,
-    retry: false,
-  })
   const { accounts, account, data } = useAcademic()
   const now = useClock()
   const counts = academicCounts(data.data?.snapshot, now)
-  const SidebarIcon = collapsed ? PanelLeftOpen : PanelLeftClose
+  const windowState = useWindowState()
 
   return (
     <>
@@ -85,89 +76,77 @@ export function App() {
         data-appearance={appearance}
         data-reduced-motion={reduceMotion}
         data-mac={macOS}
+        data-fullscreen={windowState?.fullscreen ?? false}
       >
-        <aside className="sidebar" data-collapsed={collapsed}>
-          {macOS && <div className="window-drag sidebar-drag" aria-hidden />}
-          <div className="sidebar-title">
-            <img src={`${import.meta.env.BASE_URL}moodlepilot.png`} alt="" width={22} height={22} />
-            <span>MoodlePilot</span>
-          </div>
-          <nav id="workspace-navigation" aria-label="Workspace">
-            {navigationGroups.map(({ name, links }) => (
-              <div key={name} className="nav-group">
-                <p className="nav-label">{name}</p>
-                {links.map(({ name, to, icon: Icon }) => {
-                  const count =
-                    to === '/assignments'
-                      ? counts.assignments
-                      : to === '/quizzes'
-                        ? counts.quizzes
-                        : undefined
-                  return (
-                    <NavLink
-                      key={to}
-                      to={to}
-                      end={to !== '/courses' && to !== '/settings'}
-                      aria-label={name}
-                      title={name}
-                    >
-                      <Icon size={16} strokeWidth={1.8} aria-hidden />
-                      <span>{name}</span>
-                      {typeof count === 'number' && count > 0 && (
-                        <span className="nav-count" aria-hidden>
-                          {count}
-                          {to === '/assignments' && counts.assignmentsPartial ? '+' : ''}
-                        </span>
-                      )}
-                    </NavLink>
-                  )
-                })}
-              </div>
-            ))}
-          </nav>
-          <div className="sidebar-footer">
-            <p role="status">
-              {info.isPending
-                ? 'Reading version…'
-                : info.isError
-                  ? 'Version unavailable'
-                  : `Version ${info.data.version}`}
-            </p>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              aria-controls="workspace-navigation"
-              aria-expanded={!collapsed}
-              onClick={toggleSidebar}
-            >
-              <SidebarIcon size={19} aria-hidden />
-            </Button>
-          </div>
-          {account && accounts.data && (
-            <AccountSwitcher active={account} entries={accounts.data.entries} />
-          )}
-        </aside>
-        <main id="workspace-content">
-          <Suspense
-            fallback={
-              <p className="page-view" role="status">
-                Loading workspace…
-              </p>
-            }
-          >
-            <Routes>
-              {destinations.map(({ to, Page }) => (
-                <Route key={to} path={to} element={<Page />} />
+        <WindowToolbar state={windowState} collapsed={collapsed} toggleSidebar={toggleSidebar} />
+        <div className="workspace-frame">
+          <aside className="sidebar" hidden={collapsed}>
+            <div className="sidebar-title">
+              <img
+                src={`${import.meta.env.BASE_URL}moodlepilot.png`}
+                alt=""
+                width={26}
+                height={26}
+              />
+              <span>MoodlePilot</span>
+            </div>
+            <nav id="workspace-navigation" aria-label="Workspace">
+              {navigationGroups.map(({ name, links }) => (
+                <div key={name} className="nav-group">
+                  <p className="nav-label">{name}</p>
+                  {links.map(({ name, to, icon: Icon }) => {
+                    const count =
+                      to === '/assignments'
+                        ? counts.assignments
+                        : to === '/quizzes'
+                          ? counts.quizzes
+                          : undefined
+                    return (
+                      <NavLink
+                        key={to}
+                        to={to}
+                        end={to !== '/courses' && to !== '/settings'}
+                        aria-label={name}
+                        title={name}
+                      >
+                        <Icon size={17} strokeWidth={1.8} aria-hidden />
+                        <span>{name}</span>
+                        {typeof count === 'number' && count > 0 && (
+                          <span className="nav-count" aria-hidden>
+                            {count}
+                            {to === '/assignments' && counts.assignmentsPartial ? '+' : ''}
+                          </span>
+                        )}
+                      </NavLink>
+                    )
+                  })}
+                </div>
               ))}
-              <Route path="/courses/:courseId" element={<Courses />} />
-              <Route path="/courses/:courseId/activity/:moduleId" element={<Learning />} />
-              <Route path={diagnosticsPath} element={<Diagnostics />} />
-              <Route path="*" element={<Navigate replace to="/" />} />
-            </Routes>
-          </Suspense>
-        </main>
+            </nav>
+            {account && accounts.data && (
+              <AccountSwitcher active={account} entries={accounts.data.entries} />
+            )}
+          </aside>
+          <main id="workspace-content">
+            <Suspense
+              fallback={
+                <p className="page-view" role="status">
+                  Loading workspace…
+                </p>
+              }
+            >
+              <Routes>
+                {destinations.map(({ to, Page }) => (
+                  <Route key={to} path={to} element={<Page />} />
+                ))}
+                <Route path="/courses/:courseId" element={<Courses />} />
+                <Route path="/courses/:courseId/activity/:moduleId" element={<Learning />} />
+                <Route path={diagnosticsPath} element={<Diagnostics />} />
+                <Route path="*" element={<Navigate replace to="/" />} />
+              </Routes>
+            </Suspense>
+          </main>
+        </div>
       </div>
       <Toaster position="bottom-center" theme={appearance} />
     </>
