@@ -15,9 +15,16 @@ function countdown(deadline: number, now: number) {
   return countdownFormat.format(Math.ceil(minutes / 1440), 'day')
 }
 
-function count<T>(dataset: Dataset<T[]> | undefined, include: (item: T) => boolean = () => true) {
-  if (!dataset || (dataset.state !== 'ready' && !(dataset.state === 'error' && dataset.updatedAt)))
-    return 'Unavailable'
+function hasData(dataset: Dataset<unknown[]> | undefined) {
+  return (
+    dataset?.state === 'ready' ||
+    dataset?.state === 'partial' ||
+    (dataset?.state === 'error' && dataset.updatedAt !== undefined)
+  )
+}
+
+function count<T>(dataset: Dataset<T[]>, include: (item: T) => boolean = () => true) {
+  if (!hasData(dataset)) return 'Unavailable'
   return dataset.items.filter(include).length
 }
 
@@ -30,18 +37,22 @@ export function Overview() {
         { name: 'Enrolled courses', value: count(snapshot.courses), path: '/courses' },
         {
           name: 'Pending assignments',
-          value: snapshot.assignments.items.some(({ status }) => !status)
-            ? 'Unavailable'
-            : count(snapshot.assignments, (item) =>
-                ['Available', 'In progress', 'Overdue'].includes(assignmentStatus(item, now)),
-              ),
+          value:
+            snapshot.assignments.state === 'partial' ||
+            snapshot.assignments.items.some(({ status }) => !status)
+              ? 'Unavailable'
+              : count(snapshot.assignments, (item) =>
+                  ['Available', 'In progress', 'Overdue'].includes(assignmentStatus(item, now)),
+                ),
           path: '/assignments',
         },
         {
           name: 'Available quizzes',
-          value: snapshot.quizzes.items.some(({ attempts }) => !attempts)
-            ? 'Unavailable'
-            : count(snapshot.quizzes, (item) => quizStatus(item, now) === 'Available'),
+          value:
+            snapshot.quizzes.state === 'partial' ||
+            snapshot.quizzes.items.some(({ attempts }) => !attempts)
+              ? 'Unavailable'
+              : count(snapshot.quizzes, (item) => quizStatus(item, now) === 'Available'),
           path: '/quizzes',
         },
         {
@@ -122,7 +133,11 @@ export function Overview() {
                     ))}
                   </ul>
                 ) : (
-                  <p>No upcoming deadlines in the current Moodle data.</p>
+                  <p>
+                    {hasData(snapshot.events)
+                      ? 'No upcoming deadlines in the current Moodle data.'
+                      : 'Calendar data is unavailable.'}
+                  </p>
                 )}
               </section>
               <section className="connection-panel" aria-labelledby="recent">
@@ -137,7 +152,11 @@ export function Overview() {
                     ))}
                   </ul>
                 ) : (
-                  <p>Moodle has reported no recent course access.</p>
+                  <p>
+                    {hasData(snapshot.courses)
+                      ? 'Moodle has reported no recent course access.'
+                      : 'Recent course activity is unavailable.'}
+                  </p>
                 )}
               </section>
             </div>

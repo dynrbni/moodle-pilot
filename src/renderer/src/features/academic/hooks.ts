@@ -4,7 +4,11 @@ import { toast } from 'sonner'
 import type { AcademicResult } from '../../../../shared/academic'
 import { accountsKey, moodleMessages, useAccounts } from '../accounts/accounts'
 
-export const academicKey = ['academic'] as const
+export const academicKey = ['moodle', 'academic'] as const
+
+export function academicAccountKey(id: string | undefined) {
+  return [...academicKey, id] as const
+}
 
 function unwrap(result: AcademicResult) {
   if (!result.ok) throw new Error(moodleMessages[result.error])
@@ -14,8 +18,10 @@ function unwrap(result: AcademicResult) {
 export function useAcademicLifecycle() {
   const client = useQueryClient()
   useEffect(() => {
-    const refresh = window.moodlePilot.onAcademicChange(() => {
-      void client.invalidateQueries({ queryKey: academicKey })
+    const refresh = window.moodlePilot.onAcademicChange((accountId) => {
+      void client.invalidateQueries({
+        queryKey: accountId ? academicAccountKey(accountId) : academicKey,
+      })
       void client.invalidateQueries({ queryKey: accountsKey })
     })
     const online = () => void window.moodlePilot.onNetworkReconnect().catch(() => {})
@@ -32,7 +38,7 @@ export function useAcademic() {
   const id = accounts.data?.activeId ?? undefined
   const account = accounts.data?.entries.find((entry) => entry.id === id)
   const data = useQuery({
-    queryKey: [...academicKey, id],
+    queryKey: academicAccountKey(id),
     queryFn: async () => unwrap(await window.moodlePilot.getAcademic(id ?? '')),
     enabled: Boolean(id),
     retry: false,
@@ -43,16 +49,22 @@ export function useAcademic() {
 export function useSync() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async () => unwrap(await window.moodlePilot.syncAcademic()),
+    mutationFn: async (accountId: string) =>
+      unwrap(await window.moodlePilot.syncAcademic(accountId)),
     onError: (error) => toast.error(error.message),
-    onSettled: () => void client.invalidateQueries({ queryKey: academicKey }),
+    onSettled: (_result, _error, id) =>
+      void client.invalidateQueries({ queryKey: academicAccountKey(id) }),
     networkMode: 'always',
   })
 }
 
-export async function openMoodle(kind: 'course' | 'module', id: number) {
+export async function openMoodle(
+  accountId: string | undefined,
+  kind: 'course' | 'module',
+  id: number,
+) {
   try {
-    if (await window.moodlePilot.openMoodle(kind, id)) return
+    if (accountId && (await window.moodlePilot.openMoodle(accountId, kind, id))) return
   } catch {
     // The operating system may fail to open the default browser.
   }

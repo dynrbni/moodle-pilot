@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { moodleMessages } from '../features/accounts/accounts'
 import { Button } from '../components/ui/button'
 import { AcademicPage, CourseFilter } from '../features/academic/components'
 import { openMoodle, useClock } from '../features/academic/hooks'
@@ -11,7 +12,7 @@ export default function Assignments() {
   const [deadline, setDeadline] = useState('')
   return (
     <AcademicPage title="Assignments" section="assignments">
-      {({ data }) => {
+      {({ data, account }) => {
         const courses = data.data?.snapshot.courses.items ?? []
         const assignments = data.data?.snapshot.assignments.items ?? []
         const names = new Map(courses.map(({ id, name }) => [id, name]))
@@ -64,6 +65,7 @@ export default function Assignments() {
                   <p>
                     {names.get(item.courseId) ?? 'Course'} · {label}
                   </p>
+                  {item.detailError && <p className="notice">{moodleMessages[item.detailError]}</p>}
                   <dl className="details-grid">
                     <div>
                       <dt>Opens</dt>
@@ -85,7 +87,7 @@ export default function Assignments() {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => void openMoodle('module', item.moduleId)}
+                    onClick={() => void openMoodle(account?.id, 'module', item.moduleId)}
                   >
                     Open in Moodle
                   </Button>

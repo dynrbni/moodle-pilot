@@ -1,3 +1,4 @@
+import type { DiagnosticServices } from './diagnostics'
 import type { MoodleErrorCode } from './accounts'
 
 export interface Course {
@@ -8,6 +9,8 @@ export interface Course {
   progress?: number
   completed?: boolean
   lastAccess?: number
+  timeline?: 'inprogress' | 'future' | 'past' | 'hidden'
+  contentsError?: MoodleErrorCode
   sections?: { id: number; name: string; modules: CourseModule[] }[]
 }
 
@@ -33,6 +36,7 @@ export interface Assignment {
   closes?: number
   maxGrade?: number
   submissionsDisabled: boolean
+  detailError?: MoodleErrorCode
   status?: 'new' | 'draft' | 'submitted' | 'graded' | 'closed'
 }
 
@@ -48,6 +52,7 @@ export interface Quiz {
   attemptLimit?: number
   maxGrade?: number
   navigation?: string
+  detailError?: MoodleErrorCode
   attempts?: { id: number; number: number; state: string; finished?: number }[]
 }
 
@@ -56,6 +61,7 @@ export interface CalendarEvent {
   name: string
   courseId?: number
   date: number
+  type?: string
 }
 
 export interface GradeItem {
@@ -79,6 +85,7 @@ export type AcademicSection = keyof AcademicData
 export type Dataset<T> =
   | { state: 'pending' | 'unsupported'; items: T }
   | { state: 'ready'; items: T; updatedAt: number }
+  | { state: 'partial'; items: T; updatedAt: number; error: MoodleErrorCode }
   | { state: 'error'; items: T; updatedAt?: number; error: MoodleErrorCode }
 
 export type AcademicSnapshot = { [K in AcademicSection]: Dataset<AcademicData[K]> }
@@ -86,6 +93,8 @@ export interface AcademicStatus {
   snapshot: AcademicSnapshot
   status: 'idle' | 'syncing' | 'synced' | 'partial' | 'offline' | 'reauthenticate' | 'error'
   lastAttempt?: number
+  lastSuccessfulSync?: number
+  services?: DiagnosticServices
 }
 export type AcademicResult =
   { ok: true; data: AcademicStatus } | { ok: false; error: MoodleErrorCode }

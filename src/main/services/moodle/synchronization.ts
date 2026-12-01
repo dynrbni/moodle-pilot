@@ -7,12 +7,15 @@ import type {
   AcademicStatus,
   Dataset,
 } from '../../../shared/academic'
+import type { DiagnosticService, DiagnosticServices } from '../../../shared/diagnostics'
 import type { MoodleErrorCode } from '../../../shared/accounts'
 import { AcademicCache } from '../../database/academic-cache'
 import type { AccountService } from './account-service'
+import type { ReadSet } from './academic'
 import { AcademicReader, sectionMethods } from './academic'
 import { MoodleError } from './client'
 import { readSyncSettings } from './sync-settings'
+import { serviceResult } from './telemetry'
 
 function empty(): AcademicStatus {
   return {
@@ -64,24 +67,29 @@ export class Synchronization {
     return (this.cache ??= new AcademicCache(join(app.getPath('userData'), 'academic.sqlite')))
   }
 
-  async current(activeId: string): Promise<AcademicStatus> {
-    if (this.accounts.list().activeId !== activeId) throw new MoodleError('cancelled')
-    const cached = (await this.database().read(activeId)) ?? empty()
-    return this.jobs.has(activeId) ? { ...cached, status: 'syncing' } : cached
+  async cached(accountId: string): Promise<AcademicStatus> {
+    const cached = (await this.database().read(accountId)) ?? empty()
+    return this.jobs.has(accountId) ? { ...cached, status: 'syncing' } : cached
   }
 
-  sync(): Promise<AcademicStatus> {
-    const activeId = this.accounts.list().activeId
-    if (!activeId) throw new MoodleError('not_found')
+  async current(activeId: string): Promise<AcademicStatus> {
+    if (this.accounts.list().activeId !== activeId) throw new MoodleError('cancelled')
+    const cached = await this.cached(activeId)
+    if (this.accounts.list().activeId !== activeId) throw new MoodleError('cancelled')
+    return cached
+  }
+
+  sync(activeId: string): Promise<AcademicStatus> {
+    if (this.accounts.list().activeId !== activeId) throw new MoodleError('cancelled')
     const existing = this.jobs.get(activeId)
     if (existing) return existing.pending
     const controller = new AbortController()
     const pending = this.run(activeId, controller.signal).finally(() => {
       this.jobs.delete(activeId)
-      this.notify()
+      this.notify(activeId)
     })
     this.jobs.set(activeId, { controller, pending })
-    this.notify()
+    this.notify(activeId)
     return pending
   }
 
@@ -94,7 +102,7 @@ export class Synchronization {
           ({ id, session }) => id === activeId && ['saved', 'temporary'].includes(session),
         )
       ) {
-        void this.sync().catch(() => {})
+        if (activeId) void this.sync(activeId).catch(() => this.notify(activeId))
       }
     } catch {
       this.notify()
@@ -118,9 +126,10 @@ export class Synchronization {
     await this.database().remove(id)
   }
 
-  private notify() {
+  private notify(accountId?: string) {
     for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.webContents.isDestroyed()) window.webContents.send(academicChannels.changed)
+      if (!window.webContents.isDestroyed())
+        window.webContents.send(academicChannels.changed, accountId)
     }
   }
 
@@ -149,77 +158,218 @@ export class Synchronization {
   private async run(id: string, signal: AbortSignal): Promise<AcademicStatus> {
     const settings = readSyncSettings()
     const previous = (await this.database().read(id)) ?? empty()
-    const session = this.accounts.session(id)
     const snapshot = { ...previous.snapshot }
+    const services: DiagnosticServices = {}
     const lastAttempt = Date.now()
-    let sessionError: MoodleErrorCode | undefined
-    let profile = session.account
+    const session = this.accounts.session(id)
+    const ensureActive = () => {
+      if (signal.aborted || this.accounts.list().activeId !== id) throw new MoodleError('cancelled')
+    }
+    let writes = Promise.resolve()
+    const publish = (
+      status: AcademicStatus['status'],
+      lastSuccessfulSync = previous.lastSuccessfulSync,
+    ) => {
+      const state: AcademicStatus = {
+        status: status === 'syncing' ? 'partial' : status,
+        snapshot: { ...snapshot },
+        lastAttempt,
+        lastSuccessfulSync,
+        services: { ...services },
+      }
+      writes = writes.then(async () => {
+        ensureActive()
+        await this.database().write(id, state)
+        this.notify(id)
+      })
+      return writes.then(() => state)
+    }
 
+    ensureActive()
+    const started = performance.now()
+    let profile = session.account
     try {
-      await this.accounts.check(id, {
+      const checked = await this.accounts.check(id, {
         signal,
         retries: Math.min(1, settings.readRetries),
         timeoutMs: settings.timeoutSeconds * 1000,
       })
-      profile = this.accounts.session(id).account
+      ensureActive()
+      profile = checked.entries.find((entry) => entry.id === id) ?? profile
+      services.profile = serviceResult(started, undefined, 1, 1)
     } catch (error) {
-      if (!(error instanceof MoodleError) || signal.aborted) throw error
-      sessionError = error.code
+      ensureActive()
+      if (!(error instanceof MoodleError)) throw error
+      services.profile = serviceResult(started, error.code)
+      snapshot.courses = failedDataset(snapshot.courses, error.code)
+      snapshot.assignments = failedDataset(snapshot.assignments, error.code)
+      snapshot.quizzes = failedDataset(snapshot.quizzes, error.code)
+      snapshot.events = failedDataset(snapshot.events, error.code)
+      snapshot.grades = failedDataset(snapshot.grades, error.code)
+      return publish(
+        error.code === 'expired'
+          ? 'reauthenticate'
+          : ['network', 'timeout'].includes(error.code)
+            ? 'offline'
+            : 'error',
+      )
     }
 
     const reader = new AcademicReader(profile, session.client, session.token, signal, settings)
-    const refresh = async <K extends AcademicSection>(
-      key: K,
-      loader: () => Promise<AcademicData[K]>,
-    ): Promise<Dataset<AcademicData[K]>> => {
-      if (sessionError) return fail(previous.snapshot[key], sessionError)
-      if (!reader.supports(sectionMethods[key]))
-        return { state: 'unsupported', items: [] as AcademicData[K] }
+    const measure = async <T>(
+      service: DiagnosticService,
+      supported: boolean,
+      loader: () => Promise<ReadSet<T>>,
+      count: (items: T[]) => number = (items) => items.length,
+    ) => {
+      const start = performance.now()
+      if (!supported) {
+        services[service] = { state: 'unsupported', error: 'unsupported' }
+        return { failure: 'unsupported' as const }
+      }
       try {
-        return { state: 'ready', items: await loader(), updatedAt: Date.now() }
+        const data = await loader()
+        ensureActive()
+        services[service] = {
+          ...serviceResult(
+            start,
+            data.issue,
+            data.received ?? count(data.items),
+            count(data.items),
+          ),
+          method: data.method,
+          restricted: data.restricted,
+        }
+        return { data }
       } catch (error) {
-        if (!(error instanceof MoodleError) || signal.aborted) throw error
-        if (error.code === 'expired') sessionError = 'expired'
-        return fail(previous.snapshot[key], error.code)
+        ensureActive()
+        if (!(error instanceof MoodleError)) throw error
+        services[service] = serviceResult(start, error.code)
+        return { failure: error.code }
       }
     }
+    const has = (key: AcademicSection) =>
+      sectionMethods[key].some((method) => reader.supports(method))
 
-    snapshot.courses = await refresh('courses', () => reader.courses())
-    const courses = snapshot.courses.items
-    async function byCourse<T>(load: () => Promise<T[]>): Promise<T[]> {
-      if (snapshot.courses.state === 'error') throw new MoodleError(snapshot.courses.error)
-      if (snapshot.courses.state === 'unsupported') throw new MoodleError('unavailable')
-      return courses.length ? load() : []
+    async function refresh<T>(
+      key: AcademicSection,
+      cached: Dataset<T[]>,
+      loader: () => Promise<ReadSet<T>>,
+      set: (value: Dataset<T[]>) => void,
+    ) {
+      const { data, failure } = await measure(key, has(key), loader)
+      if (data) set(dataset(data.items, Date.now(), data.issue))
+      else if (failure) {
+        set(failedDataset(cached, failure))
+        const diagnostic = services[key]
+        if (diagnostic) diagnostic.persisted = cached.items.length
+      }
+      await publish('syncing')
     }
 
-    snapshot.assignments = await refresh('assignments', () =>
-      byCourse(() => reader.assignments(courses)),
+    const courses = measure('courses', has('courses'), async () => ({
+      items: await reader.courses(),
+    })).then(async ({ data, failure }) => {
+      if (!data) {
+        if (failure) snapshot.courses = failedDataset(snapshot.courses, failure)
+        await publish('syncing')
+        return
+      }
+      const previousCourses = new Map(
+        previous.snapshot.courses.items.map((course) => [course.id, course]),
+      )
+      snapshot.courses = dataset(
+        data.items.map((course) => ({
+          ...course,
+          sections: previousCourses.get(course.id)?.sections,
+        })),
+        Date.now(),
+      )
+      await publish('syncing')
+      return data.items
+    })
+
+    const tasks = [
+      courses.then(async (items) => {
+        if (!items) return
+        const { data } = await measure(
+          'contents',
+          reader.supports('core_course_get_contents'),
+          () => reader.contents(items, previous.snapshot.courses.items),
+          (rows) => rows.reduce((total, course) => total + (course.sections?.length ?? 0), 0),
+        )
+        if (data) snapshot.courses = dataset(data.items, Date.now(), data.issue)
+        else if (services.contents?.state === 'unsupported')
+          snapshot.courses = dataset(items, Date.now())
+        await publish('syncing')
+      }),
+      refresh(
+        'assignments',
+        snapshot.assignments,
+        () => reader.assignments(previous.snapshot.assignments.items),
+        (value) => {
+          snapshot.assignments = value
+        },
+      ),
+      refresh(
+        'quizzes',
+        snapshot.quizzes,
+        () => reader.quizzes(previous.snapshot.quizzes.items),
+        (value) => {
+          snapshot.quizzes = value
+        },
+      ),
+      refresh(
+        'events',
+        snapshot.events,
+        () => reader.events(async () => (await courses) ?? []),
+        (value) => {
+          snapshot.events = value
+        },
+      ),
+      refresh(
+        'grades',
+        snapshot.grades,
+        async () => {
+          const items = await courses
+          if (!items) throw new MoodleError('course_dependency')
+          return reader.grades(items, previous.snapshot.grades.items)
+        },
+        (value) => {
+          snapshot.grades = value
+        },
+      ),
+    ]
+    for (const result of await Promise.allSettled(tasks)) {
+      if (result.status === 'rejected') throw result.reason
+    }
+    ensureActive()
+
+    const results = Object.values(services)
+    const expired = results.some(({ error }) => error === 'expired')
+    if (expired) this.accounts.expire(id, session.token)
+    const hasFailure = results.some(({ state }) =>
+      ['partial', 'failed', 'restricted'].includes(state),
     )
-    snapshot.quizzes = await refresh('quizzes', () => byCourse(() => reader.quizzes(courses)))
-    snapshot.events = await refresh('events', () => reader.events())
-    snapshot.grades = await refresh('grades', () => byCourse(() => reader.grades(courses)))
-
-    if (signal.aborted) throw new MoodleError('cancelled')
-    if (sessionError === 'expired') this.accounts.expire(id, session.token)
-    const datasets = Object.values(snapshot)
-    const anyError = datasets.some(({ state }) => state === 'error')
-    const status: AcademicStatus = {
-      snapshot,
-      lastAttempt,
-      status:
-        sessionError === 'expired'
-          ? 'reauthenticate'
-          : sessionError === 'network' || sessionError === 'timeout'
-            ? 'offline'
-            : sessionError
-              ? 'error'
-              : anyError
-                ? 'partial'
-                : 'synced',
-    }
-    await this.database().write(id, status)
+    const status = expired ? 'reauthenticate' : hasFailure ? 'partial' : 'synced'
+    const saved = await publish(
+      status,
+      status === 'synced' ? Date.now() : previous.lastSuccessfulSync,
+    )
     if (settings.deadlineNotifications && snapshot.events.state === 'ready')
       this.notifyDeadlines(id, snapshot.events.items)
-    return status
+    return saved
   }
+}
+
+function dataset<T>(items: T, updatedAt: number, issue?: MoodleErrorCode): Dataset<T> {
+  return issue
+    ? { state: 'partial', items, updatedAt, error: issue }
+    : { state: 'ready', items, updatedAt }
+}
+
+function failedDataset<T>(previous: Dataset<T>, error: MoodleErrorCode): Dataset<T> {
+  if (error === 'unsupported' && !('updatedAt' in previous))
+    return { state: 'unsupported', items: previous.items }
+  return fail(previous, error)
 }

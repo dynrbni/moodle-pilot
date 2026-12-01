@@ -17,9 +17,9 @@ export interface DesktopApi {
   signOut(id: string): Promise<AccountResult>
   removeAccount(id: string): Promise<AccountResult>
   getAcademic(accountId: string): Promise<AcademicResult>
-  syncAcademic(): Promise<AcademicResult>
-  openMoodle(kind: 'course' | 'module', id: number): Promise<boolean>
-  onAcademicChange(callback: () => void): () => void
+  syncAcademic(accountId: string): Promise<AcademicResult>
+  openMoodle(accountId: string, kind: 'course' | 'module', id: number): Promise<boolean>
+  onAcademicChange(callback: (accountId?: string) => void): () => void
   onNetworkReconnect(): Promise<void>
   getSyncSettings(): Promise<SyncSettings>
   saveSyncSettings(settings: SyncSettings): Promise<SyncSettings>

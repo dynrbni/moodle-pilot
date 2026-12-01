@@ -14,10 +14,12 @@ const api: DesktopApi = {
   signOut: (id) => ipcRenderer.invoke(accountChannels.signOut, id),
   removeAccount: (id) => ipcRenderer.invoke(accountChannels.remove, id),
   getAcademic: (id) => ipcRenderer.invoke(academicChannels.read, id),
-  syncAcademic: () => ipcRenderer.invoke(academicChannels.sync),
-  openMoodle: (kind, id) => ipcRenderer.invoke(academicChannels.open, kind, id),
+  syncAcademic: (id) => ipcRenderer.invoke(academicChannels.sync, id),
+  openMoodle: (accountId, kind, id) =>
+    ipcRenderer.invoke(academicChannels.open, accountId, kind, id),
   onAcademicChange: (callback) => {
-    const listener = () => callback()
+    const listener = (_event: unknown, id: unknown) =>
+      callback(typeof id === 'string' && /^[a-f0-9]{64}$/.test(id) ? id : undefined)
     ipcRenderer.on(academicChannels.changed, listener)
     return () => ipcRenderer.removeListener(academicChannels.changed, listener)
   },

@@ -52,13 +52,23 @@ export function AcademicPage({
           {dataset?.state === 'unsupported' && (
             <p className="notice">Your Moodle account does not expose this API capability.</p>
           )}
-          {dataset?.state === 'error' && (
+          {(dataset?.state === 'error' || dataset?.state === 'partial') && (
             <p role="status" className="notice">
-              {dataset.updatedAt ? 'Saved data · ' : ''}
-              {moodleMessages[dataset.error]}
+              {dataset.state === 'partial'
+                ? 'Partial results · '
+                : dataset.updatedAt
+                  ? 'Saved data · '
+                  : ''}
+              {dataset.state === 'partial' && dataset.error === 'denied'
+                ? 'Moodle restricted access to some records.'
+                : moodleMessages[dataset.error]}
             </p>
           )}
-          {dataset && ['ready', 'error'].includes(dataset.state) && children(context)}
+          {dataset &&
+            (dataset.state === 'ready' ||
+              dataset.state === 'partial' ||
+              (dataset.state === 'error' && dataset.updatedAt !== undefined)) &&
+            children(context)}
         </>
       )}
     </Page>
@@ -73,6 +83,7 @@ export function SyncBar() {
   const connected = account.session === 'saved' || account.session === 'temporary'
   const busy = sync.isPending || status === 'syncing'
   const lastAttempt = data.data?.lastAttempt
+  const lastSuccess = data.data?.lastSuccessfulSync
   return (
     <div className="sync-bar">
       <p role="status">
@@ -86,13 +97,23 @@ export function SyncBar() {
                 ? 'Some Moodle data could not update'
                 : status === 'synced'
                   ? 'Moodle synchronized'
-                  : 'Ready to synchronize'}
+                  : status === 'error'
+                    ? 'Moodle synchronization failed'
+                    : 'Ready to synchronize'}
+        {lastSuccess && (
+          <small>Last successful sync {new Date(lastSuccess).toLocaleString()}</small>
+        )}
         {lastAttempt && !busy && (
           <small>Last attempt {new Date(lastAttempt).toLocaleString()}</small>
         )}
       </p>
       {connected ? (
-        <Button type="button" variant="outline" disabled={busy} onClick={() => sync.mutate()}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => sync.mutate(account.id)}
+        >
           <RefreshCw size={15} aria-hidden /> Sync now
         </Button>
       ) : (

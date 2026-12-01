@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AcademicPage } from '../features/academic/components'
 import { openMoodle } from '../features/academic/hooks'
+import { moodleMessages } from '../features/accounts/accounts'
 import { Button } from '../components/ui/button'
 
 const labels: Record<string, string> = {
@@ -18,7 +19,7 @@ export default function Courses() {
   const [search, setSearch] = useState('')
   return (
     <AcademicPage title={courseId ? 'Course details' : 'Courses'} section="courses">
-      {({ data }) => {
+      {({ data, account }) => {
         const courses = data.data?.snapshot.courses.items ?? []
         if (courseId) {
           const course = courses.find(({ id }) => String(id) === courseId)
@@ -35,48 +36,54 @@ export default function Courses() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => void openMoodle('course', course.id)}
+                  onClick={() => void openMoodle(account?.id, 'course', course.id)}
                 >
                   Open in Moodle
                 </Button>
               </div>
               {course.summary && <p className="academic-description">{course.summary}</p>}
               {course.progress !== undefined && <p>{Math.round(course.progress)}% complete</p>}
-              {course.sections?.length ? (
-                course.sections.map((section) => (
-                  <section key={section.id} className="connection-panel">
-                    <h3>{section.name}</h3>
-                    {!section.modules.length && <p>No activities in this section.</p>}
-                    <ul className="record-list">
-                      {section.modules.map((module) => (
-                        <li key={module.id}>
-                          <div>
-                            <strong>{module.name}</strong>
-                            <p>
-                              {labels[module.type] ?? module.type}
-                              {module.completed ? ' · Complete' : ''}
-                            </p>
-                            {!module.available && (
-                              <p>{module.restriction || 'Restricted in Moodle'}</p>
-                            )}
-                          </div>
-                          {module.available && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={() => void openMoodle('module', module.id)}
-                            >
-                              Open in Moodle
-                            </Button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))
-              ) : (
-                <p className="notice">No course sections are available.</p>
+              {course.contentsError && (
+                <p role="status" className="notice">
+                  {course.sections ? 'Saved course contents · ' : ''}
+                  {moodleMessages[course.contentsError]}
+                </p>
               )}
+              {course.sections?.length
+                ? course.sections.map((section) => (
+                    <section key={section.id} className="connection-panel">
+                      <h3>{section.name}</h3>
+                      {!section.modules.length && <p>No activities in this section.</p>}
+                      <ul className="record-list">
+                        {section.modules.map((module) => (
+                          <li key={module.id}>
+                            <div>
+                              <strong>{module.name}</strong>
+                              <p>
+                                {labels[module.type] ?? module.type}
+                                {module.completed ? ' · Complete' : ''}
+                              </p>
+                              {!module.available && (
+                                <p>{module.restriction || 'Restricted in Moodle'}</p>
+                              )}
+                            </div>
+                            {module.available && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => void openMoodle(account?.id, 'module', module.id)}
+                              >
+                                Open in Moodle
+                              </Button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))
+                : !course.contentsError && (
+                    <p className="notice">No course sections are available.</p>
+                  )}
             </>
           )
         }

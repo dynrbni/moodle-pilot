@@ -52,21 +52,26 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   register(appInfoChannel, noArgs, () => ({ version: app.getVersion() }))
   account(accountChannels.list, noArgs, () => accounts.list())
   account(accountChannels.signIn, z.tuple([signInSchema]), async ([input]) => {
+    const previous = accounts.list().activeId
     const data = await accounts.signIn(input)
-    synchronization.background(true)
+    for (const id of new Set([previous, data.activeId])) {
+      if (id) await synchronization.cancel(id)
+    }
+    if (accounts.list().activeId === data.activeId) synchronization.background(true)
     return data
   })
   account(accountChannels.select, accountId, async ([id]) => {
     const previous = accounts.list().activeId
     const data = accounts.select(id)
     if (previous && previous !== id) await synchronization.cancel(previous)
-    synchronization.background()
+    if (accounts.list().activeId === id) synchronization.background(true)
     return data
   })
   account(accountChannels.check, accountId, ([id]) => accounts.check(id))
   account(accountChannels.signOut, accountId, async ([id]) => {
+    const data = accounts.signOut(id)
     await synchronization.cancel(id)
-    return accounts.signOut(id)
+    return data
   })
   account(accountChannels.remove, accountId, async ([id]) => {
     await synchronization.remove(id)
@@ -88,7 +93,7 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   }
 
   academic(academicChannels.read, accountId, ([id]) => synchronization.current(id))
-  academic(academicChannels.sync, noArgs, () => synchronization.sync())
+  academic(academicChannels.sync, accountId, ([id]) => synchronization.sync(id))
   register(syncSettingsChannels.read, noArgs, readSyncSettings)
   register(syncSettingsChannels.write, z.tuple([syncSettingsSchema]), ([settings]) => {
     const saved = saveSyncSettings(settings)
@@ -103,11 +108,11 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   register(academicChannels.online, noArgs, () => synchronization.reconnected())
   register(
     academicChannels.open,
-    z.tuple([z.enum(['course', 'module']), z.int().positive()]),
-    async ([kind, id]) => {
+    z.tuple([accountIdSchema, z.enum(['course', 'module']), z.int().positive()]),
+    async ([expectedId, kind, id]) => {
       const { activeId, entries } = accounts.list()
       const account = entries.find((entry) => entry.id === activeId)
-      if (!account) return false
+      if (!account || account.id !== expectedId) return false
       const cached = await synchronization.current(account.id)
       const course = cached.snapshot.courses.items.find((item) => item.id === id)
       if (kind === 'course' && course) {

@@ -26,7 +26,8 @@ export default function Connections() {
   const mutation = useMutation({
     mutationFn: async ({ run }: { run: () => Promise<AccountResult>; message: string }) =>
       unwrapAccounts(await run()),
-    onSuccess: (data, { message }) => {
+    onSuccess: async (data, { message }) => {
+      await queryClient.cancelQueries({ queryKey: accountsKey })
       queryClient.setQueryData(accountsKey, data)
       setDialog(undefined)
       toast.success(message)

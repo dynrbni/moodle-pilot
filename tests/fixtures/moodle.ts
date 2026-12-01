@@ -6,8 +6,19 @@ const profiles: Record<string, { id: number; name: string }> = {
   'fixture-partner': { id: 28, name: 'Fixture Partner' },
 }
 
-export async function startMoodleFixture(options: { variant?: boolean } = {}) {
+export async function startMoodleFixture(
+  options: {
+    variant?: boolean
+    timeline?: boolean
+    denyCourses?: boolean
+    detailFailure?: boolean
+    calendarFallback?: boolean
+    courseName?: string
+  } = {},
+) {
   let offline = false
+  const calls = new Map<string, number>()
+  let blocked: { method: string; started: () => void; released: Promise<void> } | undefined
   const savedTokens = new Map<string, string>()
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = []
@@ -54,7 +65,13 @@ export async function startMoodleFixture(options: { variant?: boolean } = {}) {
         send({ errorcode: 'invalidtoken' })
         return
       }
-      if (body.get('wsfunction') === 'core_webservice_get_site_info') {
+      const method = body.get('wsfunction') ?? ''
+      calls.set(method, (calls.get(method) ?? 0) + 1)
+      if (blocked?.method === method) {
+        blocked.started()
+        await blocked.released
+      }
+      if (method === 'core_webservice_get_site_info') {
         send({
           userid: profile.id,
           username,
@@ -66,20 +83,34 @@ export async function startMoodleFixture(options: { variant?: boolean } = {}) {
             'core_webservice_get_site_info',
             'core_enrol_get_users_courses',
             'core_course_get_contents',
+            'core_course_get_enrolled_courses_by_timeline_classification',
             'mod_assign_get_assignments',
             'mod_assign_get_submission_status',
             'mod_quiz_get_quizzes_by_courses',
             'mod_quiz_get_user_attempts',
             'core_calendar_get_action_events_by_timesort',
+            'core_calendar_get_calendar_events',
             'gradereport_user_get_grade_items',
-          ].map((name) => ({ name })),
+          ]
+            .filter((name) => !(options.timeline && name === 'core_enrol_get_users_courses'))
+            .map((name) => ({ name })),
         })
         return
       }
       const now = Math.floor(Date.now() / 1000)
-      const courseName = username === 'fixture-learner' ? 'Fixture Biology' : 'Fixture Physics'
+      const courseName =
+        options.courseName ??
+        (username === 'fixture-learner' ? 'Fixture Biology' : 'Fixture Physics')
       switch (body.get('wsfunction')) {
         case 'core_enrol_get_users_courses':
+          if (options.denyCourses) {
+            send({
+              exception: 'required_capability_exception',
+              errorcode: 'nopermissions',
+              message: 'Private error imprint',
+            })
+            return
+          }
           if (body.get('userid') !== String(profile.id)) {
             send({ errorcode: 'invalidparameter', message: 'Incorrect fixture account context' })
             return
@@ -98,7 +129,44 @@ export async function startMoodleFixture(options: { variant?: boolean } = {}) {
               : [{ id: 7, shortname: 'SCI', fullname: courseName, progress: 30, lastaccess: now }],
           )
           return
+        case 'core_course_get_enrolled_courses_by_timeline_classification': {
+          const offset = Number(body.get('offset'))
+          const classification = body.get('classification')
+          if (classification === 'allincludinghidden') {
+            send({ errorcode: 'invalidparameter' })
+          } else if (classification === 'inprogress' && offset === 0) {
+            send({ courses: [], nextoffset: 16 })
+          } else if (classification === 'inprogress' && offset === 16) {
+            send({
+              courses: [{ id: 7, shortname: 'BIO', displayname: courseName, lastaccess: null }],
+              nextoffset: 31,
+            })
+          } else if (classification === 'past' && offset === 0) {
+            send({ courses: [{ id: 8, fullname: 'Fixture past course' }], nextoffset: 1 })
+          } else if (classification === 'future' && offset === 0) {
+            send({
+              courses: [
+                { id: 7, fullname: courseName },
+                { id: 9, fullname: 'Fixture future course' },
+              ],
+              nextoffset: 2,
+            })
+          } else {
+            send({ courses: [], nextoffset: offset })
+          }
+          return
+        }
         case 'core_course_get_contents':
+          if (options.detailFailure) {
+            send([
+              {
+                id: 1,
+                name: 'Malformed fixture section',
+                modules: [{ name: 'Missing required ID' }],
+              },
+            ])
+            return
+          }
           send([
             {
               id: 8,
@@ -158,11 +226,36 @@ export async function startMoodleFixture(options: { variant?: boolean } = {}) {
           send({ attempts: [{ id: 1, attempt: 1, state: 'finished', timefinish: now }] })
           return
         case 'core_calendar_get_action_events_by_timesort':
+          if (options.calendarFallback) {
+            send({
+              exception: 'Error',
+              errorcode: 'generalexceptionmessage',
+              message: 'Private calendar failure',
+            })
+            return
+          }
           send({
             events: [{ id: 41, name: 'Field notes due', timesort: now + 3600, course: { id: 7 } }],
           })
           return
+        case 'core_calendar_get_calendar_events':
+          send({
+            events: [
+              {
+                id: 42,
+                name: 'Fixture exam schedule',
+                timestart: now + 3600,
+                courseid: 7,
+                eventtype: 'close',
+              },
+            ],
+          })
+          return
         case 'gradereport_user_get_grade_items':
+          if (body.get('userid') !== String(profile.id)) {
+            send({ errorcode: 'invalidparameter' })
+            return
+          }
           send({
             usergrades: [
               {
@@ -198,6 +291,25 @@ export async function startMoodleFixture(options: { variant?: boolean } = {}) {
   })
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    calls: (method: string) => calls.get(method) ?? 0,
+    pause(method: string) {
+      let started = () => {}
+      let release = () => {}
+      const observed = new Promise<void>((resolve) => {
+        started = resolve
+      })
+      const released = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      blocked = { method, started, released }
+      return {
+        observed,
+        release: () => {
+          blocked = undefined
+          release()
+        },
+      }
+    },
     expireTokens: () => savedTokens.clear(),
     offline: () => {
       offline = true

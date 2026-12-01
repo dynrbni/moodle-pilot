@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { moodleMessages } from '../features/accounts/accounts'
 import { Button } from '../components/ui/button'
 import { AcademicPage, CourseFilter } from '../features/academic/components'
 import { openMoodle, useClock } from '../features/academic/hooks'
@@ -9,7 +10,7 @@ export default function Quizzes() {
   const [courseId, setCourseId] = useState('')
   return (
     <AcademicPage title="Quizzes" section="quizzes">
-      {({ data }) => {
+      {({ data, account }) => {
         const courses = data.data?.snapshot.courses.items ?? []
         const names = new Map(courses.map(({ id, name }) => [id, name]))
         const quizzes = (data.data?.snapshot.quizzes.items ?? []).filter(
@@ -25,6 +26,7 @@ export default function Quizzes() {
                   <p>
                     {names.get(quiz.courseId) ?? 'Course'} · {quizStatus(quiz, now)}
                   </p>
+                  {quiz.detailError && <p className="notice">{moodleMessages[quiz.detailError]}</p>}
                   <dl className="details-grid">
                     <div>
                       <dt>Opens</dt>
@@ -77,7 +79,7 @@ export default function Quizzes() {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => void openMoodle('module', quiz.moduleId)}
+                    onClick={() => void openMoodle(account?.id, 'module', quiz.moduleId)}
                   >
                     Open in Moodle
                   </Button>
