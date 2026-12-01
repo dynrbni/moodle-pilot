@@ -3,7 +3,7 @@ import type { AccountResult, MoodleErrorCode } from '../../../../shared/accounts
 
 export const accountsKey = ['moodle-accounts'] as const
 
-const messages: Record<MoodleErrorCode, string> = {
+export const moodleMessages: Record<MoodleErrorCode, string> = {
   invalid_input: 'Check the sign-in details. To reconnect, use the original Moodle account.',
   invalid_url: 'Enter a Moodle URL with HTTPS. Enable local HTTP only for a loopback address.',
   credentials:
@@ -25,7 +25,7 @@ const messages: Record<MoodleErrorCode, string> = {
 }
 
 export function unwrapAccounts(result: AccountResult) {
-  if (!result.ok) throw new Error(messages[result.error])
+  if (!result.ok) throw new Error(moodleMessages[result.error])
   return result.data
 }
 

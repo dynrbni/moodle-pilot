@@ -97,10 +97,13 @@ export class AccountService {
     return this.list()
   }
 
-  async check(id: string): Promise<Accounts> {
+  async check(
+    id: string,
+    options: Parameters<MoodleClient['getSiteInfo']>[1] = { retries: 0 },
+  ): Promise<Accounts> {
     const { client, token } = this.session(id)
     try {
-      const site = await client.getSiteInfo(token, { retries: 0 })
+      const site = await client.getSiteInfo(token, options)
       const state = this.load()
       const entry = this.requireAccount(state, id)
       if (this.token(entry) !== token) throw new MoodleError('cancelled')
@@ -115,11 +118,15 @@ export class AccountService {
       return this.list()
     } catch (error) {
       if (error instanceof MoodleError && error.code === 'expired') {
-        const current = this.load().entries.find((entry) => entry.id === id)
-        if (current && this.token(current) === token) this.signOut(id)
+        this.expire(id, token)
       }
       throw error
     }
+  }
+
+  expire(id: string, token: string): void {
+    const current = this.load().entries.find((entry) => entry.id === id)
+    if (current && this.token(current) === token) this.signOut(id)
   }
 
   signOut(id: string): Accounts {

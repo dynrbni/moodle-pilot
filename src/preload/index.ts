@@ -1,4 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { syncSettingsChannels } from '../shared/sync-settings'
+import { academicChannels } from '../shared/academic'
 import { accountChannels } from '../shared/accounts'
 import { appInfoChannel } from '../shared/desktop'
 import type { DesktopApi } from '../shared/desktop'
@@ -11,6 +13,18 @@ const api: DesktopApi = {
   checkAccount: (id) => ipcRenderer.invoke(accountChannels.check, id),
   signOut: (id) => ipcRenderer.invoke(accountChannels.signOut, id),
   removeAccount: (id) => ipcRenderer.invoke(accountChannels.remove, id),
+  getAcademic: (id) => ipcRenderer.invoke(academicChannels.read, id),
+  syncAcademic: () => ipcRenderer.invoke(academicChannels.sync),
+  openMoodle: (kind, id) => ipcRenderer.invoke(academicChannels.open, kind, id),
+  onAcademicChange: (callback) => {
+    const listener = () => callback()
+    ipcRenderer.on(academicChannels.changed, listener)
+    return () => ipcRenderer.removeListener(academicChannels.changed, listener)
+  },
+  onNetworkReconnect: () => ipcRenderer.invoke(academicChannels.online),
+  getSyncSettings: () => ipcRenderer.invoke(syncSettingsChannels.read),
+  saveSyncSettings: (settings) => ipcRenderer.invoke(syncSettingsChannels.write, settings),
+  clearAcademicCache: (id) => ipcRenderer.invoke(syncSettingsChannels.clearCache, id),
 }
 
 contextBridge.exposeInMainWorld('moodlePilot', api)

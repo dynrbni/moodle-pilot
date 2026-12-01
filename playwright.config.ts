@@ -4,4 +4,5 @@ export default defineConfig({
   testDir: 'tests/e2e',
   retries: process.env.CI ? 1 : 0,
   reporter: 'list',
+  use: { actionTimeout: 8_000 },
 })

@@ -1,3 +1,5 @@
+import type { SyncSettings } from './sync-settings'
+import type { AcademicResult } from './academic'
 import type { AccountResult, SignInInput } from './accounts'
 
 export const appInfoChannel = 'app:info'
@@ -14,4 +16,12 @@ export interface DesktopApi {
   checkAccount(id: string): Promise<AccountResult>
   signOut(id: string): Promise<AccountResult>
   removeAccount(id: string): Promise<AccountResult>
+  getAcademic(accountId: string): Promise<AcademicResult>
+  syncAcademic(): Promise<AcademicResult>
+  openMoodle(kind: 'course' | 'module', id: number): Promise<boolean>
+  onAcademicChange(callback: () => void): () => void
+  onNetworkReconnect(): Promise<void>
+  getSyncSettings(): Promise<SyncSettings>
+  saveSyncSettings(settings: SyncSettings): Promise<SyncSettings>
+  clearAcademicCache(accountId: string): Promise<boolean>
 }

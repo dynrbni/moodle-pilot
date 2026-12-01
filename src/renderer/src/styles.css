@@ -392,3 +392,123 @@ summary {
     display: none;
   }
 }
+
+.sync-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block: 12px 18px;
+  padding: 10px 12px;
+  border-block: 1px solid var(--border);
+}
+.sync-bar small {
+  display: block;
+  color: var(--muted-foreground);
+}
+.muted {
+  color: var(--muted-foreground);
+}
+.filter {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  width: min(100%, 260px);
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.record-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+.record-list li + li {
+  border-top: 1px solid var(--border);
+}
+.record-list a,
+.notice a,
+.metrics a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.academic-description {
+  white-space: pre-line;
+  margin-block: 10px;
+}
+.details-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 10px;
+  margin-block: 12px;
+}
+.details-grid dt {
+  color: var(--muted-foreground);
+}
+.connection-panel summary + p {
+  margin-block: 8px;
+}
+.attempt-list {
+  margin-block: 8px;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 0 14px;
+  margin-block: 20px;
+}
+.metrics > div {
+  border-top: 2px solid var(--border);
+  padding-block: 12px;
+}
+.metrics dd {
+  font-size: 19px;
+  font-weight: 660;
+}
+.overview-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+  gap: 16px;
+}
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  background: var(--border);
+}
+.calendar-grid li {
+  min-height: 70px;
+  background: var(--surface);
+  padding: 8px;
+  overflow-wrap: anywhere;
+}
+.calendar-grid li[data-other-month='true'] {
+  background: var(--background);
+  color: var(--muted-foreground);
+}
+@media (max-width: 760px) {
+  .calendar-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .calendar-grid li {
+    min-height: 44px;
+  }
+}
+
+.sync-settings {
+  margin-top: 16px;
+  padding-bottom: 16px;
+}
+.sync-settings .field {
+  width: 92px;
+}

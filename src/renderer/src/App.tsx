@@ -1,6 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import {
+  Archive,
   BookOpen,
+  CalendarDays,
+  ClipboardList,
+  FileQuestion,
+  GraduationCap,
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
@@ -9,22 +14,35 @@ import {
 } from 'lucide-react'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { lazy, Suspense } from 'react'
+import { Toaster } from 'sonner'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { Button } from './components/ui/button'
+import { useAcademicLifecycle } from './features/academic/hooks'
 import { useAccounts } from './features/accounts/accounts'
 import { Overview } from './pages/overview'
 import { usePreferences } from './preferences'
 
+const Courses = lazy(() => import('./pages/courses'))
+const Assignments = lazy(() => import('./pages/assignments'))
+const Quizzes = lazy(() => import('./pages/quizzes'))
+const Calendar = lazy(() => import('./pages/calendar'))
+const Grades = lazy(() => import('./pages/grades'))
 const Connections = lazy(() => import('./pages/connections'))
 const Settings = lazy(() => import('./pages/settings'))
 
 const destinations = [
-  { name: 'Overview', to: '/', icon: LayoutDashboard },
-  { name: 'Connections', to: '/connections', icon: Plug },
-  { name: 'Settings', to: '/settings', icon: Settings2 },
+  { name: 'Overview', to: '/', icon: LayoutDashboard, Page: Overview },
+  { name: 'Courses', to: '/courses', icon: Archive, Page: Courses },
+  { name: 'Assignments', to: '/assignments', icon: ClipboardList, Page: Assignments },
+  { name: 'Quizzes', to: '/quizzes', icon: FileQuestion, Page: Quizzes },
+  { name: 'Calendar', to: '/calendar', icon: CalendarDays, Page: Calendar },
+  { name: 'Grades', to: '/grades', icon: GraduationCap, Page: Grades },
+  { name: 'Connections', to: '/connections', icon: Plug, Page: Connections },
+  { name: 'Settings', to: '/settings', icon: Settings2, Page: Settings },
 ]
 
 export function App() {
+  useAcademicLifecycle()
   const appearance = usePreferences((state) => state.appearance)
   const collapsed = usePreferences((state) => state.sidebarCollapsed)
   const toggleSidebar = usePreferences((state) => state.toggleSidebar)
@@ -53,7 +71,7 @@ export function App() {
                 <NavLink
                   key={to}
                   to={to}
-                  end
+                  end={to !== '/courses'}
                   aria-label={name}
                   title={collapsed ? name : undefined}
                 >
@@ -96,40 +114,24 @@ export function App() {
             </div>
           </aside>
           <main id="workspace-content">
-            <Routes>
-              <Route path="/" element={<Overview />} />
-              <Route
-                path="/connections"
-                element={
-                  <Suspense
-                    fallback={
-                      <p className="page" role="status">
-                        Loading connections…
-                      </p>
-                    }
-                  >
-                    <Connections />
-                  </Suspense>
-                }
-              />
-              <Route
-                path="/settings"
-                element={
-                  <Suspense
-                    fallback={
-                      <p className="page" role="status">
-                        Loading settings…
-                      </p>
-                    }
-                  >
-                    <Settings />
-                  </Suspense>
-                }
-              />
-              <Route path="*" element={<Navigate replace to="/" />} />
-            </Routes>
+            <Suspense
+              fallback={
+                <p className="page" role="status">
+                  Loading workspace…
+                </p>
+              }
+            >
+              <Routes>
+                {destinations.map(({ to, Page }) => (
+                  <Route key={to} path={to} element={<Page />} />
+                ))}
+                <Route path="/courses/:courseId" element={<Courses />} />
+                <Route path="*" element={<Navigate replace to="/" />} />
+              </Routes>
+            </Suspense>
           </main>
         </div>
+        <Toaster position="bottom-right" theme={appearance} />
       </LazyMotion>
     </MotionConfig>
   )

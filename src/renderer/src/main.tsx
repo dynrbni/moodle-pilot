@@ -3,7 +3,6 @@ import { Component, StrictMode } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router-dom'
-import { Toaster } from 'sonner'
 import { App } from './App'
 import { Button } from './components/ui/button'
 import './styles.css'
@@ -41,7 +40,6 @@ createRoot(root).render(
       <QueryClientProvider client={queryClient}>
         <HashRouter>
           <App />
-          <Toaster position="bottom-right" />
         </HashRouter>
       </QueryClientProvider>
     </WorkspaceErrorBoundary>

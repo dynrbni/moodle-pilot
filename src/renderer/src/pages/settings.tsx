@@ -1,3 +1,4 @@
+import { SynchronizationSettings } from '../features/academic/settings'
 import { Page } from '../components/page'
 import { appearances, usePreferences } from '../preferences'
 
@@ -43,6 +44,7 @@ export default function Settings() {
           <input type="checkbox" checked={sidebarCollapsed} onChange={toggleSidebar} />
         </label>
       </section>
+      <SynchronizationSettings />
     </Page>
   )
 }

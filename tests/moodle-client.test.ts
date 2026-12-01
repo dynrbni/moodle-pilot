@@ -38,8 +38,8 @@ describe('Moodle REST integration against an isolated fixture', () => {
       expect(site).toMatchObject({
         fullname: 'Fixture Learner',
         sitename: 'Fixture College',
-        functions: [{ name: 'core_webservice_get_site_info' }],
       })
+      expect(site.functions).toContainEqual({ name: 'core_webservice_get_site_info' })
       fixture.expireTokens()
       await expect(client.getSiteInfo(token)).rejects.toThrow('expired')
     } finally {
