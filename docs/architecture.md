@@ -1,0 +1,7 @@
+# Architecture
+
+The main process owns the Electron window, validated IPC handlers, and privileged operations. The sandboxed preload exposes a small typed API through Electron's context bridge. The React renderer calls that API and renders its data as text or trusted application components.
+
+Shared contracts live in `src/shared`. The application version comes from Electron. The main process rejects IPC calls from an unexpected document or a child frame, and the window denies navigation, new windows, webviews, and permission requests. The renderer has a production content security policy and no direct network connection.
+
+Moodle authentication, credentials, requests, and the SQLite cache will live in the main process. The renderer will receive domain data rather than raw credentials or Moodle HTML. Cache records will be scoped to an authenticated account.

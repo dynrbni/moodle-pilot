@@ -1,0 +1,7 @@
+# Changelog
+
+## Unreleased
+
+- Initialize the Electron desktop application with React, Vite, strict TypeScript, and Tailwind CSS.
+- Add a sandboxed preload bridge, renderer security policy, and automated desktop startup test.
+- Add CI, dependency auditing, history scanning, and developer documentation.
