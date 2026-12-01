@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { syntheticPdf } from './synthetic-pdf'
 import type { AddressInfo } from 'node:net'
 
 const profiles: Record<string, { id: number; name: string }> = {
@@ -14,11 +15,15 @@ export async function startMoodleFixture(
     detailFailure?: boolean
     calendarFallback?: boolean
     courseName?: string
+    protectedPdf?: { pages: number; pagePadding?: number }
   } = {},
 ) {
   let offline = false
   const calls = new Map<string, number>()
   let blocked: { method: string; started: () => void; released: Promise<void> } | undefined
+  const document = options.protectedPdf
+    ? syntheticPdf(options.protectedPdf.pages, options.protectedPdf.pagePadding)
+    : undefined
   const savedTokens = new Map<string, string>()
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = []
@@ -31,6 +36,21 @@ export async function startMoodleFixture(
 
     if (offline) {
       response.writeHead(503).end()
+      return
+    }
+
+    const url = new URL(request.url ?? '/', 'http://localhost')
+    if (
+      request.method === 'GET' &&
+      url.pathname === '/webservice/pluginfile.php/777/mod_resource/content/1/reference.pdf'
+    ) {
+      if (!document || savedTokens.get(url.searchParams.get('token') ?? '') !== 'fixture-learner') {
+        response.writeHead(403).end()
+        return
+      }
+      response
+        .writeHead(200, { 'content-type': 'application/pdf', 'content-length': document.length })
+        .end(document)
       return
     }
 
@@ -178,8 +198,22 @@ export async function startMoodleFixture(
                   id: 39,
                   modname: 'resource',
                   name: 'Reference handout',
-                  uservisible: false,
+                  uservisible: Boolean(document && username === 'fixture-learner'),
                   availabilityinfo: '<p>Opens next week</p>',
+                  contents:
+                    document && username === 'fixture-learner'
+                      ? [
+                          {
+                            type: 'file',
+                            filename: 'reference.pdf',
+                            filepath: '/',
+                            filesize: document.length,
+                            mimetype: 'application/pdf',
+                            timemodified: 1700000000,
+                            fileurl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/webservice/pluginfile.php/777/mod_resource/content/1/reference.pdf`,
+                          },
+                        ]
+                      : undefined,
                 },
               ],
             },

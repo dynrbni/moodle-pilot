@@ -1,0 +1,184 @@
+<?php
+// Run this CLI fixture in the local Moodle Docker container.
+define('CLI_SCRIPT', true);
+require('/var/www/html/config.php');
+
+if (!in_array($CFG->wwwroot, ['http://localhost:8000', 'http://127.0.0.1:8000'], true)) {
+    exit("A loopback Moodle sandbox on port 8000 is required.\n");
+}
+
+$phpunit = getenv('MOODLEPILOT_PHPUNIT_PHAR');
+if ($phpunit !== false) {
+    require_once($phpunit);
+}
+if (!class_exists(\PHPUnit\Framework\TestCase::class)) {
+    exit("Moodle's PHPUnit dependency or MOODLEPILOT_PHPUNIT_PHAR is required.\n");
+}
+require_once($CFG->libdir . '/testing/generator/lib.php');
+require_once($CFG->dirroot . '/mod/quiz/locallib.php');
+\core\session\manager::set_user(get_admin());
+
+function fixture_pdf(): string {
+    $objects = [
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 700] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 700] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ];
+    foreach (['Fixture reading: semaphore on page one', 'Fixture reading: semaphore on page two'] as $line) {
+        $stream = "BT /F1 19 Tf 55 630 Td ($line) Tj ET";
+        $objects[] = '<< /Length ' . strlen($stream) . " >>\nstream\n$stream\nendstream";
+    }
+    $pdf = "%PDF-1.4\n";
+    $offsets = [];
+    foreach ($objects as $index => $object) {
+        $offsets[] = strlen($pdf);
+        $pdf .= ($index + 1) . " 0 obj\n$object\nendobj\n";
+    }
+    $xref = strlen($pdf);
+    $pdf .= "xref\n0 8\n0000000000 65535 f \n";
+    foreach ($offsets as $offset) {
+        $pdf .= sprintf("%010d 00000 n \n", $offset);
+    }
+    return $pdf . "trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n";
+}
+
+function fixture_office(array $parts): string {
+    $path = tempnam(sys_get_temp_dir(), 'moodlepilot-office-');
+    try {
+        $zip = new ZipArchive();
+        if ($zip->open($path, ZipArchive::OVERWRITE) !== true) {
+            throw new RuntimeException('Could not open synthetic Office archive');
+        }
+        foreach ($parts as $name => $contents) {
+            $zip->addFromString($name, $contents);
+        }
+        $zip->close();
+        return file_get_contents($path);
+    } finally {
+        unlink($path);
+    }
+}
+
+function fixture_resource(testing_data_generator $generator, stdClass $course, string $filename, string $content, string $name): stdClass {
+    $draft = file_get_unused_draft_itemid();
+    get_file_storage()->create_file_from_string([
+        'contextid' => context_user::instance(get_admin()->id)->id,
+        'component' => 'user', 'filearea' => 'draft', 'itemid' => $draft,
+        'filepath' => '/', 'filename' => $filename,
+    ], $content);
+    return $generator->create_module('resource', ['course' => $course->id, 'name' => $name, 'files' => $draft]);
+}
+
+$generator = new testing_data_generator();
+$suffix = bin2hex(random_bytes(5));
+$password = 'Nb!7' . bin2hex(random_bytes(16));
+$user = $generator->create_user([
+    'username' => 'moodlepilot-fixture-' . $suffix,
+    'firstname' => 'MoodlePilot',
+    'lastname' => 'Fixture',
+    'password' => $password,
+]);
+$course = $generator->create_course([
+    'fullname' => 'MoodlePilot fixtures ' . $suffix,
+    'shortname' => 'MP-' . $suffix,
+    'enablecompletion' => 1,
+]);
+$generator->enrol_user($user->id, $course->id, 'student');
+
+$resource = fixture_resource($generator, $course, 'fixture-reading.pdf', fixture_pdf(), 'Fixture PDF');
+$word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+$excel = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+$slides = 'http://schemas.openxmlformats.org/presentationml/2006/main';
+$drawing = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+$rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+$package = 'http://schemas.openxmlformats.org/package/2006/relationships';
+
+fixture_resource($generator, $course, 'fixture.docx', fixture_office([
+    '[Content_Types].xml' => '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    '_rels/.rels' => '<Relationships xmlns="' . $package . '"><Relationship Id="main" Type="' . $rel . '/officeDocument" Target="word/document.xml"/></Relationships>',
+    'word/document.xml' => '<w:document xmlns:w="' . $word . '"><w:body><w:p><w:r><w:t>Synthetic Word document</w:t></w:r></w:p></w:body></w:document>',
+]), 'Fixture Word');
+
+fixture_resource($generator, $course, 'fixture.xlsx', fixture_office([
+    'xl/workbook.xml' => '<workbook xmlns="' . $excel . '" xmlns:r="' . $rel . '"><sheets><sheet name="Readings" sheetId="1" r:id="sheet1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels' => '<Relationships xmlns="' . $package . '"><Relationship Id="sheet1" Type="' . $rel . '/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml' => '<worksheet xmlns="' . $excel . '"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Synthetic cell</t></is></c><c r="B1"><f>1+2</f><v>3</v></c></row></sheetData></worksheet>',
+]), 'Fixture Spreadsheet');
+
+fixture_resource($generator, $course, 'fixture.pptx', fixture_office([
+    'ppt/presentation.xml' => '<p:presentation xmlns:p="' . $slides . '" xmlns:r="' . $rel . '"><p:sldIdLst><p:sldId id="256" r:id="slide1"/></p:sldIdLst></p:presentation>',
+    'ppt/_rels/presentation.xml.rels' => '<Relationships xmlns="' . $package . '"><Relationship Id="slide1" Type="' . $rel . '/slide" Target="slides/slide1.xml"/></Relationships>',
+    'ppt/slides/slide1.xml' => '<p:sld xmlns:p="' . $slides . '" xmlns:a="' . $drawing . '"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Synthetic first slide</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>',
+]), 'Fixture Slides');
+
+$page = $generator->create_module('page', [
+    'course' => $course->id, 'name' => 'Fixture Page',
+    'content' => '<h3>Synthetic educational content</h3><p>Use \(x^2\) here.</p><script>throw 42</script>',
+    'contentformat' => FORMAT_HTML,
+]);
+$book = $generator->create_module('book', ['course' => $course->id, 'name' => 'Fixture Book']);
+$bookgenerator = $generator->get_plugin_generator('mod_book');
+$bookgenerator->create_chapter(['bookid' => $book->id, 'title' => 'Reading chapter', 'content' => '<p>Synthetic book content</p>']);
+$bookgenerator->create_chapter(['bookid' => $book->id, 'title' => 'Reading subchapter', 'pagenum' => 2, 'subchapter' => 1, 'content' => '<p>Synthetic subchapter content</p>']);
+
+$questiongenerator = $generator->get_plugin_generator('core_question');
+$category = $questiongenerator->create_question_category(['contextid' => context_course::instance($course->id)->id]);
+$quiz = $generator->create_module('quiz', [
+    'course' => $course->id, 'name' => 'Fixture Manual Quiz', 'timelimit' => 900,
+    'navmethod' => 'free', 'questionsperpage' => 4, 'attempts' => 1,
+]);
+$questions = [];
+foreach ([
+    ['multichoice', 'one_of_four', 'Single answer'], ['multichoice', 'two_of_four', 'Multiple answers'],
+    ['truefalse', null, 'True or false'], ['shortanswer', null, 'Short answer'],
+    ['numerical', null, 'Numerical'], ['match', null, 'Matching'], ['essay', null, 'Essay'],
+] as $index => [$type, $example, $name]) {
+    $overrides = ['category' => $category->id, 'name' => $name];
+    if ($type === 'essay') {
+        $overrides += ['responseformat' => 'plain', 'attachments' => 1, 'attachmentsrequired' => 0, 'filetypeslist' => '.txt'];
+    }
+    if ($index === 0) {
+        $overrides['questiontext'] = ['text' => '<p>Synthetic diagram question \(x^2\)</p><img src="@@PLUGINFILE@@/fixture.png" alt="Synthetic diagram">', 'format' => FORMAT_HTML];
+    }
+    $question = $questiongenerator->create_question($type, $example, $overrides);
+    if ($index === 0) {
+        get_file_storage()->create_file_from_string([
+            'contextid' => $category->contextid, 'component' => 'question', 'filearea' => 'questiontext',
+            'itemid' => $question->id, 'filepath' => '/', 'filename' => 'fixture.png',
+        ], base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kvioAAAAASUVORK5CYII=', true));
+    }
+    $questions[] = $question;
+    quiz_add_quiz_question($question->id, $quiz, intdiv($index, 4) + 1);
+}
+
+\mod_quiz\quiz_settings::create($quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+$sequential = $generator->create_module('quiz', [
+    'course' => $course->id, 'name' => 'Fixture Sequential Quiz', 'navmethod' => 'seq',
+    'questionsperpage' => 1, 'attempts' => 1,
+]);
+foreach (array_slice($questions, 2, 3) as $index => $question) {
+    quiz_add_quiz_question($question->id, $sequential, $index + 1);
+}
+\mod_quiz\quiz_settings::create($sequential->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+$restricted = $generator->create_module('quiz', [
+    'course' => $course->id, 'name' => 'Fixture Restricted Quiz', 'browsersecurity' => 'securewindow',
+]);
+quiz_add_quiz_question($questions[2]->id, $restricted, 1);
+\mod_quiz\quiz_settings::create($restricted->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+
+
+$assignment = $generator->create_module('assign', [
+    'course' => $course->id, 'name' => 'Fixture Assignment', 'intro' => '<p>Write a synthetic lab note.</p>',
+    'introformat' => FORMAT_HTML, 'submissiondrafts' => 1, 'requiresubmissionstatement' => 0,
+    'assignsubmission_onlinetext_enabled' => 1, 'assignsubmission_file_enabled' => 1,
+    'assignsubmission_file_maxfiles' => 2, 'assignsubmission_file_maxsizebytes' => 1048576,
+    'assignsubmission_file_filetypes' => '.txt',
+]);
+
+echo json_encode([
+    'username' => $user->username, 'password' => $password, 'course' => $course->id, 'courseName' => $course->fullname,
+    'pdf' => $resource->cmid, 'page' => $page->cmid, 'book' => $book->cmid, 'quiz' => $quiz->cmid,
+    'assignment' => $assignment->cmid
+], JSON_THROW_ON_ERROR) . "\n";
