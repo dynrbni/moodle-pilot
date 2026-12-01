@@ -6,7 +6,7 @@ const profiles: Record<string, { id: number; name: string }> = {
   'fixture-partner': { id: 28, name: 'Fixture Partner' },
 }
 
-export async function startMoodleFixture() {
+export async function startMoodleFixture(options: { variant?: boolean } = {}) {
   let offline = false
   const savedTokens = new Map<string, string>()
   const server = createServer(async (request, response) => {
@@ -60,6 +60,8 @@ export async function startMoodleFixture() {
           username,
           fullname: profile.name,
           sitename: 'Fixture College',
+          version: options.variant ? 2022041900 : '2024100700',
+          release: options.variant ? '4.0.11' : '4.5',
           functions: [
             'core_webservice_get_site_info',
             'core_enrol_get_users_courses',
@@ -78,7 +80,23 @@ export async function startMoodleFixture() {
       const courseName = username === 'fixture-learner' ? 'Fixture Biology' : 'Fixture Physics'
       switch (body.get('wsfunction')) {
         case 'core_enrol_get_users_courses':
-          send([{ id: 7, shortname: 'SCI', fullname: courseName, progress: 30, lastaccess: now }])
+          if (body.get('userid') !== String(profile.id)) {
+            send({ errorcode: 'invalidparameter', message: 'Incorrect fixture account context' })
+            return
+          }
+          send(
+            options.variant
+              ? [
+                  {
+                    id: '7',
+                    fullname: courseName,
+                    lastaccess: null,
+                    completed: '0',
+                    unknownfield: 'ignored',
+                  },
+                ]
+              : [{ id: 7, shortname: 'SCI', fullname: courseName, progress: 30, lastaccess: now }],
+          )
           return
         case 'core_course_get_contents':
           send([

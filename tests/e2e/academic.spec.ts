@@ -2,7 +2,7 @@ import { _electron as electron, expect, test } from '@playwright/test'
 import { startMoodleFixture } from '../fixtures/moodle'
 
 test('synchronizes Moodle data, browses each academic page, and preserves the offline cache', async ({}, testInfo) => {
-  const fixture = await startMoodleFixture()
+  const fixture = await startMoodleFixture({ variant: true })
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })

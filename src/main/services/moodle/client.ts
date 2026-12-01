@@ -1,5 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
+import { optionalText, remoteId } from './response-values'
 import type { MoodleErrorCode, SignInInput } from '../../../shared/accounts'
 
 export class MoodleError extends Error {
@@ -12,13 +13,21 @@ export class MoodleError extends Error {
 }
 
 const tokenSchema = z.object({ token: z.string().min(1).max(1024) })
-const exceptionSchema = z.object({ errorcode: z.string() })
+const exceptionSchema = z.union([
+  z.object({ errorcode: z.string().min(1), exception: z.string().optional() }),
+  z.object({ exception: z.string().min(1), errorcode: z.string().optional() }),
+])
 const siteInfoSchema = z.object({
-  userid: z.int().positive(),
+  userid: remoteId,
   username: z.string().min(1),
-  fullname: z.string().optional(),
+  fullname: optionalText,
   sitename: z.string().min(1),
-  functions: z.array(z.object({ name: z.string() })),
+  functions: z.array(z.object({ name: z.string().min(1) })),
+  version: z
+    .union([z.string(), z.number()])
+    .nullish()
+    .transform((value) => (value == null ? undefined : String(value))),
+  release: optionalText,
 })
 
 export function normalizeMoodleUrl(address: string, allowLocalHttp = false): string {
@@ -43,7 +52,14 @@ export function normalizeMoodleUrl(address: string, allowLocalHttp = false): str
   return url.origin + url.pathname.replace(/\/+$/, '')
 }
 
-function classifyException(code: string): MoodleErrorCode {
+function classifyException(
+  code: string | undefined,
+  exception: string | undefined,
+): MoodleErrorCode {
+  if (exception === 'required_capability_exception') return 'denied'
+  if (exception === 'invalid_parameter_exception') return 'invalid_parameters'
+  if (exception === 'invalid_response_exception') return 'response_schema'
+
   switch (code) {
     case 'invalidlogin':
     case 'passwordisexpired':
@@ -54,14 +70,26 @@ function classifyException(code: string): MoodleErrorCode {
     case 'invalidkey':
     case 'expiredtoken':
       return 'expired'
+    case 'invalidparameter':
+      return 'invalid_parameters'
+    case 'invalidresponse':
+      return 'response_schema'
+    case 'wsfunctionnotavailable':
+    case 'nosuchfunction':
+    case 'invalidfunction':
+      return 'unsupported'
+    case 'unsupportedversion':
+      return 'unsupported_version'
     case 'enablewsdescription':
     case 'servicenotavailable':
     case 'wsdisabled':
-    case 'sitemaintenance':
       return 'unavailable'
     case 'accessexception':
     case 'webservice_access_exception':
+    case 'nopermission':
     case 'nopermissions':
+    case 'notavailable':
+    case 'requireloginerror':
     case 'cannotcreatetoken':
       return 'denied'
     default:
@@ -164,7 +192,7 @@ export class MoodleClient {
       if (response.status === 429) {
         throw new MoodleError('rate_limit', retryDelay(response.headers.get('retry-after')))
       }
-      if (response.status === 404) throw new MoodleError('unavailable')
+
       if (response.status === 502 || response.status === 503 || response.status === 504) {
         throw new MoodleError('network', retryDelay(response.headers.get('retry-after')))
       }
@@ -173,6 +201,8 @@ export class MoodleClient {
         data = await response.json()
       } catch (error) {
         if (combined.aborted) throw error
+        if (response.status === 403) throw new MoodleError('denied')
+        if (response.status === 404) throw new MoodleError('unavailable')
         throw new MoodleError(response.status >= 500 ? 'server' : 'invalid_response')
       }
     } catch (error) {
@@ -183,11 +213,16 @@ export class MoodleClient {
     }
 
     const exception = exceptionSchema.safeParse(data)
-    if (exception.success) throw new MoodleError(classifyException(exception.data.errorcode))
-    if (!response.ok) throw new MoodleError(response.status === 403 ? 'denied' : 'server')
+    if (exception.success)
+      throw new MoodleError(classifyException(exception.data.errorcode, exception.data.exception))
+    if (!response.ok) {
+      if (response.status === 403) throw new MoodleError('denied')
+      if (response.status === 404) throw new MoodleError('unavailable')
+      throw new MoodleError('server')
+    }
 
     const parsed = schema.safeParse(data)
-    if (!parsed.success) throw new MoodleError('invalid_response')
+    if (!parsed.success) throw new MoodleError('response_schema')
     return parsed.data
   }
 }

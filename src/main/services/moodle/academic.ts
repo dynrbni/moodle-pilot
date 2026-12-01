@@ -12,58 +12,65 @@ import type {
 import { MoodleError } from './client'
 import type { MoodleClient } from './client'
 import type { SyncSettings } from '../../../shared/sync-settings'
+import { decimal, flag, integer, optionalText, remoteId, timestamp } from './response-values'
 
-const id = z.int().positive()
-const time = z.int().optional()
 const label = z.string()
-const number = z.number().optional()
-const bool = z.boolean().optional()
-const rawCourse = z.object({
-  id,
-  fullname: label,
-  shortname: label,
-  summary: label.optional(),
-  progress: number.nullable(),
-  completed: bool,
-  lastaccess: time,
-})
+const rawCourse = z
+  .object({
+    id: remoteId,
+    fullname: optionalText,
+    displayname: optionalText,
+    shortname: optionalText,
+    summary: optionalText,
+    progress: decimal,
+    completed: flag,
+    lastaccess: timestamp,
+  })
+  .refine(
+    (course) =>
+      Boolean(course.fullname?.trim() || course.displayname?.trim() || course.shortname?.trim()),
+    {
+      path: ['fullname'],
+      message: 'Expected a course name.',
+    },
+  )
 const rawSections = z.array(
   z.object({
-    id,
+    id: remoteId,
     name: label,
-    uservisible: bool,
+    uservisible: flag,
     modules: z.array(
       z.object({
-        id,
+        id: remoteId,
         name: label,
         modname: label,
-        uservisible: bool,
-        description: label.optional(),
-        availabilityinfo: label.optional(),
-        completiondata: z.object({ state: z.int() }).optional(),
+        uservisible: flag,
+        description: optionalText,
+        availabilityinfo: optionalText,
+        completiondata: z.object({ state: integer }).nullish(),
       }),
     ),
   }),
 )
-const rawFiles = z.array(z.object({ filename: label })).optional()
+const rawFiles = z.array(z.object({ filename: label })).nullish()
 const rawAssignments = z.object({
   courses: z.array(
     z.object({
       assignments: z.array(
         z.object({
-          id,
-          course: id,
-          cmid: id,
+          id: remoteId,
+          course: remoteId,
+          cmid: remoteId,
           name: label,
-          activity: label.optional(),
-          intro: label.optional(),
+          activity: optionalText,
+          intro: optionalText,
           introattachments: rawFiles,
           activityattachments: rawFiles,
-          nosubmissions: z.int().optional(),
-          allowsubmissionsfromdate: time,
-          duedate: time,
-          cutoffdate: time,
-          grade: number,
+          nosubmissions: flag,
+          allowsubmissionsfromdate: timestamp,
+          duedate: timestamp,
+          cutoffdate: timestamp,
+          grade: decimal,
         }),
       ),
     }),
@@ -72,58 +79,60 @@ const rawAssignments = z.object({
 const rawAssignmentStatus = z.object({
   lastattempt: z
     .object({
-      submission: z.object({ status: label }).optional(),
-      teamsubmission: z.object({ status: label }).optional(),
-      extensionduedate: time,
-      locked: bool,
+      submission: z.object({ status: optionalText }).nullish(),
+      teamsubmission: z.object({ status: optionalText }).nullish(),
+      extensionduedate: timestamp,
+      locked: flag,
     })
-    .optional(),
-  feedback: z.object({ gradefordisplay: label.optional() }).optional(),
+    .nullish(),
+  feedback: z.object({ gradefordisplay: optionalText }).nullish(),
 })
 const rawQuizzes = z.object({
   quizzes: z.array(
     z.object({
-      id,
-      course: id,
-      coursemodule: id,
+      id: remoteId,
+      course: remoteId,
+      coursemodule: remoteId,
       name: label,
-      intro: label.optional(),
-      timeopen: time,
-      timeclose: time,
-      timelimit: number,
-      attempts: number,
-      grade: number,
-      navmethod: label.optional(),
+      intro: optionalText,
+      timeopen: timestamp,
+      timeclose: timestamp,
+      timelimit: decimal,
+      attempts: decimal,
+      grade: decimal,
+      navmethod: optionalText,
     }),
   ),
 })
 const rawQuizAttempts = z.object({
-  attempts: z.array(z.object({ id, attempt: z.int(), state: label, timefinish: time })),
+  attempts: z.array(
+    z.object({ id: remoteId, attempt: integer, state: label, timefinish: timestamp }),
+  ),
 })
 const rawEvents = z.object({
   events: z.array(
     z.object({
-      id,
+      id: remoteId,
       name: label,
-      timesort: z.int(),
-      course: z.object({ id }).nullish(),
+      timesort: integer,
+      course: z.object({ id: remoteId }).nullish(),
     }),
   ),
 })
 const rawGrades = z.object({
   usergrades: z.array(
     z.object({
-      userid: id,
+      userid: remoteId,
       gradeitems: z.array(
         z.object({
-          id,
+          id: remoteId,
           itemname: label.nullish(),
           itemtype: label,
-          gradeishidden: bool,
-          graderaw: z.number().nullish(),
-          gradeformatted: label.optional(),
-          grademax: number,
-          feedback: label.optional(),
+          gradeishidden: flag,
+          gradehiddenbydate: flag,
+          gradeformatted: optionalText,
+          grademax: decimal,
+          feedback: optionalText,
         }),
       ),
     }),
@@ -210,8 +219,8 @@ export class AcademicReader {
         : undefined
       return {
         id: course.id,
-        name: course.fullname,
-        shortName: course.shortname,
+        name: text(course.fullname) || text(course.displayname) || text(course.shortname),
+        shortName: text(course.shortname),
         summary: text(course.summary),
         progress: course.progress ?? undefined,
         completed: course.completed,
@@ -291,7 +300,7 @@ export class AcademicReader {
           due: positive(attempt?.extensionduedate) ?? positive(assignment.duedate),
           closes: positive(assignment.cutoffdate),
           maxGrade: positive(assignment.grade),
-          submissionsDisabled: assignment.nosubmissions === 1,
+          submissionsDisabled: assignment.nosubmissions === true,
           status,
         }
       },
@@ -378,7 +387,7 @@ export class AcademicReader {
             .filter(({ userid }) => userid === this.account.userId)
             .flatMap(({ gradeitems }) =>
               gradeitems
-                .filter((item) => !item.gradeishidden)
+                .filter((item) => !item.gradeishidden && !item.gradehiddenbydate)
                 .map((item) => ({
                   id: item.id,
                   courseId: course.id,

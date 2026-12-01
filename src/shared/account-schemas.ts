@@ -18,4 +18,6 @@ export const accountSchema = z.object({
   displayName: z.string().min(1),
   institution: z.string().min(1),
   capabilities: z.array(z.string()),
+  moodleVersion: z.string().optional(),
+  moodleRelease: z.string().optional(),
 })
