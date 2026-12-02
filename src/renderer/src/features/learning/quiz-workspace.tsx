@@ -33,9 +33,9 @@ import type {
 import { Button } from '../../components/ui/button'
 import { dateTime } from '../academic/status'
 import { DetailFacts } from './detail'
-import { TextResponse } from './text-response'
+import { EssayResponse } from './essay-response'
 import { FileList } from './file-list'
-import { EducationalContent, safeEducationalHtml } from './content'
+import { EducationalContent } from './content'
 import { fileSize } from './files'
 
 type Answer = Extract<QuizCommand, { kind: 'save' }>['answers'][number]
@@ -1653,29 +1653,17 @@ function Question({
                 </select>
               </label>
             )
-          if (control.kind === 'essay') {
-            const text =
-              control.format === '1'
-                ? (new DOMParser().parseFromString(safeEducationalHtml(current), 'text/html').body
-                    .textContent ?? '')
-                : current
+          if (control.kind === 'essay')
             return (
-              <div key={control.name}>
-                <TextResponse
-                  value={current}
-                  label={label}
-                  html={control.format === '1'}
-                  maxLength={150_000}
-                  rows={7}
-                  change={update}
-                />
-                <small>
-                  {text.trim().split(/\s+/u).filter(Boolean).length} words · {text.length}{' '}
-                  characters
-                </small>
-              </div>
+              <EssayResponse
+                key={control.name}
+                value={current}
+                label={`Answer to ${heading}`}
+                html={control.format === '1'}
+                disabled={disabled}
+                change={update}
+              />
             )
-          }
           return (
             <label key={control.name} className="quiz-choice">
               {label}

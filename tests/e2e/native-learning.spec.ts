@@ -180,7 +180,8 @@ test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, t
     await expect(flag).toHaveAttribute('aria-pressed', 'true')
     await page.getByRole('button', { name: 'Next page' }).click()
     const essay = page.getByRole('group', { name: 'Question 7', exact: true })
-    await expect(essay.getByRole('textbox')).toBeVisible()
+    await expect(essay.getByRole('textbox', { name: 'Answer to Question 7' })).toBeVisible()
+    await expect(essay.getByRole('group', { name: 'Answer formatting' })).toHaveCount(0)
     await essay.getByRole('textbox').fill('A synthetic essay response.')
     await essay.getByLabel('Essay attachments').setInputFiles({
       name: 'essay.txt',
@@ -212,6 +213,53 @@ test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, t
     await page.getByRole('button', { name: 'Confirm start' }).click()
     await expect(first.getByRole('radio').first()).toBeVisible()
     await expect(page.getByText('Attempt 2', { exact: true })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
+test('formats essay answers in place and preserves formatting in Moodle', async ({}, testInfo) => {
+  if (!fixture) return
+  const app = await electron.launch({
+    args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
+  })
+  try {
+    const page = await app.firstWindow()
+    await signIn(page, fixture)
+    await page.getByRole('link', { name: 'Open Fixture Rich Essay Quiz' }).click()
+    await page.getByRole('button', { name: 'Start attempt' }).click()
+    const essay = page.getByRole('group', { name: 'Question 1', exact: true })
+    const answer = essay.getByRole('textbox', { name: 'Answer to Question 1' })
+    const bold = essay.getByRole('button', { name: 'Bold', exact: true })
+    const italic = essay.getByRole('button', { name: 'Italic', exact: true })
+    await expect(answer).toHaveAttribute('contenteditable', 'true')
+    await expect(essay.getByText('Preview formatted text')).toHaveCount(0)
+    await expect(essay.getByText('Answer text Question 1')).toHaveCount(0)
+    await answer.focus()
+    await bold.click()
+    await page.keyboard.type('Bold phrase')
+    await expect(answer.locator('b, strong')).toHaveText('Bold phrase')
+    await answer.evaluate((field) => {
+      const range = document.createRange()
+      range.selectNodeContents(field)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    })
+    await bold.click()
+    await expect(answer.locator('b, strong')).toHaveCount(0)
+    await italic.click()
+    await expect(answer.locator('i, em')).toHaveText('Bold phrase')
+    await expect(page.getByText('All changes saved')).toBeVisible()
+    await page.reload()
+    await page.getByRole('button', { name: 'Resume attempt' }).click()
+    await expect(answer.locator('i, em')).toHaveText('Bold phrase')
+    await page.getByRole('button', { name: 'Finish attempt…' }).click()
+    await page.getByRole('button', { name: 'Submit attempt…' }).click()
+    await page.getByRole('button', { name: 'Confirm quiz submission' }).click()
+    await page.getByRole('button', { name: 'Review attempt 1', exact: true }).click()
+    await page.locator('.quiz-review-question summary').click()
+    await expect(page.locator('i, em').filter({ hasText: 'Bold phrase' })).toBeVisible()
   } finally {
     await app.close()
   }

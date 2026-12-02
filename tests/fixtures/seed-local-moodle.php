@@ -195,6 +195,17 @@ foreach (array_slice($questions, 1, 6) as $index => $question) {
 }
 \mod_quiz\quiz_settings::create($practice->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 
+$richessay = $questiongenerator->create_question('essay', null, [
+    'category' => $category->id, 'name' => 'Rich essay', 'responseformat' => 'editor',
+]);
+$essayquiz = $generator->create_module('quiz', [
+    'course' => $course->id, 'name' => 'Fixture Rich Essay Quiz', 'browsersecurity' => '-',
+    'navmethod' => 'free', 'attempts' => 1,
+]);
+quiz_add_quiz_question($richessay->id, $essayquiz, 1);
+\mod_quiz\quiz_settings::create($essayquiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+$DB->set_field('quiz', 'reviewattempt', 0x11110, ['id' => $essayquiz->id]);
+
 $restricted = $generator->create_module('quiz', [
     'course' => $course->id, 'name' => 'Fixture Restricted Quiz', 'browsersecurity' => 'securewindow',
     'timelimit' => 900, 'quizpassword' => 'fixture-exam-password',

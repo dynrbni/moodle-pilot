@@ -1285,3 +1285,54 @@ a.course-chip:hover {
     transition: none;
   }
 }
+
+.quiz-essay-plain,
+.quiz-essay-editor {
+  display: block;
+  inline-size: 100%;
+}
+
+.quiz-essay-plain {
+  resize: vertical;
+}
+
+.quiz-essay-editor {
+  border: 1px solid var(--control);
+  border-radius: 7px;
+  background: var(--surface);
+}
+
+.quiz-essay-editor:focus-within {
+  border-color: var(--accent);
+}
+
+.quiz-essay-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 6px;
+  border-block-end: 1px solid var(--border);
+}
+
+.quiz-essay-toolbar button {
+  inline-size: 28px;
+  block-size: 28px;
+  color: var(--muted-foreground);
+}
+
+.quiz-essay-toolbar button[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+.quiz-essay-input {
+  min-block-size: 7lh;
+  max-block-size: 55vh;
+  padding: 8px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.quiz-essay-input:focus-visible {
+  outline: none;
+}
