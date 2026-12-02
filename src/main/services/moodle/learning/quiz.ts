@@ -1,6 +1,5 @@
 import { load } from 'cheerio'
 import { z } from 'zod'
-import { practiceQuizPrefix } from '../../../../shared/ai'
 import type { PracticeRequest } from '../../../../shared/ai'
 import type { ActivityLocation } from '../../../../shared/learning'
 import type {
@@ -30,6 +29,7 @@ import {
   quizQuestion,
   rawQuestion,
 } from './quiz-questions'
+import { permitsPractice } from './practice-permission'
 import { acceptedUploadType, uploadMoodleFile } from './moodle-upload'
 import type { LearningResources } from './resources'
 import type { LearningContext, LearningSession } from './session'
@@ -177,10 +177,8 @@ async function ownAttempts(context: LearningContext, quizId: number) {
 type QuizMetadata = z.infer<typeof quizSchema>['quizzes'][number]
 type QuizAccess = z.infer<typeof accessSchema>
 
-function isAuthorizedPractice(server: string, quiz: QuizMetadata, access?: QuizAccess) {
+function isUnrestrictedPractice(quiz: QuizMetadata, access?: QuizAccess) {
   return (
-    (server === 'http://localhost:8000' || server === 'http://127.0.0.1:8000') &&
-    quiz.name.startsWith(practiceQuizPrefix) &&
     quiz.grade === 0 &&
     quiz.navmethod === 'free' &&
     quiz.browsersecurity === '-' &&
@@ -190,6 +188,23 @@ function isAuthorizedPractice(server: string, quiz: QuizMetadata, access?: QuizA
     access?.canattempt === true &&
     access.activerulenames.every((rule) => rule === 'quizaccess_openclosedate') &&
     access.preventaccessreasons.length === 0
+  )
+}
+
+async function isAuthorizedPractice(
+  context: LearningContext,
+  location: ActivityLocation,
+  quiz: QuizMetadata,
+  access?: QuizAccess,
+) {
+  return (
+    isUnrestrictedPractice(quiz, access) &&
+    [
+      'mod_quiz_get_attempt_access_information',
+      'mod_quiz_get_attempt_data',
+      'mod_quiz_save_attempt',
+    ].every((method) => context.account.capabilities.includes(method)) &&
+    (await permitsPractice(context.account.server, location, quiz, context.signal))
   )
 }
 
@@ -216,8 +231,6 @@ export class NativeQuizzes {
     return this.session.run(
       account,
       async (context) => {
-        if (!['http://localhost:8000', 'http://127.0.0.1:8000'].includes(context.account.server))
-          throw new MoodleError('denied')
         const getQuiz = async () => {
           const { quizzes } = await context.call(
             'mod_quiz_get_quizzes_by_courses',
@@ -240,7 +253,7 @@ export class NativeQuizzes {
           ])
           const attempt = attempts.find(({ id }) => id === request.attemptId)
           if (
-            !isAuthorizedPractice(context.account.server, quiz, access) ||
+            !(await isAuthorizedPractice(context, location, quiz, access)) ||
             attempt?.userid !== context.account.userId ||
             attempt.quiz !== quiz.id ||
             attempt.state !== 'inprogress'
@@ -400,7 +413,7 @@ export class NativeQuizzes {
       call('mod_quiz_get_attempt_review', { attemptid: String(attemptId), page }, reviewSchema)
 
     if (command.kind === 'details') {
-      const [limits, reviewStatuses] = await Promise.all([
+      const [limits, reviewStatuses, practiceAllowed] = await Promise.all([
         !securityIssue && account.capabilities.includes('mod_quiz_get_attempt_access_information')
           ? checkAccess(unfinished?.id)
           : undefined,
@@ -426,6 +439,7 @@ export class NativeQuizzes {
           }
           return statuses
         })(),
+        isAuthorizedPractice(context, location, quiz, access),
       ])
       const issue =
         attemptIssue ?? (!limits ? 'Moodle did not expose the attempt access check.' : undefined)
@@ -444,7 +458,11 @@ export class NativeQuizzes {
         attemptIssue: securityIssue ?? (accessReasons.length === 0 ? issue : undefined),
         accessReasons: accessReasons.map(moodleText),
         startReasons: limits?.preventnewattemptreasons.map(moodleText) ?? [],
-        practiceEligible: isAuthorizedPractice(account.server, quiz, access),
+        practiceEligible:
+          practiceAllowed &&
+          Boolean(limits) &&
+          limits?.ispreflightcheckrequired !== true &&
+          !limits?.endtime,
         canStart:
           allowed &&
           !unfinished &&
@@ -642,7 +660,9 @@ export class NativeQuizzes {
     if (
       command.kind === 'save' &&
       command.answers.some(({ practiceAi }) => practiceAi) &&
-      !isAuthorizedPractice(account.server, quiz, access)
+      (check.ispreflightcheckrequired !== false ||
+        end ||
+        !(await isAuthorizedPractice(context, location, quiz, access)))
     )
       throw new MoodleError('denied')
     let data = await readPage()
