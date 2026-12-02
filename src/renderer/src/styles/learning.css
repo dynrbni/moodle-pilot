@@ -521,8 +521,15 @@ a.course-chip:hover {
 }
 
 .page-actions:has(> .quiz-header-slot:empty),
+.quiz-back-slot:empty,
+.learning-page-back:has(.quiz-back-slot:not(:empty)) > a,
 .page-view:has(.quiz-workspace) > .learning-breadcrumbs {
   display: none;
+}
+
+.learning-page-back {
+  display: flex;
+  flex: none;
 }
 
 .page:has(.quiz-screen:fullscreen) > .page-heading {

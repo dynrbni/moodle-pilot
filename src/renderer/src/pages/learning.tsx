@@ -38,6 +38,7 @@ export default function Learning() {
       : undefined)
   const valid = [courseId, moduleId].every((id) => Number.isSafeInteger(id) && id > 0)
   const [quizHeader, setQuizHeader] = useState<HTMLDivElement | null>(null)
+  const [quizBack, setQuizBack] = useState<HTMLDivElement | null>(null)
   return (
     <Page
       layout="learning"
@@ -47,11 +48,14 @@ export default function Learning() {
           : 'Course activities'
       }
       leading={
-        <Button variant="outline" size="icon" asChild>
-          <Link to={valid ? `/courses/${courseId}` : '/courses'} aria-label="Back to course">
-            <ArrowLeft size={15} aria-hidden />
-          </Link>
-        </Button>
+        <div className="learning-page-back">
+          <Button variant="outline" size="icon" asChild>
+            <Link to={valid ? `/courses/${courseId}` : '/courses'} aria-label="Back to course">
+              <ArrowLeft size={15} aria-hidden />
+            </Link>
+          </Button>
+          <div className="quiz-back-slot" ref={setQuizBack} />
+        </div>
       }
       actions={<div className="quiz-header-slot" ref={setQuizHeader} />}
     >
@@ -63,6 +67,7 @@ export default function Learning() {
           knownType={type}
           courseName={course?.name}
           quizHeader={quizHeader}
+          quizBack={quizBack}
         />
       ) : (
         <p className="notice">
@@ -79,12 +84,14 @@ function ActivityWorkspace({
   knownType,
   courseName,
   quizHeader,
+  quizBack,
 }: {
   account: string
   location: ActivityLocation
   knownType?: string
   courseName?: string
   quizHeader: HTMLDivElement | null
+  quizBack: HTMLDivElement | null
 }) {
   const query = useQuery({
     queryKey: ['learning', account, location.courseId, location.moduleId],
@@ -122,6 +129,7 @@ function ActivityWorkspace({
       activity={query.data}
       courseName={courseName}
       quizHeader={quizHeader}
+      quizBack={quizBack}
     />
   )
 }
@@ -131,11 +139,13 @@ function ActivityContents({
   activity,
   courseName,
   quizHeader,
+  quizBack,
 }: {
   account: string
   activity: LearningActivity
   courseName?: string
   quizHeader: HTMLDivElement | null
+  quizBack: HTMLDivElement | null
 }) {
   const navigate = useNavigate()
   const { preview, open: setSelected, close, onExit } = useResourcePreview()
@@ -194,6 +204,7 @@ function ActivityContents({
               moduleId={activity.moduleId}
               openFile={setSelected}
               headerActions={showingFile ? null : quizHeader}
+              headerBack={showingFile ? null : quizBack}
             />
           </Suspense>
         ) : activity.type === 'assign' ? (

@@ -92,6 +92,22 @@ type QuizWorkspaceProps = ActivityLocation & {
   account: string
   openFile: (file: LearningFile) => void
   headerActions: HTMLElement | null
+  headerBack: HTMLElement | null
+}
+
+function QuizBackButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      aria-label="Back to quiz"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <ArrowLeft size={15} aria-hidden />
+    </Button>
+  )
 }
 
 export default function QuizWorkspace(props: QuizWorkspaceProps) {
@@ -174,6 +190,7 @@ function QuizWorkspaceContent({
   moduleId,
   openFile,
   headerActions,
+  headerBack,
   enterExam,
   exitExam,
   examFullscreen,
@@ -292,6 +309,7 @@ function QuizWorkspaceContent({
           location={{ courseId, moduleId }}
           openFile={secureWindow ? undefined : openFile}
           headerActions={headerActions}
+          headerBack={headerBack}
           fullscreen={examFullscreen}
           run={run}
           attempt={currentAttempt}
@@ -312,11 +330,10 @@ function QuizWorkspaceContent({
   if (review)
     return (
       <section className="quiz-review learning-reader">
+        {headerBack &&
+          createPortal(<QuizBackButton onClick={() => setReview(undefined)} />, headerBack)}
         <div className="section-toolbar">
           <h2>Attempt {review.attempt.number} review</h2>
-          <Button type="button" variant="outline" onClick={() => setReview(undefined)}>
-            Back to quiz
-          </Button>
         </div>
         <DetailFacts
           items={[
@@ -609,6 +626,7 @@ function AttemptWorkspace({
   openFile,
   paused,
   headerActions,
+  headerBack,
   fullscreen,
 }: {
   account: string
@@ -621,6 +639,7 @@ function AttemptWorkspace({
   close: (submitted?: NativeAttempt) => void
   paused: boolean
   headerActions: HTMLElement | null
+  headerBack: HTMLElement | null
   fullscreen: boolean
 }) {
   const credentials = { attemptId: attempt.id, password }
@@ -645,7 +664,7 @@ function AttemptWorkspace({
   const [error, setError] = useState('')
   const [display, setDisplay] = useState<'questions' | 'summary'>('questions')
   const [summary, setSummary] = useState<QuizSummary>()
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, setConfirm] = useState<'leave' | 'submit'>()
   const [summaryFilter, setSummaryFilter] = useState('All')
   const [busy, setBusy] = useState(true)
   const [initialRequest, setInitialRequest] = useState(0)
@@ -674,8 +693,9 @@ function AttemptWorkspace({
 
   useEffect(() => {
     const modal = dialog.current
-    if (confirm && !paused && !modal?.open) modal?.showModal()
-    else if ((!confirm || paused) && modal?.open) modal.close()
+    const open = confirm === 'leave' || (confirm === 'submit' && !paused)
+    if (open && !modal?.open) modal?.showModal()
+    else if (!open && modal?.open) modal.close()
   }, [confirm, paused])
   const expired = seconds === 0
 
@@ -950,13 +970,17 @@ function AttemptWorkspace({
   const pageControlsDisabled =
     busy || save === 'reconcile' || save === 'saving' || expired || !online
   function leave() {
-    if (!pending) close()
+    if (!pending || paused || expired || !online) close()
     else
       void interact(async () => {
         if (await flushAll()) close()
+        else setConfirm(undefined)
       }, 'leave')
   }
 
+  const back = (
+    <QuizBackButton disabled={busy || save === 'saving'} onClick={() => setConfirm('leave')} />
+  )
   const status = (
     <div className="quiz-attempt-status" role="group" aria-label="Quiz attempt status">
       <span className="learning-status">Attempt {attempt.number}</span>
@@ -992,7 +1016,7 @@ function AttemptWorkspace({
       )}
     </div>
   )
-  return (
+  const workspaceContent = (
     <section
       className="quiz-workspace learning-reader"
       data-quiz-editing={info.security.browser === 'standard' ? '' : undefined}
@@ -1002,17 +1026,7 @@ function AttemptWorkspace({
       {fullscreen ? (
         <header className="page-heading quiz-fullscreen-heading">
           <div className="page-title">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="Back to quiz"
-              loading={pendingAction === 'leave'}
-              disabled={busy || save === 'saving'}
-              onClick={leave}
-            >
-              <ArrowLeft size={15} aria-hidden />
-            </Button>
+            {back}
             <h1>{info.name}</h1>
           </div>
           {status}
@@ -1020,6 +1034,7 @@ function AttemptWorkspace({
       ) : headerActions ? (
         createPortal(status, headerActions)
       ) : null}
+      {!fullscreen && headerBack && createPortal(back, headerBack)}
       {error && <ErrorToast message={error} />}
       {pending && save === 'blocked' && !expired && (
         <Button type="button" variant="outline" disabled={!online} onClick={() => setSave('idle')}>
@@ -1210,68 +1225,11 @@ function AttemptWorkspace({
                 Back to questions
               </Button>
             )}
-            <Button type="button" disabled={busy || !online} onClick={() => setConfirm(true)}>
+            <Button type="button" disabled={busy || !online} onClick={() => setConfirm('submit')}>
               Submit attempt…
             </Button>
           </div>
-          <dialog
-            ref={dialog}
-            className="quiz-confirm"
-            role="alertdialog"
-            aria-labelledby="quiz-confirm-title"
-            aria-describedby="quiz-confirm-description"
-            onCancel={(event) => {
-              event.preventDefault()
-              if (!busy) setConfirm(false)
-            }}
-          >
-            <h2 id="quiz-confirm-title">Submit this quiz attempt?</h2>
-            <p id="quiz-confirm-description">Moodle will receive your final answers.</p>
-            <div className="learning-toolbar quiz-summary-actions">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                autoFocus
-                onClick={() => setConfirm(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                disabled={busy || !online}
-                loading={pendingAction === 'submit'}
-                onClick={() =>
-                  void interact(async () => {
-                    try {
-                      const submitted = await run({ kind: 'submit', ...credentials })
-                      replaceEdits(emptyDraft)
-                      close(submitted)
-                    } catch (error) {
-                      setConfirm(false)
-                      throw error
-                    }
-                  }, 'submit')
-                }
-              >
-                Confirm quiz submission
-              </Button>
-            </div>
-          </dialog>
         </section>
-      )}
-      {!fullscreen && (
-        <div className="learning-toolbar">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy || save === 'saving'}
-            loading={pendingAction === 'leave'}
-            onClick={leave}
-          >
-            Back to quiz
-          </Button>
-        </div>
       )}
       {save === 'reconcile' && (
         <section className="notice" aria-label="Resolve changed responses">
@@ -1329,6 +1287,68 @@ function AttemptWorkspace({
         </section>
       )}
     </section>
+  )
+  const leaving = confirm === 'leave'
+  return (
+    <>
+      {workspaceContent}
+      <dialog
+        ref={dialog}
+        className="quiz-confirm"
+        role="alertdialog"
+        aria-labelledby="quiz-confirm-title"
+        aria-describedby="quiz-confirm-description"
+        onCancel={(event) => {
+          event.preventDefault()
+          if (!busy) setConfirm(undefined)
+        }}
+      >
+        <h2 id="quiz-confirm-title">
+          {leaving ? 'Leave this quiz attempt?' : 'Submit this quiz attempt?'}
+        </h2>
+        <p id="quiz-confirm-description">
+          {leaving
+            ? `You can resume while Moodle allows it.${seconds ? ' The timer will keep running.' : ''}`
+            : 'Moodle will receive your final answers.'}
+          {leaving &&
+            pending &&
+            (paused || expired || !online) &&
+            ' Unsaved changes stay available in this app session.'}
+        </p>
+        <div className="learning-toolbar quiz-summary-actions">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            autoFocus
+            onClick={() => setConfirm(undefined)}
+          >
+            {leaving ? 'Keep working' : 'Cancel'}
+          </Button>
+          <Button
+            type="button"
+            disabled={busy || (!leaving && !online)}
+            loading={pendingAction === confirm && busy}
+            onClick={() => {
+              if (leaving) leave()
+              else
+                void interact(async () => {
+                  try {
+                    const submitted = await run({ kind: 'submit', ...credentials })
+                    replaceEdits(emptyDraft)
+                    close(submitted)
+                  } catch (error) {
+                    setConfirm(undefined)
+                    throw error
+                  }
+                }, 'submit')
+            }}
+          >
+            {leaving ? 'Leave attempt' : 'Confirm quiz submission'}
+          </Button>
+        </div>
+      </dialog>
+    </>
   )
 }
 
