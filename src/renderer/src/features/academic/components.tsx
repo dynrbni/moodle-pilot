@@ -38,7 +38,11 @@ export function AcademicPage({
       search={account && dataset && hasAcademicData(dataset) ? search : undefined}
       actions={account && <SyncBar />}
     >
-      {accounts.isPending && <p role="status">Loading Moodle accounts…</p>}
+      {accounts.isPending && (
+        <p className="loading-status" role="status">
+          Loading Moodle accounts…
+        </p>
+      )}
       {accounts.isError && (
         <p role="alert" className="notice error-notice">
           {accounts.error.message}
@@ -54,7 +58,11 @@ export function AcademicPage({
       )}
       {account && (
         <>
-          {data.isPending && <p role="status">Loading cached Moodle data…</p>}
+          {data.isPending && (
+            <p className="loading-status" role="status">
+              Loading cached Moodle data…
+            </p>
+          )}
           {data.isError && (
             <p role="alert" className="notice error-notice">
               {data.error.message}

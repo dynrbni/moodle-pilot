@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronUp } from 'lucide-react'
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import type { Accounts } from '../../../../shared/accounts'
@@ -8,12 +8,24 @@ import { accountsKey, unwrapAccounts } from './accounts'
 
 type Entry = Accounts['entries'][number]
 
-export function AccountSwitcher({ active, entries }: { active: Entry; entries: Entry[] }) {
+export function AccountSwitcher({
+  active,
+  entries,
+  collapsed,
+}: {
+  active: Entry
+  entries: Entry[]
+  collapsed: boolean
+}) {
   const queryClient = useQueryClient()
   const popup = useRef<HTMLDivElement>(null)
   function close() {
     if (popup.current?.matches(':popover-open')) popup.current.hidePopover()
   }
+  useLayoutEffect(() => {
+    if (collapsed) close()
+  }, [collapsed])
+
   const selection = useMutation({
     mutationFn: async (id: string) => unwrapAccounts(await window.moodlePilot.selectAccount(id)),
     onSuccess: async (data) => {

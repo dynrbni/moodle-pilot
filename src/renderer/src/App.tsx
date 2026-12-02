@@ -91,67 +91,73 @@ export function App() {
         data-fullscreen={windowState?.fullscreen ?? false}
       >
         <WindowToolbar state={windowState} collapsed={collapsed} toggleSidebar={toggleSidebar} />
-        <div className="workspace-frame">
-          <aside className="sidebar" hidden={collapsed}>
-            <div className="sidebar-title">
-              <img
-                src={`${import.meta.env.BASE_URL}moodlepilot.png`}
-                alt=""
-                width={26}
-                height={26}
-              />
-              <span>MoodlePilot</span>
-            </div>
-            <nav id="workspace-navigation" aria-label="Workspace">
-              {navigationGroups.map(({ name, links }) => (
-                <div key={name} className="nav-group">
-                  <p className="nav-label">{name}</p>
-                  {links.map(({ name, to, icon: Icon }) => {
-                    const count =
-                      to === '/assignments'
-                        ? counts.assignments
-                        : to === '/quizzes'
-                          ? counts.quizzes
-                          : undefined
-                    return (
-                      <Link
-                        key={to}
-                        to={to}
-                        aria-current={
-                          pathname === to ||
-                          activitySection === to ||
-                          (!activitySection &&
-                            to === '/courses' &&
-                            pathname.startsWith('/courses/')) ||
-                          (to === '/settings' && pathname.startsWith('/settings/'))
-                            ? 'page'
+        <div className="workspace-frame" data-sidebar-collapsed={collapsed}>
+          <div className="sidebar-slot" inert={collapsed}>
+            <aside className="sidebar">
+              <div className="sidebar-title">
+                <img
+                  src={`${import.meta.env.BASE_URL}moodlepilot.png`}
+                  alt=""
+                  width={26}
+                  height={26}
+                />
+                <span>MoodlePilot</span>
+              </div>
+              <nav id="workspace-navigation" aria-label="Workspace">
+                {navigationGroups.map(({ name, links }) => (
+                  <div key={name} className="nav-group">
+                    <p className="nav-label">{name}</p>
+                    {links.map(({ name, to, icon: Icon }) => {
+                      const count =
+                        to === '/assignments'
+                          ? counts.assignments
+                          : to === '/quizzes'
+                            ? counts.quizzes
                             : undefined
-                        }
-                        aria-label={name}
-                        title={name}
-                      >
-                        <Icon size={17} strokeWidth={1.8} aria-hidden />
-                        <span>{name}</span>
-                        {typeof count === 'number' && count > 0 && (
-                          <span className="nav-count" aria-hidden>
-                            {count}
-                            {to === '/assignments' && counts.assignmentsPartial ? '+' : ''}
-                          </span>
-                        )}
-                      </Link>
-                    )
-                  })}
-                </div>
-              ))}
-            </nav>
-            {account && accounts.data && (
-              <AccountSwitcher active={account} entries={accounts.data.entries} />
-            )}
-          </aside>
+                      return (
+                        <Link
+                          key={to}
+                          to={to}
+                          aria-current={
+                            pathname === to ||
+                            activitySection === to ||
+                            (!activitySection &&
+                              to === '/courses' &&
+                              pathname.startsWith('/courses/')) ||
+                            (to === '/settings' && pathname.startsWith('/settings/'))
+                              ? 'page'
+                              : undefined
+                          }
+                          aria-label={name}
+                          title={name}
+                        >
+                          <Icon size={17} strokeWidth={1.8} aria-hidden />
+                          <span>{name}</span>
+                          {typeof count === 'number' && count > 0 && (
+                            <span className="nav-count" aria-hidden>
+                              {count}
+                              {to === '/assignments' && counts.assignmentsPartial ? '+' : ''}
+                            </span>
+                          )}
+                        </Link>
+                      )
+                    })}
+                  </div>
+                ))}
+              </nav>
+              {account && accounts.data && (
+                <AccountSwitcher
+                  active={account}
+                  entries={accounts.data.entries}
+                  collapsed={collapsed}
+                />
+              )}
+            </aside>
+          </div>
           <main id="workspace-content">
             <Suspense
               fallback={
-                <p className="page-view" role="status">
+                <p className="page-view loading-status" role="status">
                   Loading workspace…
                 </p>
               }
@@ -169,7 +175,11 @@ export function App() {
           </main>
         </div>
       </div>
-      <Toaster position="bottom-center" theme={appearance} />
+      <Toaster
+        position="bottom-center"
+        theme={appearance}
+        className={reduceMotion ? 'workspace-toasts reduce-motion' : 'workspace-toasts'}
+      />
     </>
   )
 }

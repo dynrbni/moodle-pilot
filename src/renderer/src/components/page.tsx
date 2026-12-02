@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 
 type SearchProps = {
   label: string
@@ -11,10 +12,12 @@ type SearchProps = {
 function PageSearch({ label, value, onChange }: SearchProps) {
   const input = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     function focusSearch(event: KeyboardEvent) {
       const target = event.target
+      const field = input.current
       if (
+        !field?.getClientRects().length ||
         event.key !== '/' ||
         event.defaultPrevented ||
         event.metaKey ||
@@ -26,7 +29,7 @@ function PageSearch({ label, value, onChange }: SearchProps) {
         return
 
       event.preventDefault()
-      input.current?.focus()
+      field.focus()
     }
 
     window.addEventListener('keydown', focusSearch)
@@ -72,9 +75,10 @@ export function Page({
   actions?: ReactNode
   children: ReactNode
 }) {
+  const { pathname } = useLocation()
   return (
     <div className="page" data-layout={layout}>
-      <header className="page-heading">
+      <header className="page-heading" key={pathname}>
         <div className="page-title">
           {leading}
           <h1>{title}</h1>
@@ -86,7 +90,7 @@ export function Page({
           </div>
         )}
       </header>
-      <div className="page-view" key={title}>
+      <div className="page-view" key={pathname}>
         {children}
       </div>
     </div>

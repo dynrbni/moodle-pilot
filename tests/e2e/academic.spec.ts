@@ -24,6 +24,7 @@ test('synchronizes Moodle data, browses each academic page, and preserves the of
     await expect(page.getByText('Opens next week')).toBeVisible()
 
     await page.getByRole('link', { name: 'Assignments', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Assignments', exact: true })).toBeVisible()
     await expect(page.getByText('Moodle synchronized')).toBeVisible()
     await expect(page.getByText(/Partial results/)).toHaveCount(0)
     await page.getByRole('link', { name: 'Overview' }).click()

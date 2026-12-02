@@ -33,5 +33,11 @@ export function Button({
   size?: 'default' | 'icon'
 }) {
   const Component = asChild ? Slot : 'button'
-  return <Component className={twMerge(buttonVariants({ variant, size }), className)} {...props} />
+  return (
+    <Component
+      data-workspace-button=""
+      className={twMerge(buttonVariants({ variant, size }), className)}
+      {...props}
+    />
+  )
 }
