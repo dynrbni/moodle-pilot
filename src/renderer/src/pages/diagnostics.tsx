@@ -1,3 +1,4 @@
+import { ErrorToast } from '../components/error-toast'
 import { PageSkeleton, LoadingStatus } from '../components/loading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
@@ -60,11 +61,7 @@ export default function Diagnostics() {
         </Link>
       </div>
       {accounts.isPending && <PageSkeleton kind="accounts" />}
-      {accounts.isError && (
-        <p role="alert" className="notice error-notice">
-          {accounts.error.message}
-        </p>
-      )}
+      {accounts.isError && <ErrorToast message={accounts.error.message} />}
       {!accounts.isPending && !accounts.isError && !account && (
         <section className="connection-panel">
           <p>Add a Moodle account to run diagnostics.</p>
@@ -141,16 +138,8 @@ function ConnectionReport({ accountId, active }: { accountId: string; active: bo
   return (
     <>
       {report.isPending && <PageSkeleton kind="quiz" label="Reading connection diagnostics…" />}
-      {report.isError && (
-        <p role="alert" className="notice error-notice">
-          {report.error.message}
-        </p>
-      )}
-      {failure && (
-        <p role="alert" className="notice error-notice">
-          {failure.message}
-        </p>
-      )}
+      {report.isError && <ErrorToast message={report.error.message} />}
+      {failure && <ErrorToast message={failure.message} />}
       {data && (
         <>
           <section className="connection-panel" aria-labelledby="diagnostic-summary">

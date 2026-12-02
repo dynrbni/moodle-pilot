@@ -92,7 +92,7 @@ export function App() {
       ? 'course'
       : (routeSkeletons[pathname] ?? 'overview')
   const loadingTitle = activity
-    ? 'Learning activity'
+    ? 'Course activities'
     : courseDetail
       ? 'Course details'
       : (destinations.find(({ to }) => to === pathname)?.name ?? 'Workspace')
@@ -190,9 +190,12 @@ export function App() {
             >
               <Routes>
                 {destinations.map(({ to, Page }) => (
-                  <Route key={to} path={to} element={<Page />} />
+                  <Route
+                    key={to}
+                    path={to === '/courses' ? '/courses/:courseId?' : to}
+                    element={<Page />}
+                  />
                 ))}
-                <Route path="/courses/:courseId" element={<Courses />} />
                 <Route path="/courses/:courseId/activity/:moduleId" element={<Learning />} />
                 <Route path={diagnosticsPath} element={<Diagnostics />} />
                 <Route path="*" element={<Navigate replace to="/" />} />

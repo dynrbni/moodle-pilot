@@ -8,6 +8,7 @@ import { appInfoChannel, windowChannels } from '../shared/desktop'
 import type { DesktopApi } from '../shared/desktop'
 
 const api: DesktopApi = {
+  openQuizInBrowser: (id, moduleId) => ipcRenderer.invoke(learningChannels.openQuiz, id, moduleId),
   runAssignment: (id, location, command) =>
     ipcRenderer.invoke(learningChannels.assignment, id, location, command),
   runQuiz: (id, location, command) =>

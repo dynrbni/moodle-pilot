@@ -23,7 +23,11 @@ test('connects, switches, verifies, reconnects and removes Moodle accounts', asy
     await page.getByLabel('Moodle server URL').fill(fixture.url)
     await page.getByLabel('Allow HTTP for local Moodle development').check()
     await signIn(page, 'fixture-learner', 'incorrect fixture password')
-    await expect(page.getByRole('alert')).toContainText('Moodle rejected the sign-in')
+    await expect(
+      page
+        .locator('[data-sonner-toast][data-type="error"]')
+        .filter({ hasText: 'Moodle rejected the sign-in' }),
+    ).toBeVisible()
     await expect(page.getByLabel('Password')).toHaveValue('')
     await signIn(page, 'fixture-learner', 'synthetic classroom pass')
     await expect(page.getByRole('heading', { name: 'Fixture Learner' })).toBeVisible()
@@ -66,7 +70,11 @@ test('connects, switches, verifies, reconnects and removes Moodle accounts', asy
       await expect(restored.getByText('Active · Signed in', { exact: true })).toBeVisible()
       fixture.expireTokens()
       await restored.getByRole('button', { name: 'Test authentication' }).click()
-      await expect(page.getByRole('alert')).toContainText('expired or was revoked')
+      await expect(
+        page
+          .locator('[data-sonner-toast][data-type="error"]')
+          .filter({ hasText: 'expired or was revoked' }),
+      ).toBeVisible()
     }
     await restored.getByRole('button', { name: 'Reconnect' }).click()
     await signIn(page, 'fixture-learner', 'synthetic classroom pass')

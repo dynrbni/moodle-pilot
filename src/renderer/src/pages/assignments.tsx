@@ -163,10 +163,8 @@ export default function Assignments() {
                             }
                             now={now}
                             date={item.due}
+                            errorMessage={item.detailError && moodleMessages[item.detailError]}
                           >
-                            {item.detailError && (
-                              <p className="notice">{moodleMessages[item.detailError]}</p>
-                            )}
                             <dl className="details-grid">
                               <div>
                                 <dt>Opens</dt>

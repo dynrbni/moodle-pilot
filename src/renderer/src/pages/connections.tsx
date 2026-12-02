@@ -1,7 +1,8 @@
+import { ErrorToast } from '../components/error-toast'
 import { PageSkeleton } from '../components/loading'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { diagnosticsPath } from '../features/accounts/diagnostics-route'
 import { notify } from '../notifications'
@@ -25,7 +26,6 @@ export default function Connections() {
   const accounts = useAccounts()
   const queryClient = useQueryClient()
   const [dialog, setDialog] = useState<Dialog>()
-  const lastError = useRef<HTMLParagraphElement>(null)
   const mutation = useMutation({
     mutationFn: async ({ run }: { run: () => Promise<AccountResult>; message: string }) =>
       unwrapAccounts(await run()),
@@ -35,9 +35,9 @@ export default function Connections() {
       setDialog(undefined)
       notify('success', message)
     },
-    onError: () => {
+    onError: (error) => {
       void queryClient.invalidateQueries({ queryKey: accountsKey })
-      requestAnimationFrame(() => lastError.current?.focus())
+      notify('error', error.message)
     },
     gcTime: 0,
     networkMode: 'always',
@@ -68,19 +68,14 @@ export default function Connections() {
 
   return (
     <Page title="Account">
-      {mutation.isError && (
-        <p className="notice error-notice" role="alert" tabIndex={-1} ref={lastError}>
-          {mutation.error.message}
-        </p>
-      )}
       {accounts.isPending && <PageSkeleton kind="accounts" />}
       {accounts.isError && (
-        <div className="notice error-notice" role="alert">
-          <p>{accounts.error.message}</p>
+        <>
+          <ErrorToast message={accounts.error.message} />
           <Button type="button" variant="outline" onClick={() => void accounts.refetch()}>
             Retry
           </Button>
-        </div>
+        </>
       )}
       {accounts.data && (
         <>

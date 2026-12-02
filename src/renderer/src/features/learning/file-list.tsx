@@ -8,7 +8,6 @@ import {
   Video,
 } from 'lucide-react'
 import type { LearningFile } from '../../../../shared/learning'
-import { Button } from '../../components/ui/button'
 import { fileKind, fileSize } from './files'
 
 const icons = {
@@ -51,7 +50,16 @@ export function FileList({
                   <Icon size={16} aria-hidden />
                 </span>
                 <div>
-                  <strong>{file.name}</strong>
+                  <strong>
+                    <button
+                      type="button"
+                      className="learning-card-trigger"
+                      onClick={() => open(file)}
+                      aria-label={`Open ${file.name}`}
+                    >
+                      {file.name}
+                    </button>
+                  </strong>
                   <p>
                     {[
                       file.path === '/' ? undefined : file.path,
@@ -67,14 +75,6 @@ export function FileList({
                   </p>
                 </div>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => open(file)}
-                aria-label={`Open ${file.name}`}
-              >
-                Open
-              </Button>
             </li>
           )
         })}

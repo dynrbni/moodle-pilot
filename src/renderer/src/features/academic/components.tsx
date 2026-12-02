@@ -1,3 +1,4 @@
+import { ErrorToast } from '../../components/error-toast'
 import { PageSkeleton } from '../../components/loading'
 import type { ComponentProps, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -44,11 +45,7 @@ export function AcademicPage({
       actions={account && <SyncBar />}
     >
       {loading && <PageSkeleton kind={skeleton} />}
-      {accounts.isError && (
-        <p role="alert" className="notice error-notice">
-          {accounts.error.message}
-        </p>
-      )}
+      {accounts.isError && <ErrorToast message={accounts.error.message} />}
       {accounts.isSuccess && !account && (
         <div className="empty-panel">
           <p>Connect Moodle to view your academic workspace.</p>
@@ -59,25 +56,18 @@ export function AcademicPage({
       )}
       {account && (
         <>
-          {data.isError && (
-            <p role="alert" className="notice error-notice">
-              {data.error.message}
-            </p>
-          )}
+          {data.isError && <ErrorToast message={data.error.message} />}
           {dataset?.state === 'pending' && !loading && (
             <p className="notice">This section has not synchronized yet.</p>
           )}
           {dataset?.state === 'unsupported' && (
             <p className="notice">Your Moodle account does not expose this API capability.</p>
           )}
-          {(dataset?.state === 'error' || dataset?.state === 'partial') && (
-            <p role="status" className="notice">
-              {dataset.state === 'partial'
-                ? 'Partial results · '
-                : dataset.updatedAt
-                  ? 'Saved data · '
-                  : ''}
-              {dataset.state === 'partial' && dataset.error === 'denied'
+          {dataset?.state === 'error' && <ErrorToast message={moodleMessages[dataset.error]} />}
+          {dataset?.state === 'partial' && (
+            <p role="status" className="muted">
+              Partial results ·{' '}
+              {dataset.error === 'denied'
                 ? 'Moodle restricted access to some records.'
                 : moodleMessages[dataset.error]}
             </p>

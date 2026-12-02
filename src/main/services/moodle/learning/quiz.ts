@@ -60,6 +60,7 @@ const quizSchema = z.object({
       sumgrades: decimal,
       navmethod: optionalText,
       browsersecurity: optionalText,
+      reviewattempt: timestamp,
       autosaveperiod: timestamp,
     }),
   ),
@@ -88,6 +89,18 @@ const reviewSchema = z.object({
   questions: z.array(rawQuestion),
   additionaldata: z.array(z.object({ title: z.string(), content: z.string() })),
 })
+const reviewOption = z.object({
+  name: z.string(),
+  value: z.union([z.string(), z.number(), z.boolean()]).nullish(),
+})
+const combinedReviewSchema = z.object({
+  someoptions: z.array(reviewOption),
+  alloptions: z.array(reviewOption),
+})
+
+function combinedAttemptReview(options: z.infer<typeof reviewOption>[] | undefined) {
+  return options?.find(({ name }) => name === 'attempt')?.value
+}
 const coreRules = new Set([
   'quizaccess_openclosedate',
   'quizaccess_timelimit',
@@ -117,6 +130,16 @@ function normalizeAttempt(raw: z.infer<typeof rawAttempt>): NativeAttempt {
 
 function active(attempt: { state: string }) {
   return attempt.state === 'inprogress' || attempt.state === 'overdue'
+}
+
+function attemptReviewAllowed(
+  mask: number,
+  finished: number,
+  closes: number | undefined,
+  now: number,
+) {
+  const reviewPeriod = closes && now >= closes ? 0x00010 : now < finished + 120 ? 0x01000 : 0x00100
+  return (mask & reviewPeriod) !== 0
 }
 
 function preflight(password: string | undefined): Record<string, string> {
@@ -204,16 +227,22 @@ export class NativeQuizzes {
       timed && quiz.timelimit && quiz.timelimit > 0 ? quiz.timelimit : undefined
     const knownRules = access.activerulenames.every((rule) => coreRules.has(rule))
     const available = participation.every((method) => account.capabilities.includes(method))
-    const safeNavigation = quiz.navmethod === 'free' || quiz.navmethod === 'seq'
-    const attemptIssue = !safeNavigation
-      ? 'Moodle did not expose a supported navigation method.'
-      : !knownRules || (quiz.browsersecurity && quiz.browsersecurity !== '-')
-        ? 'This assessment requires an examination control that MoodlePilot cannot satisfy.'
-        : !available
-          ? 'This Moodle service does not expose the required manual participation functions.'
-          : timed && !confirmTimeLimit
-            ? 'Moodle requires a timed attempt and did not provide its time limit.'
-            : undefined
+    const navigation =
+      quiz.navmethod === 'free' || quiz.navmethod === 'seq'
+        ? quiz.navmethod
+        : !quiz.navmethod && (quiz.browsersecurity === '-' || quiz.browsersecurity === '')
+          ? 'seq'
+          : undefined
+    const attemptIssue =
+      !knownRules || (quiz.browsersecurity && quiz.browsersecurity !== '-')
+        ? 'Open this quiz in Moodle to use its required exam environment.'
+        : !navigation
+          ? 'Open this quiz in Moodle to use its configured navigation.'
+          : !available
+            ? 'This Moodle service does not expose the required manual participation functions.'
+            : timed && !confirmTimeLimit
+              ? 'Moodle requires a timed attempt and did not provide its time limit.'
+              : undefined
     const canReview =
       access.canreviewmyattempts === true &&
       account.capabilities.includes('mod_quiz_get_attempt_review')
@@ -228,9 +257,21 @@ export class NativeQuizzes {
       )
 
     if (command.kind === 'details') {
-      const limits = account.capabilities.includes('mod_quiz_get_attempt_access_information')
-        ? await checkAccess(unfinished?.id)
-        : undefined
+      const [limits, reviewOptions] = await Promise.all([
+        account.capabilities.includes('mod_quiz_get_attempt_access_information')
+          ? checkAccess(unfinished?.id)
+          : undefined,
+        canReview &&
+        quiz.reviewattempt === undefined &&
+        attempts.some(({ state }) => state === 'finished') &&
+        account.capabilities.includes('mod_quiz_get_combined_review_options')
+          ? call('mod_quiz_get_combined_review_options', { quizid }, combinedReviewSchema).catch(
+              () => undefined,
+            )
+          : undefined,
+      ])
+      const someReview = combinedAttemptReview(reviewOptions?.someoptions)
+      const allReview = combinedAttemptReview(reviewOptions?.alloptions)
       const issue =
         attemptIssue ?? (!limits ? 'Moodle did not expose the attempt access check.' : undefined)
       const allowed =
@@ -244,9 +285,9 @@ export class NativeQuizzes {
         confirmTimeLimit,
         attemptsAllowed: quiz.attempts,
         maxGrade: quiz.grade,
-        navigation: quiz.navmethod ?? 'unknown',
+        navigation: navigation ?? 'unknown',
         password: needsPassword,
-        attemptIssue: issue,
+        attemptIssue: access.preventaccessreasons.length === 0 ? issue : undefined,
         accessReasons: access.preventaccessreasons.map(moodleText),
         startReasons: limits?.preventnewattemptreasons.map(moodleText) ?? [],
         canStart:
@@ -260,6 +301,21 @@ export class NativeQuizzes {
         autosaveSeconds: quiz.autosaveperiod ?? 3,
         attempts: attempts.map((attempt) => ({
           ...normalizeAttempt(attempt),
+          reviewAllowed:
+            attempt.state !== 'finished' || !canReview
+              ? false
+              : quiz.reviewattempt !== undefined && attempt.timefinish
+                ? attemptReviewAllowed(
+                    quiz.reviewattempt,
+                    attempt.timefinish,
+                    quiz.timeclose,
+                    context.now(),
+                  )
+                : someReview === false || someReview === 0 || someReview === '0'
+                  ? false
+                  : allReview === true || allReview === 1 || allReview === '1'
+                    ? true
+                    : undefined,
           grade:
             attempt.state === 'finished' &&
             attempt.sumgrades !== undefined &&
@@ -423,7 +479,7 @@ export class NativeQuizzes {
     const page = command.page ?? attempt.currentpage ?? 0
     const currentPage = attempt.currentpage ?? 0
     if (
-      quiz.navmethod === 'seq' &&
+      navigation === 'seq' &&
       (page < currentPage || page > currentPage + (command.kind === 'page' ? 1 : 0))
     ) {
       throw new MoodleError('denied')

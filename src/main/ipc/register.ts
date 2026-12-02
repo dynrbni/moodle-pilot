@@ -20,7 +20,7 @@ import { appInfoChannel, repositoryUrl, windowChannels, windowCommands } from '.
 import { isTrustedRenderer } from '../renderer-location'
 import { AccountService } from '../services/moodle/account-service'
 import { MoodleDiagnostics, textReport } from '../services/moodle/diagnostics'
-import { MoodleError } from '../services/moodle/client'
+import { MoodleError, normalizeMoodleUrl } from '../services/moodle/client'
 import {
   readSyncSettings,
   saveSyncSettings,
@@ -196,6 +196,14 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   const remoteId = z.int().positive()
   const location = z.object({ courseId: remoteId, moduleId: remoteId }).strict()
   const resourceLocation = location.extend({ moduleId: z.int().nonnegative() })
+  register(learningChannels.openQuiz, z.tuple([accountIdSchema, remoteId]), ([id, moduleId]) => {
+    const state = accounts.list()
+    const account = state.activeId === id && state.entries.find((entry) => entry.id === id)
+    if (!account) throw new MoodleError('denied')
+    const url = new URL(`${normalizeMoodleUrl(account.server, true)}/mod/quiz/view.php`)
+    url.searchParams.set('id', String(moduleId))
+    return shell.openExternal(url.href)
+  })
   learning(
     learningChannels.completion,
     z.tuple([accountIdSchema, location, z.boolean()]),

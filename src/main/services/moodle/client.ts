@@ -72,6 +72,8 @@ function classifyException(
     case 'passworderror':
       return 'quiz_password'
     case 'notyourattempt':
+    case 'noreview':
+    case 'noreviewattempt':
     case 'attemptalreadyclosed':
     case 'stateoverdue':
     case 'attempterror':

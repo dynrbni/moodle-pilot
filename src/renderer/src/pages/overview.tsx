@@ -1,3 +1,4 @@
+import { ErrorToast } from '../components/error-toast'
 import { PageSkeleton } from '../components/loading'
 import { Link } from 'react-router-dom'
 import type { AcademicSnapshot, CalendarEvent } from '../../../shared/academic'
@@ -243,11 +244,7 @@ export function Overview() {
             </Button>
           </div>
           {data.isPending && <PageSkeleton kind="overview" />}
-          {data.isError && (
-            <p className="notice error-notice" role="alert">
-              {data.error.message}
-            </p>
-          )}
+          {data.isError && <ErrorToast message={data.error.message} />}
           {snapshot && <OverviewData snapshot={snapshot} now={now} />}
         </>
       ) : accounts.isPending ? (
@@ -257,7 +254,7 @@ export function Overview() {
           <img src={`${import.meta.env.BASE_URL}moodlepilot.png`} alt="" width={48} height={48} />
           <h2 id="empty-title">Moodle workspace</h2>
           {accounts.isError ? (
-            <p role="alert">{accounts.error.message}</p>
+            <ErrorToast message={accounts.error.message} />
           ) : (
             <p>Connect your Moodle account with the Moodle Mobile Web Service.</p>
           )}

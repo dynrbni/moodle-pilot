@@ -3,8 +3,10 @@ import { startMoodleFixture } from '../fixtures/moodle'
 
 test('synchronizes Moodle data, browses each academic page, and preserves the offline cache', async ({}, testInfo) => {
   const fixture = await startMoodleFixture({ variant: true, scopedAssignments: true })
+  const executablePath = process.env.MOODLEPILOT_E2E_EXECUTABLE
   const app = await electron.launch({
-    args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
+    executablePath,
+    args: [...(executablePath ? [] : ['.']), `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
     const page = await app.firstWindow()
@@ -20,8 +22,16 @@ test('synchronizes Moodle data, browses each academic page, and preserves the of
     await page.getByRole('link', { name: 'Courses', exact: true }).click()
     await expect(page.getByRole('link', { name: 'Fixture Biology' })).toBeVisible()
     await page.getByLabel('Search courses').fill('Biology')
+    const heading = page.locator('#workspace-content .page-heading')
+    await page.getByRole('link', { name: 'Fixture Biology' }).click()
+    await expect(heading).toHaveCount(1)
+    await expect(heading).toContainText('Course details')
+    await page.getByRole('link', { name: 'Back to courses' }).click()
+    await expect(heading).toHaveCount(1)
+    await expect(heading).toContainText('Courses')
     await page.getByRole('link', { name: 'Fixture Biology' }).click()
     await expect(page.getByText('Opens next week')).toBeVisible()
+    await expect(heading).toHaveCount(1)
 
     await page.getByRole('link', { name: 'Assignments', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Assignments', exact: true })).toBeVisible()

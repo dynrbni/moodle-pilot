@@ -1,3 +1,4 @@
+import { ErrorToast } from '../../components/error-toast'
 import { useEffect, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { nodes, officeArchive, relationshipId, relationships, xmlPart } from './office-archive'
@@ -39,12 +40,7 @@ export default function PresentationPreview({ data }: { data: ArrayBuffer }) {
       stopped = true
     }
   }, [data])
-  if (error)
-    return (
-      <p role="alert" className="notice error-notice">
-        {error}
-      </p>
-    )
+  if (error) return <ErrorToast message={error} />
   if (!deck) return <p role="status">Opening presentation…</p>
   const path = deck.slides[index]
   if (!path) return <p className="notice">No readable slides were found.</p>
@@ -124,12 +120,7 @@ function Slide({ deck, path }: { deck: ReturnType<typeof openPresentation>; path
       for (const url of urls) URL.revokeObjectURL(url)
     }
   }, [deck, path])
-  if (error)
-    return (
-      <p role="alert" className="notice error-notice">
-        {error}
-      </p>
-    )
+  if (error) return <ErrorToast message={error} />
   if (!slide) return <p role="status">Reading slide…</p>
   return (
     <article className="connection-panel learning-content">

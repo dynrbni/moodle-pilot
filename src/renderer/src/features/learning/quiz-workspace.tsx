@@ -1,3 +1,4 @@
+import { ErrorToast } from '../../components/error-toast'
 import { notify } from '../../notifications'
 import {
   LoadingStatus,
@@ -106,7 +107,7 @@ export default function QuizWorkspace({
   const [action, setAction] = useState<'start' | 'review'>()
   const busy = action !== undefined
   const [confirmStart, setConfirmStart] = useState<number>()
-  const [error, setError] = useState('')
+  const [deniedReviews, setDeniedReviews] = useState<number[]>([])
   const actionInFlight = useRef(false)
   const [search] = useSearchParams()
   const [deadlineResumeDismissed, setDeadlineResumeDismissed] = useState(false)
@@ -114,11 +115,10 @@ export default function QuizWorkspace({
     if (actionInFlight.current) return
     actionInFlight.current = true
     setAction(kind)
-    setError('')
     try {
       await action()
     } catch (error) {
-      setError(message(error))
+      notify('error', message(error))
     } finally {
       actionInFlight.current = false
       setAction(undefined)
@@ -129,9 +129,7 @@ export default function QuizWorkspace({
   if (!details.data && details.isError)
     return (
       <>
-        <p className="notice error-notice" role="alert">
-          {details.error.message}
-        </p>
+        <ErrorToast message={details.error.message} />
         <Button type="button" variant="outline" onClick={() => void details.refetch()}>
           Check access again
         </Button>
@@ -254,17 +252,19 @@ export default function QuizWorkspace({
           ],
         ]}
       />
-      {info.attemptIssue && <p className="notice">{info.attemptIssue}</p>}
-      {[...new Set([...info.accessReasons, ...(!unfinished ? info.startReasons : [])])].map(
-        (reason) => (
-          <p key={reason} className="notice">
-            {reason}
-          </p>
-        ),
-      )}
-      {error && (
-        <p role="alert" className="notice error-notice">
-          {error}
+      {(info.attemptIssue ||
+        info.accessReasons.length > 0 ||
+        (!unfinished && info.startReasons.length > 0)) && (
+        <p className="muted">
+          {[
+            ...new Set([
+              info.attemptIssue,
+              ...info.accessReasons,
+              ...(!unfinished ? info.startReasons : []),
+            ]),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </p>
       )}
       <section className="quiz-attempts" aria-labelledby="quiz-attempts-title">
@@ -274,57 +274,84 @@ export default function QuizWorkspace({
         </div>
         {info.attempts.length ? (
           <ul className="group-list">
-            {info.attempts.map((item) => (
-              <li className="quiz-attempt-overview" key={item.id}>
-                <header>
-                  <span className="attempt-number">{item.number}</span>
-                  <div>
-                    <strong>Attempt {item.number}</strong>
-                    <span className="learning-status" data-success={item.state === 'finished'}>
-                      {item.state === 'inprogress'
-                        ? 'In progress'
-                        : item.state === 'finished'
-                          ? 'Submitted'
-                          : item.state}
-                    </span>
-                  </div>
-                </header>
-                <DetailFacts
-                  items={[
-                    ['Started', dateTime(item.started)],
-                    ['Finished', dateTime(item.finished)],
-                    [
-                      'Time taken',
-                      item.started && item.finished && item.finished >= item.started
-                        ? `${Math.floor((item.finished - item.started) / 60)}m ${(item.finished - item.started) % 60}s`
-                        : undefined,
-                    ],
-                    [
-                      'Grade',
-                      item.grade === undefined
-                        ? '—'
-                        : `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(item.grade)} / ${info.maxGrade}`,
-                    ],
-                  ]}
-                />
-                {info.canReview && item.state === 'finished' && (
-                  <Button
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      void perform('review', async () => {
-                        setReview(await run({ kind: 'review', attemptId: item.id }))
-                      })
-                    }
-                  >
-                    Review attempt {item.number}
-                  </Button>
-                )}
-              </li>
-            ))}
+            {info.attempts.map((item) => {
+              const reviewUnavailable =
+                !info.canReview || item.reviewAllowed === false || deniedReviews.includes(item.id)
+              return (
+                <li className="quiz-attempt-overview" key={item.id}>
+                  <header>
+                    <span className="attempt-number">{item.number}</span>
+                    <div>
+                      <strong>Attempt {item.number}</strong>
+                      <span className="learning-status" data-success={item.state === 'finished'}>
+                        {item.state === 'inprogress'
+                          ? 'In progress'
+                          : item.state === 'finished'
+                            ? 'Submitted'
+                            : item.state}
+                      </span>
+                    </div>
+                  </header>
+                  <DetailFacts
+                    items={[
+                      ['Started', dateTime(item.started)],
+                      ['Finished', dateTime(item.finished)],
+                      [
+                        'Time taken',
+                        item.started && item.finished && item.finished >= item.started
+                          ? `${Math.floor((item.finished - item.started) / 60)}m ${(item.finished - item.started) % 60}s`
+                          : undefined,
+                      ],
+                      [
+                        'Grade',
+                        item.grade === undefined
+                          ? '—'
+                          : `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(item.grade)} / ${info.maxGrade}`,
+                      ],
+                    ]}
+                  />
+                  {item.state === 'finished' && (
+                    <div className="learning-toolbar">
+                      <Button
+                        type="button"
+                        disabled={busy || reviewUnavailable}
+                        aria-describedby={
+                          reviewUnavailable ? `review-unavailable-${item.id}` : undefined
+                        }
+                        onClick={() =>
+                          void perform('review', async () => {
+                            try {
+                              setReview(await run({ kind: 'review', attemptId: item.id }))
+                            } catch (error) {
+                              if (
+                                error instanceof QuizRequestError &&
+                                ['denied', 'unsupported'].includes(error.code)
+                              ) {
+                                setDeniedReviews((previous) => [...previous, item.id])
+                                notify(
+                                  'warning',
+                                  'Moodle does not currently allow review of this attempt.',
+                                )
+                              } else throw error
+                            }
+                          })
+                        }
+                      >
+                        Review attempt {item.number}
+                      </Button>
+                      {reviewUnavailable && (
+                        <small className="muted" id={`review-unavailable-${item.id}`}>
+                          Review is not available in Moodle.
+                        </small>
+                      )}
+                    </div>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         ) : (
-          <p className="notice">No attempts yet.</p>
+          <p className="muted">No attempts yet.</p>
         )}
       </section>
       {(info.canStart || info.canResume) && (
@@ -389,19 +416,34 @@ export default function QuizWorkspace({
           </div>
         </section>
       )}
-      <div>
+      {details.isRefetchError && <ErrorToast message={details.error.message} />}
+      <div className="learning-toolbar">
         <Button
           type="button"
           variant="outline"
           disabled={busy}
-          onClick={() => {
-            setError('')
+          loading={details.isFetching}
+          onClick={async () => {
             setConfirmStart(undefined)
-            void details.refetch()
+            const result = await details.refetch()
+            if (result.isSuccess) setDeniedReviews([])
           }}
         >
           Refresh quiz status
         </Button>
+        {!info.canStart && !info.canResume && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              void window.moodlePilot
+                .openQuizInBrowser(account, moduleId)
+                .catch(() => notify('error', 'Could not open the quiz in Moodle.'))
+            }}
+          >
+            Open in Moodle
+          </Button>
+        )}
       </div>
     </section>
   )
@@ -738,11 +780,7 @@ function AttemptWorkspace({
           </span>
         )}
       </header>
-      {error && (
-        <p className="notice error-notice" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <ErrorToast message={error} />}
       {!page && !summary && busy && <QuizQuestionSkeleton summary={summaryOnly} />}
       {!page && !summary && !busy && error && (
         <div className="learning-toolbar">
@@ -942,11 +980,6 @@ function AttemptWorkspace({
           >
             <h2 id="quiz-confirm-title">Submit this quiz attempt?</h2>
             <p id="quiz-confirm-description">Moodle will receive your final answers.</p>
-            {error && (
-              <p className="error-notice" role="alert">
-                {error}
-              </p>
-            )}
             <div className="learning-toolbar quiz-summary-actions">
               <Button
                 type="button"
@@ -966,6 +999,9 @@ function AttemptWorkspace({
                     setSubmitting(true)
                     try {
                       close(await run({ kind: 'submit', ...credentials }))
+                    } catch (error) {
+                      setConfirm(false)
+                      throw error
                     } finally {
                       setSubmitting(false)
                     }
@@ -1144,7 +1180,6 @@ function Question({
   const flagged = answer?.flagged ?? question.flagged
   const radio = question.controls.find((control) => control.kind === 'radio' && control.clearChoice)
   const clear = radio?.kind === 'radio' ? radio.clearChoice : undefined
-  const [fileError, setFileError] = useState('')
   const fileLimits = question.attachments
   const attachments = answer?.files ?? []
   const openMedia = useCallback(
@@ -1302,12 +1337,12 @@ function Question({
                     files.some((file) => !file.size || file.size > fileLimits.bytes) ||
                     files.reduce((sum, file) => sum + file.size, 0) > maxUploadBytes
                   ) {
-                    setFileError(
+                    notify(
+                      'error',
                       `Choose up to ${fileLimits.max} files, each up to ${fileSize(fileLimits.bytes)}.`,
                     )
                     return
                   }
-                  setFileError('')
                   change(files)
                 }}
               />
@@ -1319,11 +1354,6 @@ function Question({
                 <Button type="button" variant="ghost" onClick={() => change([])}>
                   Clear selection
                 </Button>
-              </p>
-            )}
-            {fileError && (
-              <p role="alert" className="notice error-notice">
-                {fileError}
               </p>
             )}
           </div>

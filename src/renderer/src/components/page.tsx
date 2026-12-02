@@ -78,7 +78,7 @@ export function Page({
   const { pathname } = useLocation()
   return (
     <div className="page" data-layout={layout}>
-      <header className="page-heading" key={pathname}>
+      <header className="page-heading">
         <div className="page-title">
           {leading}
           <h1>{title}</h1>

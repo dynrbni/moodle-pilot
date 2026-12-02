@@ -1,3 +1,4 @@
+import { ErrorToast } from '../../components/error-toast'
 import { notify } from '../../notifications'
 import { PageSkeleton, LoadingProgress, LoadingStatus } from '../../components/loading'
 import { useQuery } from '@tanstack/react-query'
@@ -74,16 +75,8 @@ export default function AssignmentWorkspace({
     return <PageSkeleton kind="assignment" label="Loading assignment…" />
   return (
     <>
-      {details.isError && (
-        <p className="notice error-notice" role="alert">
-          {details.error.message}
-        </p>
-      )}
-      {local.isError && (
-        <p className="notice error-notice" role="alert">
-          {local.error.message}
-        </p>
-      )}
+      {details.isError && <ErrorToast message={details.error.message} />}
+      {local.isError && <ErrorToast message={local.error.message} />}
       <AssignmentForm
         key={details.data?.revision ?? 'local'}
         account={account}
@@ -483,11 +476,7 @@ function AssignmentForm({
         </div>
       )}
       {busy && !uploading && <LoadingStatus>Preparing assignment submission…</LoadingStatus>}
-      {error && (
-        <p className="notice error-notice" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <ErrorToast message={error} />}
       {confirm ? (
         <div
           role="alertdialog"

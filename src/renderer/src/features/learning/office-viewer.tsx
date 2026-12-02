@@ -1,3 +1,4 @@
+import { ErrorToast } from '../../components/error-toast'
 import { DocumentSkeleton } from '../../components/loading'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import type { OpenLearningFile } from '../../../../shared/learning'
@@ -32,12 +33,7 @@ export default function OfficeViewer({
       })
     return () => controller.abort()
   }, [account, file])
-  if (error)
-    return (
-      <p role="alert" className="notice error-notice">
-        {error}
-      </p>
-    )
+  if (error) return <ErrorToast message={error} />
   if (file.size > maximumOfficePreview)
     return (
       <p className="notice">This Office document is too large to preview. You can download it.</p>

@@ -173,6 +173,7 @@ test('matches the window layout at both widths and uses native navigation and fu
     await window.evaluate((nativeWindow) => nativeWindow.setFullScreen(false))
     await expect(workspace).toHaveAttribute('data-fullscreen', 'false')
     await courses.getByRole('link', { name: 'See all courses' }).click()
+    await expect(page).toHaveURL(/#\/courses$/)
     await expect(page.locator('.course-grid').getByRole('listitem')).toHaveCount(5)
   } finally {
     await app.close()

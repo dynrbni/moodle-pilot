@@ -1,3 +1,4 @@
+import { ErrorToast } from '../components/error-toast'
 import '../styles/learning.css'
 import { ArrowLeft, ChevronDown } from 'lucide-react'
 import { useState } from 'react'
@@ -107,10 +108,7 @@ export default function Courses() {
                 </details>
               )}
               {course.contentsError && (
-                <p role="status" className="notice">
-                  {course.sections ? 'Saved course contents · ' : ''}
-                  {moodleMessages[course.contentsError]}
-                </p>
+                <ErrorToast message={moodleMessages[course.contentsError]} />
               )}
               {course.sections?.length
                 ? course.sections.map((section) => (

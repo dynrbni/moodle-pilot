@@ -1,3 +1,4 @@
+import { ErrorToast } from '../components/error-toast'
 import { PageSkeleton } from '../components/loading'
 import { ArrowLeft } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -39,7 +40,11 @@ export default function Learning() {
   return (
     <Page
       layout="learning"
-      title={module?.name ?? 'Learning activity'}
+      title={
+        type === 'quiz' || type === 'assign'
+          ? (module?.name ?? 'Course activities')
+          : 'Course activities'
+      }
       leading={
         <Button variant="outline" size="icon" asChild>
           <Link to={valid ? `/courses/${courseId}` : '/courses'} aria-label="Back to course">
@@ -98,14 +103,12 @@ function ActivityWorkspace({
     )
   if (!query.data && query.isError)
     return (
-      <section className="connection-panel">
-        <p className="notice error-notice" role="alert">
-          {query.error.message}
-        </p>
+      <div className="learning-toolbar">
+        <ErrorToast message={query.error.message} />
         <Button type="button" variant="outline" onClick={() => void query.refetch()}>
           Try again
         </Button>
-      </section>
+      </div>
     )
 
   return <ActivityContents account={account} activity={query.data} courseName={courseName} />
@@ -189,12 +192,24 @@ function ActivityContents({
           </Suspense>
         ) : (
           <>
-            <header className="activity-hero group-list">
+            <header className="activity-hero group-list" data-openable={Boolean(primaryFile)}>
               <span className="activity-icon">
                 <Icon size={22} aria-hidden />
               </span>
               <div>
-                <h2>{primaryFile?.name ?? activity.name}</h2>
+                <h2>
+                  {primaryFile ? (
+                    <button
+                      type="button"
+                      className="learning-card-trigger"
+                      onClick={() => setSelected(primaryFile)}
+                    >
+                      {activity.name}
+                    </button>
+                  ) : (
+                    activity.name
+                  )}
+                </h2>
                 <p>
                   {[
                     primaryFile ? fileKind(primaryFile).toUpperCase() : label,
@@ -205,11 +220,6 @@ function ActivityContents({
                     .join(' · ')}
                 </p>
               </div>
-              {primaryFile && (
-                <Button type="button" onClick={() => setSelected(primaryFile)}>
-                  Open file
-                </Button>
-              )}
             </header>
             {activity.html && (
               <EducationalContent

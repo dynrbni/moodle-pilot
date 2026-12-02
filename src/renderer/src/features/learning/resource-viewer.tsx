@@ -1,3 +1,4 @@
+import { ErrorToast } from '../../components/error-toast'
 import { DocumentSkeleton, LoadingProgress, LoadingStatus } from '../../components/loading'
 import { ArrowLeft, Download, PanelTop } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
@@ -116,9 +117,7 @@ export function ResourceViewer({
       )}
       {state.status === 'error' && (
         <>
-          <p role="alert" className="notice error-notice">
-            {state.message}
-          </p>
+          <ErrorToast message={state.message} />
           <Button type="button" variant="outline" onClick={retry}>
             Try again
           </Button>
@@ -182,12 +181,7 @@ function BlobPreview({
   if (kind === 'docx' || kind === 'xlsx' || kind === 'pptx') {
     return <OfficeViewer account={account} file={file} kind={kind} />
   }
-  if (error)
-    return (
-      <p role="alert" className="notice error-notice">
-        {error}
-      </p>
-    )
+  if (error) return <ErrorToast message={error} />
   if (!['image', 'audio', 'video', 'text', 'markdown'].includes(kind))
     return (
       <p className="notice">

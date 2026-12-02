@@ -2,6 +2,7 @@ import { Check, ChevronDown } from 'lucide-react'
 import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { Course } from '../../../../shared/academic'
+import { notify } from '../../notifications'
 
 const courseColors = ['#5b7fd6', '#3f9a8a', '#c07848', '#a4629b', '#b18a27', '#6a8f5a']
 
@@ -124,9 +125,18 @@ export function ActivityRow({ name, course, status, tone, date, now, expandable 
   )
 }
 
-export function ActivityDetails({ children, ...row }: ActivityProps & { children: ReactNode }) {
+export function ActivityDetails({
+  children,
+  errorMessage,
+  ...row
+}: ActivityProps & { children: ReactNode; errorMessage?: string }) {
   return (
-    <details className="activity-details">
+    <details
+      className="activity-details"
+      onToggle={(event) => {
+        if (event.currentTarget.open && errorMessage) notify('error', errorMessage)
+      }}
+    >
       <summary className="activity-row">
         <ActivityRow {...row} expandable />
       </summary>

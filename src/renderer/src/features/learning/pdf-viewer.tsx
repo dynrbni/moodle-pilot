@@ -1,3 +1,4 @@
+import { ErrorToast } from '../../components/error-toast'
 import { DocumentSkeleton } from '../../components/loading'
 import {
   ChevronLeft,
@@ -517,11 +518,7 @@ export default function PdfViewer({
             </div>
           )}
         </div>
-        {error && (
-          <p className="notice error-notice" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <ErrorToast message={error} />}
 
         <div className="pdf-stage" ref={stage}>
           {!currentPage && !error && <DocumentSkeleton kind="pdf" />}
@@ -699,11 +696,7 @@ function PdfPage({
 
   return (
     <div className="pdf-sheet" style={{ width: base.width * scale, height: base.height * scale }}>
-      {error && (
-        <p role="alert" className="notice error-notice">
-          {error}
-        </p>
-      )}
+      {error && <ErrorToast message={error} />}
       {!ready && !error && <DocumentSkeleton kind="pdf" />}
       <canvas ref={canvas} aria-label={`PDF page ${page}`} />
       <div className="pdf-text" ref={text} style={{ scale }} />

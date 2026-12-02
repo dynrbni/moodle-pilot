@@ -1,3 +1,4 @@
+import { ErrorToast } from '../../components/error-toast'
 import { LoadingStatus, Skeleton } from '../../components/loading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -98,9 +99,9 @@ export function SynchronizationSettings({
               <Skeleton size="control" width="22ch" />
             </div>
           )}
-          {settings.isError && <p role="alert">Synchronization settings could not load.</p>}
+          {settings.isError && <ErrorToast message="Synchronization settings could not load." />}
           {update.isPending && <LoadingStatus>Saving preferences…</LoadingStatus>}
-          {update.isError && <p role="alert">Synchronization settings could not be saved.</p>}
+          {update.isError && <ErrorToast message="Synchronization settings could not be saved." />}
           {settings.data && (
             <>
               <label className="setting-row">
@@ -163,7 +164,7 @@ export function SynchronizationSettings({
               Clear academic cache
             </Button>
           )}
-          {clear.isError && <p role="alert">Saved data could not be cleared.</p>}
+          {clear.isError && <ErrorToast message="Saved data could not be cleared." />}
         </div>
       )}
     </>

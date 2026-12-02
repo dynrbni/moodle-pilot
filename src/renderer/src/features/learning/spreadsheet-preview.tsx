@@ -1,3 +1,4 @@
+import { ErrorToast } from '../../components/error-toast'
 import { useEffect, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { nodes, officeArchive, relationshipId, relationships, xmlPart } from './office-archive'
@@ -86,12 +87,7 @@ export default function SpreadsheetPreview({ data }: { data: ArrayBuffer }) {
       stopped = true
     }
   }, [data])
-  if (error)
-    return (
-      <p role="alert" className="notice error-notice">
-        {error}
-      </p>
-    )
+  if (error) return <ErrorToast message={error} />
   if (!book) return <p role="status">Opening workbook…</p>
   const sheet = book.sheets[index]
   if (!sheet) return <p className="notice">This workbook has no visible worksheets.</p>
@@ -138,12 +134,7 @@ function Worksheet({ book, path }: { book: ReturnType<typeof openWorkbook>; path
       stopped = true
     }
   }, [book, path])
-  if (error)
-    return (
-      <p role="alert" className="notice error-notice">
-        {error}
-      </p>
-    )
+  if (error) return <ErrorToast message={error} />
   if (!sheet) return <p role="status">Reading worksheet…</p>
   if (!sheet.rows.length) return <p className="notice">This worksheet is empty.</p>
   const last = Math.min(sheet.lastColumn + 1, columnOffset + columnsPerView)

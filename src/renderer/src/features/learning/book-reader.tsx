@@ -1,3 +1,4 @@
+import { ErrorToast } from '../../components/error-toast'
 import { DocumentSkeleton } from '../../components/loading'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -99,11 +100,7 @@ export function BookReader({
       <article>
         <h3>{chapter.title}</h3>
         {html.isPending && <DocumentSkeleton />}
-        {html.isError && (
-          <p className="notice error-notice" role="alert">
-            {html.error.message}
-          </p>
-        )}
+        {html.isError && <ErrorToast message={html.error.message} />}
         {html.isSuccess && (
           <EducationalContent
             html={html.data}

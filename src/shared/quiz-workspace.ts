@@ -66,6 +66,7 @@ export interface NativeAttempt {
   started?: number
   finished?: number
   grade?: number
+  reviewAllowed?: boolean
   page: number
 }
 

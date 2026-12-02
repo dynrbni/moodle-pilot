@@ -39,6 +39,7 @@ export interface DesktopApi extends LearningApi {
     location: ActivityLocation,
     command: T,
   ): Promise<QuizResult<T>>
+  openQuizInBrowser(account: string, moduleId: number): Promise<void>
   getAppInfo(): Promise<AppInfo>
   getWindowState(): Promise<WindowState>
   runWindowCommand(command: WindowCommand): Promise<void>

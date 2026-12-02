@@ -1,3 +1,4 @@
+import { ErrorToast } from '../../components/error-toast'
 import { notify } from '../../notifications'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -52,11 +53,7 @@ function CacheLimit({ account }: { account: string }) {
   return (
     <div className="learning-reader">
       {info.isPending && <p role="status">Reading cache size…</p>}
-      {info.isError && (
-        <p role="alert" className="notice error-notice">
-          {info.error.message}
-        </p>
-      )}
+      {info.isError && <ErrorToast message={info.error.message} />}
       {info.data && (
         <>
           <p>
@@ -111,11 +108,7 @@ function CacheLimit({ account }: { account: string }) {
           </div>
         </div>
       )}
-      {error && (
-        <p className="notice error-notice" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <ErrorToast message={error} />}
     </div>
   )
 }

@@ -47,7 +47,10 @@ test('opens protected PDFs using a worker and restores the last page', async ({}
     const page = await app.firstWindow()
     await signIn(page, fixture)
     await page.getByRole('link', { name: 'Open Fixture PDF' }).click()
-    await page.getByRole('button', { name: 'Open fixture-reading.pdf' }).click()
+    await expect(page.getByRole('heading', { name: 'Course activities' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Fixture PDF' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open file', exact: true })).toHaveCount(0)
+    await page.locator('.activity-hero').click()
     await expect(page.getByRole('button', { name: 'Next page' })).toBeEnabled()
     await expect(page.locator('canvas[aria-label="PDF page 1"]')).toBeVisible()
     await page.getByRole('searchbox', { name: 'Search PDF' }).fill('semaphore')
@@ -60,7 +63,7 @@ test('opens protected PDFs using a worker and restores the last page', async ({}
       'true',
     )
     await page.getByRole('button', { name: 'Back to activity' }).click()
-    await page.getByRole('button', { name: 'Open fixture-reading.pdf' }).click()
+    await page.locator('.learning-files li').filter({ hasText: 'fixture-reading.pdf' }).click()
     await expect(page.getByRole('spinbutton', { name: 'Page' })).toHaveValue('2')
     await expect(page.getByRole('button', { name: 'Fit page' })).toHaveAttribute(
       'aria-pressed',
@@ -114,8 +117,11 @@ test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, t
     await expect(page.locator('.quiz-loading .skeleton-answer')).toHaveCount(4)
     await expect(page.getByText('All changes saved')).toHaveCount(0)
     await expect(
-      page.getByRole('alert').filter({ hasText: 'Could not reach Moodle' }),
+      page
+        .locator('[data-sonner-toast][data-type="error"]')
+        .filter({ hasText: 'Could not reach Moodle' }),
     ).toBeVisible()
+    await expect(page.locator('.page-view .error-notice')).toHaveCount(0)
     await page.getByRole('button', { name: 'Retry loading attempt' }).click()
     const first = page.getByRole('group', { name: 'Question 1', exact: true })
     await expect(first.getByRole('radio').first()).toBeVisible()
@@ -227,6 +233,8 @@ test('navigates questions and keeps the shell fixed in a single-page Moodle quiz
     await expect(
       page.getByRole('region', { name: 'Your attempts' }).getByText('0 / 100', { exact: true }),
     ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Review attempt 1' })).toBeDisabled()
+    await expect(page.getByText('Review is not available in Moodle.')).toBeVisible()
   } finally {
     await app.close()
   }
@@ -330,8 +338,40 @@ test('follows Moodle sequential navigation and refuses secure browser requiremen
     const page = await app.firstWindow()
     await signIn(page, fixture)
     await page.getByRole('link', { name: 'Open Fixture Restricted Quiz' }).click()
-    await expect(page.getByText(/requires an examination control/)).toBeVisible()
+    await expect(page.getByText(/required exam environment/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Start attempt' })).toHaveCount(0)
+    await app.evaluate(({ shell }) => {
+      Object.assign(shell, {
+        openExternal: async (url: string) => {
+          Reflect.set(shell, 'fixtureQuizUrl', url)
+        },
+      })
+    })
+    await page.getByRole('button', { name: 'Open in Moodle' }).click()
+    await expect
+      .poll(() => app.evaluate(({ shell }) => Reflect.get(shell, 'fixtureQuizUrl')))
+      .toMatch(/^http:\/\/localhost:8000\/mod\/quiz\/view\.php\?id=\d+$/)
+    await app.evaluate(() => {
+      const fetchFromMoodle = globalThis.fetch
+      globalThis.fetch = async (input, init) => {
+        const response = await fetchFromMoodle(input, init)
+        if (
+          !(init?.body instanceof URLSearchParams) ||
+          init.body.get('wsfunction') !== 'mod_quiz_get_quizzes_by_courses'
+        )
+          return response
+        const result: { quizzes?: { name: string; navmethod?: string }[] } = await response
+          .clone()
+          .json()
+        const quiz = result.quizzes?.find(({ name }) => name === 'Fixture Sequential Quiz')
+        if (!quiz) return response
+        delete quiz.navmethod
+        return new Response(JSON.stringify(result), {
+          headers: response.headers,
+          status: response.status,
+        })
+      }
+    })
     await page.getByRole('link', { name: fixture.courseName }).click()
     await page.getByRole('link', { name: 'Open Fixture Sequential Quiz' }).click()
     await page.getByRole('button', { name: 'Start attempt' }).click()

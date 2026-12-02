@@ -100,10 +100,8 @@ export default function Quizzes() {
                             tone={status === 'Completed' ? 'success' : undefined}
                             date={status === 'Upcoming' ? quiz.opens : quiz.closes}
                             now={now}
+                            errorMessage={quiz.detailError && moodleMessages[quiz.detailError]}
                           >
-                            {quiz.detailError && (
-                              <p className="notice">{moodleMessages[quiz.detailError]}</p>
-                            )}
                             <dl className="details-grid">
                               <div>
                                 <dt>Opens</dt>

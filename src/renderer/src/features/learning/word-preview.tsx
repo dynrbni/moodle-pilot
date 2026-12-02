@@ -1,3 +1,4 @@
+import { ErrorToast } from '../../components/error-toast'
 import { useEffect, useState } from 'react'
 import createDOMPurify from 'dompurify'
 import mammoth from 'mammoth'
@@ -65,12 +66,7 @@ export default function WordPreview({ data }: { data: ArrayBuffer }) {
       stopped = true
     }
   }, [data])
-  if (error)
-    return (
-      <p role="alert" className="notice error-notice">
-        {error}
-      </p>
-    )
+  if (error) return <ErrorToast message={error} />
   if (!result) return <p role="status">Converting Word document…</p>
   return (
     <>

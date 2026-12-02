@@ -1,6 +1,7 @@
 import type { MoodleErrorCode } from './accounts'
 
 export const learningChannels = {
+  openQuiz: 'learning:open-quiz',
   activity: 'learning:activity',
   quiz: 'learning:quiz',
   assignment: 'learning:assignment',

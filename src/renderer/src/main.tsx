@@ -38,7 +38,7 @@ createRoot(root).render(
   <StrictMode>
     <WorkspaceErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <HashRouter>
+        <HashRouter useTransitions={false}>
           <App />
         </HashRouter>
       </QueryClientProvider>
