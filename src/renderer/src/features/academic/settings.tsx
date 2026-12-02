@@ -1,3 +1,4 @@
+import { LoadingStatus, Skeleton } from '../../components/loading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -89,8 +90,16 @@ export function SynchronizationSettings({
         </section>
         <section className="settings-section sync-settings" aria-labelledby="sync-settings-title">
           <h2 id="sync-settings-title">Synchronization</h2>
-          {settings.isPending && <p role="status">Loading synchronization settings…</p>}
+          {settings.isPending && (
+            <div className="skeleton-lines" aria-busy="true">
+              <span className="sr-only" role="status">
+                Loading synchronization settings…
+              </span>
+              <Skeleton size="control" width="22ch" />
+            </div>
+          )}
           {settings.isError && <p role="alert">Synchronization settings could not load.</p>}
+          {update.isPending && <LoadingStatus>Saving preferences…</LoadingStatus>}
           {update.isError && <p role="alert">Synchronization settings could not be saved.</p>}
           {settings.data && (
             <>
@@ -130,7 +139,7 @@ export function SynchronizationSettings({
                   required
                 />
               </label>
-              <Button className="save-settings" type="submit" disabled={update.isPending}>
+              <Button className="save-settings" type="submit" loading={update.isPending}>
                 Save synchronization settings
               </Button>
             </>

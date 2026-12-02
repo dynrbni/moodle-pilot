@@ -1,3 +1,4 @@
+import { PageSkeleton, LoadingStatus } from '../components/loading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
@@ -58,7 +59,7 @@ export default function Diagnostics() {
           Back to settings
         </Link>
       </div>
-      {accounts.isPending && <p role="status">Loading Moodle accounts…</p>}
+      {accounts.isPending && <PageSkeleton kind="accounts" />}
       {accounts.isError && (
         <p role="alert" className="notice error-notice">
           {accounts.error.message}
@@ -138,11 +139,7 @@ function ConnectionReport({ accountId, active }: { accountId: string; active: bo
   const failure = run.error ?? copy.error
   return (
     <>
-      {report.isPending && (
-        <p className="notice" role="status">
-          Reading connection diagnostics…
-        </p>
-      )}
+      {report.isPending && <PageSkeleton kind="quiz" label="Reading connection diagnostics…" />}
       {report.isError && (
         <p role="alert" className="notice error-notice">
           {report.error.message}
@@ -194,13 +191,14 @@ function ConnectionReport({ accountId, active }: { accountId: string; active: bo
                 <dd>{date(data.lastSuccessfulSync)}</dd>
               </div>
             </dl>
-            {run.isPending && <p role="status">Testing Moodle services…</p>}
-            {sync.isPending && <p role="status">Synchronizing Moodle…</p>}
+            {run.isPending && <LoadingStatus>Testing Moodle services…</LoadingStatus>}
+            {sync.isPending && <LoadingStatus>Synchronizing Moodle…</LoadingStatus>}
             {!canTest && <p>Reconnect the account to run live checks.</p>}
             <div className="form-actions">
               <Button
                 type="button"
                 disabled={!canTest || busy}
+                loading={run.isPending && run.variables === 'connection'}
                 onClick={() => runTest('connection')}
               >
                 Test connection
@@ -209,6 +207,7 @@ function ConnectionReport({ accountId, active }: { accountId: string; active: bo
                 type="button"
                 variant="outline"
                 disabled={!canTest || busy}
+                loading={run.isPending && run.variables === 'all'}
                 onClick={() => runTest('all')}
               >
                 Run all diagnostics

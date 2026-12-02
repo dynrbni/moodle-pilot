@@ -1,3 +1,4 @@
+import { LoadingStatus } from '../../components/loading'
 import type { FormEvent } from 'react'
 import type { Account, SignInInput } from '../../../../shared/accounts'
 import { Button } from '../../components/ui/button'
@@ -17,6 +18,7 @@ export function SignInForm({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
     const form = event.currentTarget
     const values = new FormData(form)
     const password = String(values.get('password') ?? '')
@@ -81,9 +83,10 @@ export function SignInForm({
         </label>
       )}
       <div className="form-actions">
-        <Button type="submit" disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
+        <Button type="submit" loading={busy}>
+          Sign in
         </Button>
+        {account && busy && <LoadingStatus>Reconnecting to Moodle…</LoadingStatus>}
         <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>

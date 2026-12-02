@@ -1,9 +1,10 @@
+import { DocumentSkeleton, LoadingProgress, LoadingStatus } from '../../components/loading'
 import { ArrowLeft, Download, PanelTop } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { ActivityLocation, LearningFile, OpenLearningFile } from '../../../../shared/learning'
 import { Button } from '../../components/ui/button'
-import { fileKind, fileSize, learningData, readLearningBlob, useLearningFile } from './files'
+import { fileKind, learningData, readLearningBlob, useLearningFile } from './files'
 
 const OfficeViewer = lazy(() => import('./office-viewer'))
 const MarkdownPreview = lazy(() => import('./markdown-preview'))
@@ -25,7 +26,23 @@ export function ResourceViewer({
   onExit: () => void
 }) {
   const { state, retry } = useLearningFile(account, location, file.id)
-  const pdf = state.status === 'ready' && fileKind({ ...file, mime: state.file.mime }) === 'pdf'
+  const kind = fileKind(state.status === 'ready' ? { ...file, mime: state.file.mime } : file)
+  const pdf = kind === 'pdf' && state.status !== 'error'
+  const skeleton = (
+    <DocumentSkeleton
+      kind={
+        pdf
+          ? 'pdf'
+          : kind === 'image'
+            ? 'image'
+            : kind === 'xlsx'
+              ? 'sheet'
+              : kind === 'pptx'
+                ? 'slides'
+                : 'document'
+      }
+    />
+  )
   const [focused, setFocused] = useState(false)
   useEffect(() => {
     if (!focused || closing) return
@@ -87,18 +104,14 @@ export function ResourceViewer({
         )}
       </header>
       {state.status === 'loading' && (
-        <div className="learning-toolbar" role="status">
-          <span>
-            {state.received ? `Downloading · ${fileSize(state.received)}` : 'Checking file access…'}
-          </span>
-          <progress
-            aria-label="File download"
-            value={state.total ? state.received : undefined}
-            max={state.total}
-          />
-          <Button type="button" variant="ghost" onClick={close}>
-            Cancel
-          </Button>
+        <div className="loading-download">
+          <div className="learning-toolbar">
+            <LoadingProgress label="File download" value={state.received} total={state.total} />
+            <Button type="button" variant="ghost" onClick={close}>
+              Cancel
+            </Button>
+          </div>
+          {skeleton}
         </div>
       )}
       {state.status === 'error' && (
@@ -112,7 +125,7 @@ export function ResourceViewer({
         </>
       )}
       {state.status === 'ready' && (
-        <Suspense fallback={<p role="status">Loading viewer…</p>}>
+        <Suspense fallback={skeleton}>
           {pdf ? (
             <PdfViewer
               account={account}
@@ -183,7 +196,7 @@ function BlobPreview({
     )
   if ((kind === 'text' || kind === 'markdown') && file.size > 4 * 1024 * 1024)
     return <p className="notice">This text file is too large to preview. You can download it.</p>
-  if (!preview) return <p role="status">Preparing preview…</p>
+  if (!preview) return <DocumentSkeleton kind={kind === 'image' ? 'image' : 'document'} />
   const fail = () => setError('This file could not be decoded by MoodlePilot.')
   if (kind === 'audio' || kind === 'video')
     return <MediaPlayback url={preview.url} kind={kind} fail={fail} />
@@ -257,7 +270,7 @@ function MediaPlayback({
             ))}
           </select>
         </label>
-        {loading && <span role="status">Buffering…</span>}
+        {loading && <LoadingStatus>Buffering…</LoadingStatus>}
       </div>
       {kind === 'audio' ? (
         <audio

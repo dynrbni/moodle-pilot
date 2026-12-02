@@ -1,3 +1,4 @@
+import { DocumentSkeleton } from '../../components/loading'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { LearningActivity } from '../../../../shared/learning'
@@ -97,7 +98,7 @@ export function BookReader({
       </nav>
       <article>
         <h3>{chapter.title}</h3>
-        {html.isPending && <p role="status">Loading chapter…</p>}
+        {html.isPending && <DocumentSkeleton />}
         {html.isError && (
           <p className="notice error-notice" role="alert">
             {html.error.message}

@@ -1,3 +1,4 @@
+import { DocumentSkeleton } from '../../components/loading'
 import {
   ChevronLeft,
   ChevronRight,
@@ -521,12 +522,9 @@ export default function PdfViewer({
             {error}
           </p>
         )}
-        {!total && !error && (
-          <p role="status" className="notice">
-            Opening PDF…
-          </p>
-        )}
+
         <div className="pdf-stage" ref={stage}>
+          {!currentPage && !error && <DocumentSkeleton kind="pdf" />}
           {currentPage && base && !error && (
             <PdfPage
               key={page}
@@ -601,6 +599,7 @@ function PdfPage({
   const canvas = useRef<HTMLCanvasElement>(null)
   const text = useRef<HTMLDivElement>(null)
   const raster = useRef(0)
+  const [ready, setReady] = useState(false)
   const [layer, setLayer] = useState<TextLayer>()
   const [error, setError] = useState('')
 
@@ -659,6 +658,7 @@ function PdfPage({
             visible.height = buffer.height
             visible.getContext('2d')?.drawImage(buffer, 0, 0)
             raster.current = scale
+            setReady(true)
             setError('')
             onReady()
           },
@@ -704,6 +704,7 @@ function PdfPage({
           {error}
         </p>
       )}
+      {!ready && !error && <DocumentSkeleton kind="pdf" />}
       <canvas ref={canvas} aria-label={`PDF page ${page}`} />
       <div className="pdf-text" ref={text} style={{ scale }} />
     </div>

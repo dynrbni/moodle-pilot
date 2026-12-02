@@ -1,3 +1,4 @@
+import { PageSkeleton } from '../components/loading'
 import { ArrowLeft } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useCallback } from 'react'
@@ -85,17 +86,17 @@ function ActivityWorkspace({
   })
   if (query.isPending)
     return (
-      <p className="loading-status" role="status">
-        Loading Moodle activity…
-      </p>
+      <PageSkeleton
+        kind={knownType === 'assign' ? 'assignment' : knownType === 'quiz' ? 'quiz' : 'activity'}
+      />
     )
-  if (query.isError && knownType === 'assign')
+  if (query.isError && !query.data && knownType === 'assign')
     return (
-      <Suspense fallback={<p role="status">Loading assignment…</p>}>
+      <Suspense fallback={<PageSkeleton kind="assignment" />}>
         <AssignmentWorkspace account={account} {...location} openFile={() => {}} />
       </Suspense>
     )
-  if (query.isError)
+  if (!query.data && query.isError)
     return (
       <section className="connection-panel">
         <p className="notice error-notice" role="alert">
@@ -169,7 +170,7 @@ function ActivityContents({
       )}
       <div hidden={showingFile} className="learning-reader activity-reader">
         {activity.type === 'quiz' ? (
-          <Suspense fallback={<p role="status">Loading quiz workspace…</p>}>
+          <Suspense fallback={<PageSkeleton kind="quiz" />}>
             <QuizWorkspace
               account={account}
               courseId={activity.courseId}
@@ -178,7 +179,7 @@ function ActivityContents({
             />
           </Suspense>
         ) : activity.type === 'assign' ? (
-          <Suspense fallback={<p role="status">Loading assignment workspace…</p>}>
+          <Suspense fallback={<PageSkeleton kind="assignment" />}>
             <AssignmentWorkspace
               account={account}
               courseId={activity.courseId}

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDownToLine, ArrowLeft, ArrowRight, PanelLeft } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import type { WindowCommand, WindowState } from '../../../shared/desktop'
 import { Button } from './ui/button'
@@ -48,6 +48,7 @@ export function WindowToolbar({
     staleTime: Infinity,
     retry: false,
   })
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
   const sidebarLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
 
   return (
@@ -117,7 +118,14 @@ export function WindowToolbar({
           className="window-action"
           aria-label="Check update"
           title="Check for releases on GitHub"
-          onClick={() => run('releases')}
+          loading={checkingUpdate}
+          onClick={() => {
+            setCheckingUpdate(true)
+            void window.moodlePilot
+              .runWindowCommand('releases')
+              .catch(() => toast.error('Could not open GitHub releases.'))
+              .finally(() => setCheckingUpdate(false))
+          }}
         >
           <ArrowDownToLine size={14} aria-hidden />
           <span>Check update</span>

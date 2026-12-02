@@ -1,3 +1,4 @@
+import { PageSkeleton } from '../components/loading'
 import { Link } from 'react-router-dom'
 import type { AcademicSnapshot, CalendarEvent } from '../../../shared/academic'
 import { Page } from '../components/page'
@@ -241,11 +242,7 @@ export function Overview() {
               <Link to="/connections">Manage account</Link>
             </Button>
           </div>
-          {data.isPending && (
-            <p className="notice" role="status">
-              Loading cached Moodle data…
-            </p>
-          )}
+          {data.isPending && <PageSkeleton kind="overview" />}
           {data.isError && (
             <p className="notice error-notice" role="alert">
               {data.error.message}
@@ -253,13 +250,13 @@ export function Overview() {
           )}
           {snapshot && <OverviewData snapshot={snapshot} now={now} />}
         </>
+      ) : accounts.isPending ? (
+        <PageSkeleton kind="overview" />
       ) : (
         <section className="empty-panel" aria-labelledby="empty-title">
           <img src={`${import.meta.env.BASE_URL}moodlepilot.png`} alt="" width={48} height={48} />
           <h2 id="empty-title">Moodle workspace</h2>
-          {accounts.isPending ? (
-            <p role="status">Loading Moodle connection…</p>
-          ) : accounts.isError ? (
+          {accounts.isError ? (
             <p role="alert">{accounts.error.message}</p>
           ) : (
             <p>Connect your Moodle account with the Moodle Mobile Web Service.</p>

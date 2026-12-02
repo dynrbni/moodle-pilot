@@ -1,3 +1,4 @@
+import { DocumentSkeleton } from '../../components/loading'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import type { OpenLearningFile } from '../../../../shared/learning'
 import { readLearningBlob } from './files'
@@ -41,9 +42,12 @@ export default function OfficeViewer({
     return (
       <p className="notice">This Office document is too large to preview. You can download it.</p>
     )
-  if (!data) return <p role="status">Reading Office file…</p>
+  const preview = (
+    <DocumentSkeleton kind={kind === 'xlsx' ? 'sheet' : kind === 'pptx' ? 'slides' : 'document'} />
+  )
+  if (!data) return preview
   return (
-    <Suspense fallback={<p role="status">Loading document viewer…</p>}>
+    <Suspense fallback={preview}>
       {kind === 'docx' ? (
         <Word data={data} />
       ) : kind === 'xlsx' ? (

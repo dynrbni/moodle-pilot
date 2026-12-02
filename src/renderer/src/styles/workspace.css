@@ -546,7 +546,8 @@ h2 {
   }
 
   .window-version,
-  .window-action span {
+  .window-action > span:not(.loading-button-content, .loading-button-spinner),
+  .window-action .loading-button-content > span {
     display: none;
   }
 

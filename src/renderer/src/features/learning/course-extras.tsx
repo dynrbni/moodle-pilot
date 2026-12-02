@@ -1,3 +1,4 @@
+import { DocumentSkeleton } from '../../components/loading'
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useState } from 'react'
 import { Button } from '../../components/ui/button'
@@ -25,9 +26,7 @@ export function CourseExtras({ account, course }: { account: string; course: num
       {preview ? (
         <Suspense
           fallback={
-            <p className="loading-status" role="status">
-              Loading file…
-            </p>
+            <DocumentSkeleton kind={fileKind(preview.file) === 'pdf' ? 'pdf' : 'document'} />
           }
         >
           <Viewer

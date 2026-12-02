@@ -12,6 +12,9 @@ import { lazy, Suspense } from 'react'
 import { Toaster } from 'sonner'
 import { Link, Navigate, Route, Routes, useLocation, useMatch } from 'react-router-dom'
 import { WindowToolbar, useWindowState } from './components/window-toolbar'
+import { PageSkeleton } from './components/loading'
+import type { LoadingPage } from './components/loading'
+import { Page } from './components/page'
 import { useAcademic, useAcademicLifecycle, useClock } from './features/academic/hooks'
 import { academicCounts } from './features/academic/status'
 import { AccountSwitcher } from './features/accounts/account-switcher'
@@ -55,6 +58,17 @@ const navigationGroups = [
   },
 ]
 const destinations = navigationGroups.flatMap(({ links }) => links)
+const routeSkeletons: Record<string, LoadingPage> = {
+  '/': 'overview',
+  '/courses': 'courses',
+  '/assignments': 'assignments',
+  '/quizzes': 'quizzes',
+  '/calendar': 'events',
+  '/grades': 'grades',
+  '/connections': 'accounts',
+  '/settings': 'settings',
+  [diagnosticsPath]: 'accounts',
+}
 
 const macOS = navigator.userAgent.includes('Macintosh')
 
@@ -70,6 +84,17 @@ export function App() {
   const counts = academicCounts(snapshot, now)
   const { pathname } = useLocation()
   const activity = useMatch('/courses/:courseId/activity/:moduleId')
+  const courseDetail = useMatch('/courses/:courseId')
+  const loadingPage = activity
+    ? 'activity'
+    : courseDetail
+      ? 'course'
+      : (routeSkeletons[pathname] ?? 'overview')
+  const loadingTitle = activity
+    ? 'Learning activity'
+    : courseDetail
+      ? 'Course details'
+      : (destinations.find(({ to }) => to === pathname)?.name ?? 'Workspace')
   const moduleId = Number(activity?.params.moduleId)
   const courseId = Number(activity?.params.courseId)
   const hasActivity = (items: { courseId: number; moduleId: number }[] | undefined) =>
@@ -157,9 +182,9 @@ export function App() {
           <main id="workspace-content">
             <Suspense
               fallback={
-                <p className="page-view loading-status" role="status">
-                  Loading workspace…
-                </p>
+                <Page title={loadingTitle}>
+                  <PageSkeleton kind={loadingPage} />
+                </Page>
               }
             >
               <Routes>

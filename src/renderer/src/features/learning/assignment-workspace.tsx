@@ -1,3 +1,4 @@
+import { PageSkeleton, LoadingProgress, LoadingStatus } from '../../components/loading'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ActivityLocation, LearningFile } from '../../../../shared/learning'
@@ -69,11 +70,7 @@ export default function AssignmentWorkspace({
     refetchOnWindowFocus: false,
   })
   if (details.isPending || local.isPending)
-    return (
-      <p className="loading-status" role="status">
-        Loading assignment…
-      </p>
-    )
+    return <PageSkeleton kind="assignment" label="Loading assignment…" />
   return (
     <>
       {details.isError && (
@@ -136,6 +133,7 @@ function AssignmentForm({
   const [confirm, setConfirm] = useState<Confirm>()
   const [accepted, setAccepted] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [savingLocal, setSavingLocal] = useState(false)
   const [uploading, setUploading] = useState<{ received: number; total?: number }>()
   const request = useRef<string | undefined>(undefined)
   const pending = useRef(false)
@@ -149,7 +147,6 @@ function AssignmentForm({
       : (draft?.text ?? '')
   const words = plain.trim().split(/\s+/u).filter(Boolean).length
   const canEdit = Boolean(draft && ((detail?.canSave && detail.onlineText) || (!detail && saved)))
-  const uploadedSize = files.reduce((sum, file) => sum + file.size, 0)
 
   useEffect(() => {
     mounted.current = true
@@ -460,11 +457,12 @@ function AssignmentForm({
         </div>
       )}
       {uploading && (
-        <div className="learning-toolbar" role="status">
-          <label>
-            Uploading {fileSize(uploading.received)} of {fileSize(uploading.total ?? uploadedSize)}
-            <progress value={uploading.received} max={uploading.total ?? uploadedSize} />
-          </label>
+        <div className="learning-toolbar">
+          <LoadingProgress
+            label="Uploading assignment files"
+            value={uploading.received}
+            total={uploading.total}
+          />
           <Button
             type="button"
             variant="outline"
@@ -478,7 +476,7 @@ function AssignmentForm({
           </Button>
         </div>
       )}
-      {busy && !uploading && <p role="status">Contacting Moodle…</p>}
+      {busy && !uploading && <LoadingStatus>Preparing assignment submission…</LoadingStatus>}
       {error && (
         <p className="notice error-notice" role="alert">
           {error}
@@ -532,7 +530,8 @@ function AssignmentForm({
             </Button>
             <Button
               type="button"
-              disabled={busy || (requiresAcceptance && !accepted)}
+              loading={busy}
+              disabled={requiresAcceptance && !accepted}
               onClick={() => void send(confirm)}
             >
               {confirm === 'submit' || !detail?.draftWorkflow
@@ -547,10 +546,13 @@ function AssignmentForm({
             <Button
               type="button"
               variant="outline"
+              loading={savingLocal}
               onClick={() => {
+                setSavingLocal(true)
                 void run({ kind: 'write-draft', draft })
                   .then(() => setNote('Draft saved on this device.'))
                   .catch((error: Error) => setError(error.message))
+                  .finally(() => setSavingLocal(false))
               }}
             >
               Save local draft

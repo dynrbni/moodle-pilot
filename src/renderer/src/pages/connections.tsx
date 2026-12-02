@@ -1,3 +1,4 @@
+import { PageSkeleton } from '../components/loading'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
@@ -72,7 +73,7 @@ export default function Connections() {
           {mutation.error.message}
         </p>
       )}
-      {accounts.isPending && <p role="status">Loading Moodle accounts…</p>}
+      {accounts.isPending && <PageSkeleton kind="accounts" />}
       {accounts.isError && (
         <div className="notice error-notice" role="alert">
           <p>{accounts.error.message}</p>

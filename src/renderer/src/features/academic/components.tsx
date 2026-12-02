@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react'
+import { PageSkeleton } from '../../components/loading'
 import type { ComponentProps, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { AcademicSection } from '../../../../shared/academic'
@@ -31,6 +31,11 @@ export function AcademicPage({
   const context = useAcademic()
   const { data, account, accounts } = context
   const dataset = data.data?.snapshot[section]
+  const loading =
+    accounts.isPending ||
+    (Boolean(account) &&
+      (data.isPending || (dataset?.state === 'pending' && data.data?.status === 'syncing')))
+  const skeleton = section === 'courses' && leading ? 'course' : section
   return (
     <Page
       title={title}
@@ -38,11 +43,7 @@ export function AcademicPage({
       search={account && dataset && hasAcademicData(dataset) ? search : undefined}
       actions={account && <SyncBar />}
     >
-      {accounts.isPending && (
-        <p className="loading-status" role="status">
-          Loading Moodle accounts…
-        </p>
-      )}
+      {loading && <PageSkeleton kind={skeleton} />}
       {accounts.isError && (
         <p role="alert" className="notice error-notice">
           {accounts.error.message}
@@ -58,17 +59,12 @@ export function AcademicPage({
       )}
       {account && (
         <>
-          {data.isPending && (
-            <p className="loading-status" role="status">
-              Loading cached Moodle data…
-            </p>
-          )}
           {data.isError && (
             <p role="alert" className="notice error-notice">
               {data.error.message}
             </p>
           )}
-          {dataset?.state === 'pending' && (
+          {dataset?.state === 'pending' && !loading && (
             <p className="notice">This section has not synchronized yet.</p>
           )}
           {dataset?.state === 'unsupported' && (
@@ -99,7 +95,8 @@ export function SyncBar() {
   if (!account) return null
   const status = data.data?.status
   const connected = account.session === 'saved' || account.session === 'temporary'
-  const busy = sync.isPending || status === 'syncing'
+  const busy =
+    sync.isPending || status === 'syncing' || (data.isFetching && data.data !== undefined)
   const lastAttempt = data.data?.lastAttempt
   const lastSuccess = data.data?.lastSuccessfulSync
   return (
@@ -145,10 +142,10 @@ export function SyncBar() {
           type="button"
           variant="outline"
           disabled={busy}
+          loading={sync.isPending}
           onClick={() => sync.mutate(account.id)}
         >
-          {busy && <RefreshCw size={13} aria-hidden />}
-          {busy ? 'Syncing…' : 'Sync now'}
+          Sync now
         </Button>
       ) : (
         <Button asChild variant="outline">
