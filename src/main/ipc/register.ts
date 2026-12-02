@@ -1,5 +1,5 @@
 import { aiSettingsInput, practiceRequestSchema } from '../../shared/ai'
-import type { AiResult } from '../../shared/ai'
+import type { AiResult, PracticeRunResult } from '../../shared/ai'
 import { AiConfigurationStore } from '../services/ai/config'
 import { PracticeAi, practiceError } from '../services/ai/practice'
 import { app, BrowserWindow, clipboard, ipcMain, shell } from 'electron'
@@ -258,12 +258,16 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
     ([id, target, request], { sender }) =>
       aiResult(async () => {
         const senderId = sender.id
+        const result: PracticeRunResult = { total: 0, outcomes: [] }
         const cancel = () => practiceAi.cancel(senderId, request.id)
         sender.once('destroyed', cancel)
         try {
           await practiceAi.run(senderId, id, target, request, (progress) => {
+            result.total = progress.total
+            if (progress.outcome) result.outcomes.push(progress.outcome)
             if (!sender.isDestroyed()) sender.send(aiChannels.progress, progress)
           })
+          return result
         } finally {
           if (!sender.isDestroyed()) sender.removeListener('destroyed', cancel)
         }

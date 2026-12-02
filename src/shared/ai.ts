@@ -78,4 +78,9 @@ export interface PracticeProgress {
   outcome?: PracticeOutcome
 }
 
+export interface PracticeRunResult {
+  total: number
+  outcomes: PracticeOutcome[]
+}
+
 export type AiResult<T> = { ok: true; data: T } | { ok: false; message: string }

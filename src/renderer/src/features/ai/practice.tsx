@@ -1,6 +1,11 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Sparkles } from 'lucide-react'
-import type { PracticeAnswer, PracticeOutcome, PracticeRequest } from '../../../../shared/ai'
+import type {
+  PracticeAnswer,
+  PracticeOutcome,
+  PracticeProgress,
+  PracticeRequest,
+} from '../../../../shared/ai'
 import type { ActivityLocation } from '../../../../shared/learning'
 import { Spinner } from '../../components/loading'
 import { Button } from '../../components/ui/button'
@@ -20,7 +25,10 @@ export function usePracticeAi(
   enabled: boolean,
   apply: (answer: PracticeAnswer) => boolean,
 ) {
-  const active = useRef<{ id: string; slot?: number; cancelled: boolean } | undefined>(undefined)
+  const active = useRef<
+    { id: string; slot?: number; cancelled: boolean; seen: Set<number> } | undefined
+  >(undefined)
+  const receiveProgress = useRef<((progress: PracticeProgress) => void) | undefined>(undefined)
   const [running, setRunning] = useState<{ slot?: number }>()
   const [progress, setProgress] = useState<Progress>()
   const applyAnswer = useEffectEvent((answer: PracticeAnswer) => apply(answer))
@@ -34,9 +42,13 @@ export function usePracticeAi(
 
   useEffect(() => {
     if (!enabled) return
-    const detach = window.moodlePilot.onPracticeAiProgress(({ id, total, outcome }) => {
+    const receive = ({ id, total, outcome }: PracticeProgress) => {
       const job = active.current
       if (!job || job.cancelled || id !== job.id) return
+      if (outcome) {
+        if (job.seen.has(outcome.slot)) return
+        job.seen.add(outcome.slot)
+      }
       let result = outcome
       if (result?.status === 'answered' && !applyAnswer(result.answer)) {
         result = { slot: result.slot, status: 'skipped' }
@@ -55,8 +67,11 @@ export function usePracticeAi(
           ? { ...previous?.outcomes, [result.slot]: result }
           : (previous?.outcomes ?? {}),
       }))
-    })
+    }
+    receiveProgress.current = receive
+    const detach = window.moodlePilot.onPracticeAiProgress(receive)
     return () => {
+      receiveProgress.current = undefined
       detach()
       cancel()
     }
@@ -64,13 +79,18 @@ export function usePracticeAi(
 
   async function start(skipSlots: number[], target?: PracticeRequest['target']) {
     if (!enabled || active.current) return
-    const job = { id: crypto.randomUUID(), slot: target?.slot, cancelled: false }
+    const job = {
+      id: crypto.randomUUID(),
+      slot: target?.slot,
+      cancelled: false,
+      seen: new Set<number>(),
+    }
     active.current = job
     setRunning({ slot: target?.slot })
     setProgress(target ? undefined : { total: 0, outcomes: {}, phase: 'processing' })
     let failed = false
     try {
-      aiData(
+      const result = aiData(
         await window.moodlePilot.runPracticeAi(
           account,
           { courseId, moduleId },
@@ -82,6 +102,8 @@ export function usePracticeAi(
           },
         ),
       )
+      for (const outcome of result.outcomes)
+        receiveProgress.current?.({ id: job.id, total: result.total, outcome })
     } catch (error) {
       failed = true
       if (!job.cancelled && active.current === job)
@@ -126,6 +148,7 @@ export function PracticeProgressPanel({
     0,
   )
   const processing = progress.phase === 'processing'
+  const percent = progress.total ? Math.round((outcomes.length / progress.total) * 100) : 0
   const title = {
     processing: 'AI processing',
     complete: 'AI processing complete',
@@ -134,21 +157,39 @@ export function PracticeProgressPanel({
     failed: 'AI processing failed',
   }[progress.phase]
   return (
-    <div className="quiz-ai-progress">
-      <strong>{title}</strong>
-      <p role="status">
-        {progress.total
-          ? `${outcomes.length} of ${progress.total} questions processed`
-          : 'Checking practice access…'}
-      </p>
+    <div className="quiz-ai-progress" data-phase={progress.phase}>
+      <div className="quiz-ai-progress-heading">
+        <strong role="status">{title}</strong>
+        {progress.total > 0 && <span aria-hidden>{percent}%</span>}
+      </div>
       {progress.total > 0 && (
-        <progress aria-label="AI question progress" max={progress.total} value={outcomes.length} />
+        <div
+          className="quiz-ai-progress-track"
+          role="progressbar"
+          aria-label="AI question progress"
+          aria-valuemin={0}
+          aria-valuemax={progress.total}
+          aria-valuenow={outcomes.length}
+          aria-valuetext={`${outcomes.length} of ${progress.total} questions processed`}
+        >
+          <div
+            className="quiz-ai-progress-fill"
+            style={{ transform: `scaleX(${outcomes.length / progress.total})` }}
+          />
+        </div>
       )}
+      {progress.total > 0 ? (
+        <p>
+          {outcomes.length} of {progress.total} questions processed
+        </p>
+      ) : processing ? (
+        <p>Checking practice access…</p>
+      ) : null}
       {processing ? (
         <Button type="button" variant="outline" onClick={cancel}>
           Cancel AI processing
         </Button>
-      ) : (
+      ) : outcomes.length > 0 ? (
         <p>
           {count('answered')} answered · {count('skipped')} skipped · {count('failed')} failed ·{' '}
           {progress.phase === 'cancelled'
@@ -156,7 +197,7 @@ export function PracticeProgressPanel({
             : count('cancelled')}{' '}
           cancelled{tokens ? ` · ${tokens} tokens` : ''}
         </p>
-      )}
+      ) : null}
     </div>
   )
 }

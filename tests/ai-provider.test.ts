@@ -85,4 +85,31 @@ describe('validated practice answers', () => {
     expect(() => validatePracticeAnswer(question, 'invalid')).toThrow('invalid answer JSON')
     expect(supportsPractice({ ...question, html: '<img alt="figure">' })).toBe(false)
   })
+
+  it('converts JSON numbers and scalar responses for written fields without guessing units', () => {
+    const numeric = {
+      ...question,
+      slot: 18,
+      type: 'numerical',
+      controls: [{ kind: 'text' as const, name: 'q18_answer', label: 'Answer' }],
+    }
+    const written = { ...numeric, slot: 20, type: 'shortanswer' }
+    expect(
+      validatePracticeAnswer(numeric, '{"questionId":18,"type":"numerical","answer":[2048]}'),
+    ).toEqual({ q18_answer: '2048' })
+    expect(
+      validatePracticeAnswer(numeric, '{"questionId":18,"type":"numerical","answer":[0.25]}'),
+    ).toEqual({ q18_answer: '0.25' })
+    expect(
+      validatePracticeAnswer(written, '{"questionId":20,"type":"shortanswer","answer":12}'),
+    ).toEqual({ q18_answer: '12' })
+    for (const invalid of ['"2048 KiB"', 'true', '"12 or 13"', '1e309']) {
+      expect(() =>
+        validatePracticeAnswer(
+          numeric,
+          '{"questionId":18,"type":"numerical","answer":' + invalid + '}',
+        ),
+      ).toThrow()
+    }
+  })
 })

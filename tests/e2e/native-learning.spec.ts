@@ -640,6 +640,7 @@ test('configures 9Router and answers only approved local practice questions', as
   let catalogCalls = 0
   let advertised = true
   let delay = 0
+  let numericalCalls = 0
   let answerBody = ''
   const provider = createServer(async (request, response) => {
     if (request.headers.authorization !== 'Bearer fixture-router-key') {
@@ -692,11 +693,18 @@ test('configures 9Router and answers only approved local practice questions', as
             ? field.options?.find((option) => option.selectable)?.number
             : field.format === 'boolean'
               ? index === 0
-              : input.type === 'numerical'
-                ? '2'
+              : field.format === 'number'
+                ? 0.25
                 : 'Synthetic AI response',
       )
       content = JSON.stringify({ questionId: input.questionId, type: input.type, answer })
+      if (input.type === 'numerical' && !delay && ++numericalCalls === 1) {
+        content = JSON.stringify({
+          questionId: input.questionId,
+          type: input.type,
+          answer: ['0.25 units'],
+        })
+      }
       if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
     }
     response.setHeader('content-type', 'application/json')
@@ -823,19 +831,34 @@ test('configures 9Router and answers only approved local practice questions', as
     await all.click()
     await expect.poll(() => calls).toBeGreaterThan(1)
     await expect(all).toBeDisabled()
+    const progressBar = page.getByRole('progressbar', { name: 'AI question progress' })
+    await expect(progressBar).toBeVisible()
+    await expect(progressBar).toHaveCSS('height', '5px')
     await page.getByRole('button', { name: 'Cancel AI processing' }).click()
     await expect(page.getByText('AI processing cancelled', { exact: true })).toBeVisible()
     delay = 0
+    await app.evaluate(({ BrowserWindow }) => {
+      const contents = BrowserWindow.getAllWindows()[0]!.webContents
+      const send = contents.send.bind(contents)
+      contents.send = (channel, ...args) => {
+        if (channel !== 'ai:progress' || args[0]?.outcome?.slot !== 6) send(channel, ...args)
+      }
+    })
     await all.click()
     await expect(page.getByText('AI processing complete', { exact: true })).toBeVisible({
       timeout: 40_000,
     })
+    await expect(progressBar).toHaveAttribute('aria-valuenow', '6')
+    expect(numericalCalls).toBe(2)
     await expect(first.getByRole('checkbox').first()).toBeChecked()
     await expect(page.getByText('All changes saved')).toBeVisible()
     await page.getByRole('button', { name: 'Next page' }).click()
     await expect(
       page.getByRole('group', { name: 'Question 3', exact: true }).getByRole('textbox'),
     ).toHaveValue('Synthetic AI response')
+    await expect(
+      page.getByRole('group', { name: 'Question 4', exact: true }).getByRole('textbox'),
+    ).toHaveValue('0.25')
     await expect(page.getByRole('button', { name: 'Finish attempt…' })).toBeVisible()
     await page.getByRole('link', { name: 'Courses', exact: true }).click()
     await page.getByRole('link', { name: fixture.courseName }).click()

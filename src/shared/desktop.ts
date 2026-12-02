@@ -5,6 +5,7 @@ import type {
   AiSettingsInput,
   PracticeProgress,
   PracticeRequest,
+  PracticeRunResult,
 } from './ai'
 import type { AssignmentCommand, AssignmentResult } from './assignment-workspace'
 import type { QuizCommand, QuizResult } from './quiz-workspace'
@@ -66,7 +67,7 @@ export interface DesktopApi extends LearningApi {
     account: string,
     location: ActivityLocation,
     request: PracticeRequest,
-  ): Promise<AiResult<void>>
+  ): Promise<AiResult<PracticeRunResult>>
   cancelPracticeAi(requestId: string): Promise<void>
   onPracticeAiProgress(callback: (progress: PracticeProgress) => void): () => void
 
