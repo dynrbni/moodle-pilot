@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { _electron as electron, expect as playwrightExpect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -719,6 +719,14 @@ test('configures 9Router and answers only approved local practice questions', as
       (await ordinary.getAttribute('href'))?.match(/\/activity\/(\d+)/) ?? []
     const [, practiceModule] =
       (await practice.getAttribute('href'))?.match(/\/activity\/(\d+)/) ?? []
+    await practice.click()
+    await page.getByRole('button', { name: 'Start attempt' }).click()
+    const second = page.getByRole('group', { name: 'Question 2', exact: true })
+    const individual = second.getByRole('button', { name: 'AI Answer', exact: true })
+    const all = page.getByRole('button', { name: 'AI Answer All' })
+    await expect(second).toBeVisible()
+    await expect(individual).toHaveCount(0)
+    await expect(all).toHaveCount(0)
     await page.getByRole('link', { name: 'AI Configuration' }).click()
     await page.getByLabel('Base URL').fill(`http://127.0.0.1:${address.port}/v1/v1`)
     await page.locator('#router-key').fill('fixture-router-key')
@@ -733,13 +741,17 @@ test('configures 9Router and answers only approved local practice questions', as
     await expect(selector.locator('option[value="other/hidden"]')).toHaveCount(0)
     await page.getByRole('button', { name: 'Test connection' }).click()
     await expect(page.getByText('Selected model verified.')).toBeVisible()
-    await page.getByLabel('Enable authorized practice automation').check()
     await page.getByRole('button', { name: 'Save configuration' }).click()
     await expect(page.getByText('AI configuration saved.')).toBeVisible()
     await expect(page.locator('#router-key')).toHaveValue('')
     const stored = readFileSync(`${profile}/ai-configuration.json`, 'utf8')
     expect(stored).not.toContain('fixture-router-key')
-    expect(JSON.parse(stored).encryptedKey).toBeTruthy()
+    const saved = JSON.parse(stored)
+    expect(saved.encryptedKey).toBeTruthy()
+    writeFileSync(
+      `${profile}/ai-configuration.json`,
+      JSON.stringify({ ...saved, practiceEnabled: false }),
+    )
     await page.reload()
     await expect(selector).toHaveValue('fixture/model')
     await expect(page.getByText(/2 discovered/)).toBeVisible()
@@ -769,11 +781,11 @@ test('configures 9Router and answers only approved local practice questions', as
         { courseId: Number(fixture.course), moduleId: Number(practiceModule) },
       ),
     ).toBe(true)
-    await page.getByRole('button', { name: 'Start attempt' }).click()
+    await page.getByRole('button', { name: 'Resume attempt' }).click()
     const first = page.getByRole('group', { name: 'Question 1', exact: true })
-    const second = page.getByRole('group', { name: 'Question 2', exact: true })
+    await expect(all).toBeEnabled()
     await first.getByRole('checkbox').first().check()
-    await second.getByRole('button', { name: 'AI Answer', exact: true }).click()
+    await individual.click()
     await expect(second.getByRole('radio').first()).toBeChecked()
     await expect(page.getByText('All changes saved')).toBeVisible()
     expect(answerBody).not.toMatch(/wstoken|fixture-router-key|username|Synthetic diagram/)
@@ -806,7 +818,6 @@ test('configures 9Router and answers only approved local practice questions', as
       },
     )
     expect(safety).toBe(true)
-    const all = page.getByRole('button', { name: 'AI Answer All' })
     delay = 2400
     await all.click()
     await expect.poll(() => calls).toBeGreaterThan(1)
@@ -825,6 +836,16 @@ test('configures 9Router and answers only approved local practice questions', as
       page.getByRole('group', { name: 'Question 3', exact: true }).getByRole('textbox'),
     ).toHaveValue('Synthetic AI response')
     await expect(page.getByRole('button', { name: 'Finish attempt…' })).toBeVisible()
+    await page.getByRole('link', { name: 'Courses', exact: true }).click()
+    await page.getByRole('link', { name: fixture.courseName }).click()
+    await ordinary.click()
+    await page.getByRole('button', { name: 'Start attempt' }).click()
+    await page.getByRole('button', { name: 'Confirm start' }).click()
+    await expect(all).toBeDisabled()
+    await expect(page.getByText('AI Answer is unavailable during timed quizzes.')).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'AI Answer', exact: true }).first(),
+    ).toBeDisabled()
   } finally {
     await app.close()
     provider.closeAllConnections()

@@ -16,6 +16,7 @@ import {
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import type { MoodleErrorCode } from '../../../../shared/accounts'
+import { isAiConfigured } from '../../../../shared/ai'
 import { moodleMessages } from '../accounts/accounts'
 import { maxUploadBytes } from '../../../../shared/learning'
 import type { ActivityLocation, LearningFile } from '../../../../shared/learning'
@@ -791,16 +792,12 @@ function AttemptWorkspace({
     queryClient.setQueryData(draftKey, next)
   }
 
-  const configuration = useAiConfiguration(info.practiceEligible)
-  const practiceEnabled = Boolean(
-    info.practiceEligible &&
-    configuration.data?.practiceEnabled &&
-    configuration.data.hasKey &&
-    configuration.data.model &&
-    !paused &&
-    !summaryOnly &&
-    !expired,
-  )
+  const configuration = useAiConfiguration()
+  const showAiControls = isAiConfigured(configuration.data) && !paused && !summaryOnly && !expired
+  const practiceEnabled = showAiControls && info.practiceEligible
+  const practiceUnavailable = info.limit
+    ? 'AI Answer is unavailable during timed quizzes.'
+    : 'AI Answer is available for approved, unrestricted practice quizzes.'
   const touchedDuringAi = useRef(new Set<number>())
   const ai = usePracticeAi(account, location, attempt.id, practiceEnabled, (answer) => {
     const edits = currentEdits()
@@ -1147,14 +1144,18 @@ function AttemptWorkspace({
                 openFile={openFile}
                 change={(value) => change(question, value)}
                 aiAction={
-                  practiceEnabled &&
+                  showAiControls &&
                   aiQuestionTypes.has(question.type) &&
                   !question.unsupported &&
                   question.controls.length > 0 &&
                   !/<(?:img|video|audio|svg)\b/i.test(question.html) ? (
                     <AiAnswerButton
                       running={ai.running?.slot === question.slot}
-                      disabled={Boolean(ai.running) || answered(question, dirty[question.slot])}
+                      disabled={
+                        !practiceEnabled ||
+                        Boolean(ai.running) ||
+                        answered(question, dirty[question.slot])
+                      }
                       onClick={() => startAi({ page: page.page, slot: question.slot })}
                     />
                   ) : undefined
@@ -1210,14 +1211,15 @@ function AttemptWorkspace({
                 >
                   Finish attempt… <ArrowRight size={14} aria-hidden />
                 </Button>
-                {practiceEnabled && (
+                {showAiControls && (
                   <>
                     <AiAnswerButton
                       all
                       running={Boolean(ai.running && ai.running.slot === undefined)}
-                      disabled={Boolean(ai.running) || busy || !online}
+                      disabled={!practiceEnabled || Boolean(ai.running) || busy || !online}
                       onClick={() => startAi()}
                     />
+                    {!practiceEnabled && <p>{practiceUnavailable}</p>}
                     {ai.progress && (
                       <PracticeProgressPanel progress={ai.progress} cancel={ai.cancel} />
                     )}

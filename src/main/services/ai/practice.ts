@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { ActivityLocation } from '../../../shared/learning'
 import type { NativeQuestion } from '../../../shared/quiz-workspace'
+import { isAiConfigured } from '../../../shared/ai'
 import type {
   PracticeAnswer,
   PracticeOutcome,
@@ -180,8 +181,8 @@ export class PracticeAi {
     publish: (progress: PracticeProgress) => void,
   ) {
     const revision = this.settings.revision
-    if (!this.settings.get().practiceEnabled)
-      throw new AiError('Enable AI practice automation in AI Configuration.')
+    if (!isAiConfigured(this.settings.get()))
+      throw new AiError('Save an API key and model in AI Configuration.')
     const key = [sender, account, location.courseId, location.moduleId, request.attemptId].join(':')
     if (this.jobs.has(key)) throw new AiError('AI is already processing this attempt.')
     const controller = new AbortController()

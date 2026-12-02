@@ -12,7 +12,6 @@ export const aiSettingsSchema = z
     concurrency: z.int().min(1).max(5),
     questionLimit: z.int().min(1).max(100).default(50),
     outputTokens: z.int().min(64).max(4096).optional(),
-    practiceEnabled: z.boolean(),
   })
   .strict()
 
@@ -38,7 +37,10 @@ export const defaultAiSettings: AiSettings = {
   timeoutSeconds: 30,
   concurrency: 2,
   questionLimit: 50,
-  practiceEnabled: false,
+}
+
+export function isAiConfigured(configuration?: AiConfiguration) {
+  return Boolean(configuration?.hasKey && configuration.model.trim())
 }
 
 export const practiceRequestSchema = z

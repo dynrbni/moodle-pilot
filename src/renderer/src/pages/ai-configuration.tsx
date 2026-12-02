@@ -390,21 +390,15 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
             }
           />
         </label>
-        <label className="setting-row">
+        <div className="setting-row">
           <span>
-            Enable authorized practice automation
+            AI Answer
             <small>
-              Approved, ungraded Moodle practice only. Question text is sent to the configured
-              gateway.
+              Save an API key and model to use AI Answer in approved Moodle practice. Using AI
+              Answer sends question text to the configured gateway.
             </small>
           </span>
-          <input
-            className="toggle"
-            type="checkbox"
-            checked={draft.practiceEnabled}
-            onChange={(event) => update('practiceEnabled', event.target.checked)}
-          />
-        </label>
+        </div>
       </section>
       <div className="ai-config-actions ai-config-footer">
         <Button

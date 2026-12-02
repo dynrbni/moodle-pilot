@@ -8,7 +8,7 @@ Fast and Balanced vary the final answer instructions. Deep requires advertised r
 
 ## Authorized Moodle practice
 
-Enable authorized practice automation in AI Configuration. Only unrestricted, untimed, ungraded quizzes with a current Moodle-approved attempt qualify. Generated answers use the existing draft and autosave flow. Submission is manual.
+Save an API key and model in AI Configuration to show AI Answer. Only unrestricted, untimed, ungraded quizzes with a current Moodle-approved attempt qualify. Generated answers use the existing draft and autosave flow. Submission is manual.
 
 On a loopback test Moodle instance, the teacher can mark a fixture by prefixing the activity name with `MoodlePilot AI Practice: `. The Moodle connection can use any loopback port or installation path.
 

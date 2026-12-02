@@ -7,7 +7,7 @@ import type { AiCatalog, AiSettingsInput } from '../../../shared/ai'
 import { readLocalFile, writeLocalFile } from '../../local-file'
 import { AiError, providerUrl, RouterProvider } from './provider'
 
-const storedSchema = aiSettingsSchema.extend({ encryptedKey: z.string().optional() })
+const storedSchema = aiSettingsSchema.extend({ encryptedKey: z.string().optional() }).strip()
 const catalogMaxAge = 300_000
 
 export class AiConfigurationStore {

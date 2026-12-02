@@ -8,11 +8,10 @@ export function aiData<T>(result: AiResult<T>): T {
   return result.data
 }
 
-export function useAiConfiguration(enabled = true) {
+export function useAiConfiguration() {
   return useQuery({
     queryKey: aiConfigurationKey,
     queryFn: async () => aiData(await window.moodlePilot.getAiConfiguration()),
-    enabled,
     retry: false,
     staleTime: Infinity,
   })
