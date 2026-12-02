@@ -55,6 +55,7 @@ export const quizCommand = z.discriminatedUnion('kind', [
     .strict(),
   z.object({ kind: z.literal('summary'), ...attempt }).strict(),
   z.object({ kind: z.literal('submit'), ...attempt }).strict(),
+  z.object({ kind: z.literal('review-access') }).strict(),
   z.object({ kind: z.literal('review'), attemptId: id }).strict(),
 ])
 
@@ -95,7 +96,7 @@ export interface QuizDetails {
   practiceEligible: boolean
   canResume: boolean
   autosaveSeconds: number
-  attempts: (NativeAttempt & { reviewStatus: QuizReviewStatus })[]
+  attempts: (NativeAttempt & { reviewStatus: QuizReviewStatus | 'pending' })[]
 }
 
 export interface QuestionOption {
@@ -177,6 +178,7 @@ export interface QuizResponses {
   save: QuizPage
   summary: QuizSummary
   submit: NativeAttempt
+  'review-access': Record<number, QuizReviewStatus>
   review: QuizReview
 }
 

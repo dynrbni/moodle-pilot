@@ -324,10 +324,12 @@ export class NativeQuizzes {
     isFullscreen: () => Promise<boolean>,
   ) {
     const lock = `${account}:${location.courseId}:${location.moduleId}`
-    const exclusive = command.kind !== 'details' && command.kind !== 'review'
+    const exclusive = !['details', 'review-access', 'review'].includes(command.kind)
     if (exclusive && this.busy.has(lock)) throw new MoodleError('conflict')
     if (exclusive) this.busy.add(lock)
-    const deadline = ['details', 'page', 'summary', 'review'].includes(command.kind)
+    const deadline = ['details', 'page', 'summary', 'review-access', 'review'].includes(
+      command.kind,
+    )
       ? AbortSignal.timeout(45_000)
       : undefined
     try {
@@ -425,33 +427,31 @@ export class NativeQuizzes {
     const getReview = (attemptId: number, page: '0' | '-1') =>
       call('mod_quiz_get_attempt_review', { attemptid: String(attemptId), page }, reviewSchema)
 
+    if (command.kind === 'review-access') {
+      const statuses: Record<number, QuizReviewStatus> = {}
+      const finished = attempts.filter(({ state }) => state === 'finished').reverse()
+      for (let index = 0; canReview && index < finished.length; index += 4) {
+        await Promise.all(
+          finished.slice(index, index + 4).map(async ({ id }) => {
+            try {
+              await getReview(id, '0')
+              statuses[id] = 'allowed'
+            } catch (error) {
+              if (!(error instanceof MoodleError) || ['expired', 'cancelled'].includes(error.code))
+                throw error
+              statuses[id] = error.code === 'denied' ? 'denied' : 'unavailable'
+            }
+          }),
+        )
+      }
+      return statuses
+    }
+
     if (command.kind === 'details') {
-      const [limits, reviewStatuses, practiceAllowed] = await Promise.all([
+      const [limits, practiceAllowed] = await Promise.all([
         !securityIssue && account.capabilities.includes('mod_quiz_get_attempt_access_information')
           ? checkAccess(unfinished?.id)
           : undefined,
-        (async () => {
-          const statuses = new Map<number, QuizReviewStatus>()
-          const finished = attempts.filter(({ state }) => state === 'finished')
-          for (let index = 0; canReview && index < finished.length; index += 4) {
-            await Promise.all(
-              finished.slice(index, index + 4).map(async ({ id }) => {
-                try {
-                  await getReview(id, '0')
-                  statuses.set(id, 'allowed')
-                } catch (error) {
-                  if (
-                    !(error instanceof MoodleError) ||
-                    ['expired', 'cancelled'].includes(error.code)
-                  )
-                    throw error
-                  statuses.set(id, error.code === 'denied' ? 'denied' : 'unavailable')
-                }
-              }),
-            )
-          }
-          return statuses
-        })(),
         isAuthorizedPractice(context, location, quiz, access),
       ])
       const issue =
@@ -487,8 +487,11 @@ export class NativeQuizzes {
         attempts: attempts.map((attempt) => ({
           ...normalizeAttempt(attempt),
           reviewStatus:
-            reviewStatuses.get(attempt.id) ??
-            (reviewCapability === false ? 'denied' : 'unavailable'),
+            canReview && attempt.state === 'finished'
+              ? 'pending'
+              : reviewCapability === false
+                ? 'denied'
+                : 'unavailable',
           grade:
             attempt.state === 'finished' &&
             attempt.sumgrades !== undefined &&

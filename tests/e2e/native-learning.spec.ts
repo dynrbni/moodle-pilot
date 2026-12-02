@@ -257,6 +257,35 @@ test('formats essay answers in place and preserves formatting in Moodle', async 
     await page.getByRole('button', { name: 'Finish attempt…' }).click()
     await page.getByRole('button', { name: 'Submit attempt…' }).click()
     await page.getByRole('button', { name: 'Confirm quiz submission' }).click()
+    await expect(page.getByText(/Moodle confirmed submission/)).toBeVisible()
+    await app.evaluate(() => {
+      const fetchFromMoodle = globalThis.fetch
+      const release = new Promise<void>((resolve) =>
+        process.once('release-quiz-review-test', resolve),
+      )
+      globalThis.fetch = async (input, init) => {
+        const body = init?.body
+        if (
+          body instanceof URLSearchParams &&
+          body.get('wsfunction') === 'mod_quiz_get_attempt_review' &&
+          body.get('page') === '0'
+        ) {
+          await release
+        }
+        return fetchFromMoodle(input, init)
+      }
+    })
+    await page.reload()
+    try {
+      await expect(page.getByRole('heading', { name: 'Your attempts' })).toBeVisible()
+      await expect(page.getByText('Checking review access…')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Review attempt 1', exact: true })).toHaveCount(
+        0,
+      )
+      await expect(page.getByRole('button', { name: 'Refresh quiz status' })).toHaveCount(0)
+    } finally {
+      await app.evaluate(() => process.emit('release-quiz-review-test'))
+    }
     await page.getByRole('button', { name: 'Review attempt 1', exact: true }).click()
     await page.locator('.quiz-review-question summary').click()
     await expect(page.locator('i, em').filter({ hasText: 'Bold phrase' })).toBeVisible()

@@ -28,6 +28,7 @@ import type {
   QuizPage,
   QuizResponses,
   QuizReview,
+  QuizReviewStatus,
   QuizSummary,
 } from '../../../../shared/quiz-workspace'
 import { Button } from '../../components/ui/button'
@@ -219,13 +220,17 @@ function QuizWorkspaceContent({
     },
     [account, courseId, moduleId],
   )
+  const queryClient = useQueryClient()
+  const detailsKey = ['native-quiz', account, courseId, moduleId] as const
   const details = useQuery({
-    queryKey: ['native-quiz', account, courseId, moduleId],
+    queryKey: detailsKey,
     queryFn: () => run({ kind: 'details' }),
     retry: false,
     networkMode: 'always',
-    gcTime: 0,
-    refetchOnWindowFocus: false,
+    gcTime: 60_000,
+    staleTime: 10_000,
+    refetchOnMount: 'always',
+    refetchOnReconnect: 'always',
   })
   const security = details.data?.security.browser
   const securityIssue =
@@ -239,10 +244,23 @@ function QuizWorkspaceContent({
   const [action, setAction] = useState<'start' | 'review'>()
   const busy = action !== undefined
   const [confirmStart, setConfirmStart] = useState<number>()
-  const [deniedReviews, setDeniedReviews] = useState<number[]>([])
   const actionInFlight = useRef(false)
   const [search] = useSearchParams()
   const [deadlineResumeDismissed, setDeadlineResumeDismissed] = useState(false)
+  const reviewIds = details.data?.attempts
+    .filter(({ reviewStatus }) => reviewStatus === 'pending')
+    .map(({ id }) => id)
+  const reviewKey = [...detailsKey, 'review-access', reviewIds] as const
+  const reviewAccess = useQuery({
+    queryKey: reviewKey,
+    queryFn: () => run({ kind: 'review-access' }),
+    enabled: !attempt && !review && Boolean(reviewIds?.length),
+    gcTime: 60_000,
+    staleTime: 10_000,
+    refetchOnMount: 'always',
+    refetchOnReconnect: 'always',
+    retry: false,
+  })
   const perform = async (kind: 'start' | 'review', action: () => Promise<void>) => {
     if (actionInFlight.current) return
     actionInFlight.current = true
@@ -332,7 +350,25 @@ function QuizWorkspaceContent({
             setDeadlineResumeDismissed(true)
             setAttempt(undefined)
             setPassword('')
-            if (final) notify('success', `Moodle confirmed submission of attempt ${final.number}.`)
+            if (final) {
+              queryClient.setQueryData<QuizDetails>(
+                detailsKey,
+                (previous) =>
+                  previous && {
+                    ...previous,
+                    canStart: false,
+                    canResume: false,
+                    attempts: [
+                      ...previous.attempts.filter(({ id }) => id !== final.id),
+                      {
+                        ...final,
+                        reviewStatus: 'pending',
+                      },
+                    ],
+                  },
+              )
+              notify('success', `Moodle confirmed submission of attempt ${final.number}.`)
+            }
             void details.refetch()
           }}
         />
@@ -445,10 +481,10 @@ function QuizWorkspaceContent({
         {info.attempts.length ? (
           <ul className="group-list">
             {info.attempts.map((item) => {
-              const reviewStatus = deniedReviews.includes(item.id)
-                ? 'denied'
-                : details.isRefetchError
-                  ? 'unavailable'
+              const reviewStatus =
+                item.reviewStatus === 'pending'
+                  ? (reviewAccess.data?.[item.id] ??
+                    (reviewAccess.isFetching || reviewAccess.isPending ? 'pending' : 'unavailable'))
                   : item.reviewStatus
               return (
                 <li className="quiz-attempt-overview" key={item.id}>
@@ -488,7 +524,7 @@ function QuizWorkspaceContent({
                       {reviewStatus === 'allowed' ? (
                         <Button
                           type="button"
-                          disabled={busy || details.isFetching}
+                          disabled={busy}
                           onClick={() =>
                             void perform('review', async () => {
                               try {
@@ -498,7 +534,10 @@ function QuizWorkspaceContent({
                                   error instanceof QuizRequestError &&
                                   ['denied', 'unsupported'].includes(error.code)
                                 ) {
-                                  setDeniedReviews((previous) => [...previous, item.id])
+                                  queryClient.setQueryData<Record<number, QuizReviewStatus>>(
+                                    reviewKey,
+                                    (previous) => ({ ...previous, [item.id]: 'denied' }),
+                                  )
                                   notify(
                                     'warning',
                                     'Moodle does not currently allow review of this attempt.',
@@ -514,7 +553,9 @@ function QuizWorkspaceContent({
                         <small className="muted">
                           {reviewStatus === 'denied'
                             ? 'Review is not permitted.'
-                            : 'Review access could not be verified. Refresh quiz status to try again.'}
+                            : reviewStatus === 'pending'
+                              ? 'Checking review access…'
+                              : 'Review access is currently unavailable.'}
                         </small>
                       )}
                     </div>
@@ -595,34 +636,19 @@ function QuizWorkspaceContent({
         </section>
       )}
       {details.isRefetchError && <ErrorToast message={details.error.message} />}
-      <div className="learning-toolbar">
+      {!info.canStart && !info.canResume && (!secureWindow || info.attemptIssue) && (
         <Button
           type="button"
           variant="outline"
-          disabled={busy}
-          loading={details.isFetching}
-          onClick={async () => {
-            setConfirmStart(undefined)
-            const result = await details.refetch()
-            if (result.isSuccess) setDeniedReviews([])
+          onClick={() => {
+            void window.moodlePilot
+              .openQuizInBrowser(account, moduleId)
+              .catch(() => notify('error', 'Could not open the quiz in Moodle.'))
           }}
         >
-          Refresh quiz status
+          Open in Moodle
         </Button>
-        {!info.canStart && !info.canResume && (!secureWindow || info.attemptIssue) && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              void window.moodlePilot
-                .openQuizInBrowser(account, moduleId)
-                .catch(() => notify('error', 'Could not open the quiz in Moodle.'))
-            }}
-          >
-            Open in Moodle
-          </Button>
-        )}
-      </div>
+      )}
     </section>
   )
 }
