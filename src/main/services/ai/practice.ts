@@ -39,7 +39,7 @@ export function practiceError(error: unknown) {
     if (error.code === 'expired') return 'Your Moodle session expired. Sign in again.'
     if (error.code === 'network' || error.code === 'timeout')
       return 'Could not verify practice access with Moodle.'
-    if (error.code === 'denied') return 'AI is available only in approved local practice attempts.'
+    if (error.code === 'denied') return 'AI is available only in approved Moodle practice attempts.'
     if (error.code === 'unsupported') return 'No supported practice questions are available.'
   }
   return 'MoodlePilot could not complete the AI request.'
@@ -179,8 +179,8 @@ export class PracticeAi {
     request: PracticeRequest,
     publish: (progress: PracticeProgress) => void,
   ) {
-    const settings = this.settings.get()
-    if (!settings.practiceEnabled)
+    const revision = this.settings.revision
+    if (!this.settings.get().practiceEnabled)
       throw new AiError('Enable AI practice automation in AI Configuration.')
     const key = [sender, account, location.courseId, location.moduleId, request.attemptId].join(':')
     if (this.jobs.has(key)) throw new AiError('AI is already processing this attempt.')
@@ -193,6 +193,13 @@ export class PracticeAi {
         request,
         controller.signal,
         async (questions, context, revalidate) => {
+          const check = () => {
+            context.check()
+            if (this.settings.revision !== revision)
+              throw new AiError('AI configuration changed. Start a new request.')
+          }
+          check()
+          const settings = this.settings.get()
           const provider = this.settings.provider()
           const skip = new Set(request.skipSlots)
           const total = questions.length
@@ -216,23 +223,21 @@ export class PracticeAi {
             return allowed
           })
           if (!eligible.length) return
-          if (settings.reasoning === 'deep') {
-            const model = (await provider.models(context.signal)).find(
-              ({ id }) => id === settings.model,
+          const catalog = await this.settings.catalog()
+          check()
+          const model = catalog.models.find(({ id }) => id === settings.model)
+          if (!model) throw new AiError('The selected 9Router model is unavailable.')
+          if (settings.reasoning === 'deep' && !model.reasoning)
+            throw new AiError(
+              'Deep mode requires a model that advertises reasoning support in 9Router.',
             )
-            if (!model || !(model.capabilities?.reasoning ?? model.reasoning))
-              throw new AiError(
-                'Deep mode requires a model that advertises reasoning support in 9Router.',
-              )
-          }
           const selected = eligible.slice(0, settings.questionLimit)
           for (const { question } of eligible.slice(settings.questionLimit))
             report({ slot: question.slot, status: 'skipped' })
+          await revalidate()
           let throttled = false
           for (let index = 0; index < selected.length; index += settings.concurrency) {
-            context.check()
-            if (!this.settings.get().practiceEnabled)
-              throw new AiError('AI practice automation was disabled.')
+            check()
             const batch = selected.slice(index, index + settings.concurrency)
             const outcomes = await Promise.all(
               batch.map(async ({ page, question }): Promise<PracticeOutcome> => {
@@ -253,6 +258,7 @@ export class PracticeAi {
               }),
             )
             await revalidate()
+            check()
             for (const outcome of outcomes) report(outcome)
             if (throttled) {
               for (const { question } of selected.slice(index + settings.concurrency))

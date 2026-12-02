@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Eye, EyeOff } from 'lucide-react'
-import { useState } from 'react'
-import type { AiConfiguration, AiModel, AiSettings } from '../../../shared/ai'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import type { AiCatalog, AiConfiguration, AiModel, AiSettings } from '../../../shared/ai'
 import { aiSettingsInput, aiSettingsSchema } from '../../../shared/ai'
 import { ErrorToast } from '../components/error-toast'
 import { PageSkeleton, Skeleton } from '../components/loading'
@@ -36,9 +36,13 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
   const [hasKey, setHasKey] = useState(initial.hasKey)
   const [key, setKey] = useState('')
   const [revealed, reveal] = useState(false)
-  const [models, setModels] = useState<AiModel[]>([])
+  const [savedUrl, setSavedUrl] = useState(initial.baseUrl)
+  const [catalog, setCatalog] = useState<AiCatalog>()
+  const [search, setSearch] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshId = useRef(0)
   const [modelIssue, setModelIssue] = useState<string>()
-  const [action, setAction] = useState<'save' | 'test' | 'models' | 'reset' | 'remove'>()
+  const [action, setAction] = useState<'save' | 'test' | 'reset' | 'remove'>()
 
   function update<K extends keyof AiSettings>(field: K, value: AiSettings[K]) {
     setDraft((previous) => ({ ...previous, [field]: value }))
@@ -48,35 +52,96 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
     const { hasKey, ...settings } = configuration
     setDraft(settings)
     setHasKey(hasKey)
+    setSavedUrl(settings.baseUrl)
     setKey('')
     reveal(false)
     cache.setQueryData(aiConfigurationKey, configuration)
   }
+
+  function clearModels() {
+    refreshId.current++
+    if (refreshing) void window.moodlePilot.cancelAiModels()
+    setCatalog(undefined)
+    setModelIssue(undefined)
+    setRefreshing(false)
+    setSearch('')
+  }
+
+  function inputFor(kind?: 'remove') {
+    const input = aiSettingsInput.safeParse({
+      ...draft,
+      key: kind === 'remove' ? null : key || undefined,
+    })
+    if (!input.success) throw new Error('Check the AI configuration fields.')
+    return input.data
+  }
+
+  async function refresh(force = false) {
+    const id = ++refreshId.current
+    setRefreshing(true)
+    setModelIssue(undefined)
+    try {
+      const result = aiData(await window.moodlePilot.getAiModels(inputFor(), force))
+      if (id === refreshId.current) setCatalog(result)
+    } catch (error) {
+      if (id === refreshId.current) {
+        const message = error instanceof Error ? error.message : 'Could not load models.'
+        setModelIssue(message)
+        notify('error', message)
+      }
+    } finally {
+      if (id === refreshId.current) setRefreshing(false)
+    }
+  }
+
+  const autoRefresh = useEffectEvent(() => void refresh())
+  useEffect(
+    () => () => {
+      refreshId.current++
+    },
+    [],
+  )
+  const savedCredential = hasKey && draft.baseUrl.trim() === savedUrl
+  const canDiscover = Boolean(key.trim() || savedCredential)
+  useEffect(() => {
+    if (!canDiscover) return
+    const timer = window.setTimeout(() => autoRefresh(), key ? 450 : 0)
+    return () => window.clearTimeout(timer)
+  }, [canDiscover, draft.baseUrl, key])
 
   async function run(kind: NonNullable<typeof action>) {
     if (action) return
     setAction(kind)
     try {
       if (kind === 'reset') {
-        accept(aiData(await window.moodlePilot.resetAiConfiguration()))
-        setModels([])
-        setModelIssue(undefined)
+        const configuration = aiData(await window.moodlePilot.resetAiConfiguration())
+        clearModels()
+        accept(configuration)
         notify('success', 'AI configuration reset.')
         return
       }
-      const input = aiSettingsInput.safeParse({
-        ...draft,
-        key: kind === 'remove' ? null : key || undefined,
-      })
-      if (!input.success) throw new Error('Check the AI configuration fields.')
-      if (kind === 'models') {
-        setModels(aiData(await window.moodlePilot.getAiModels(input.data)))
-        setModelIssue(undefined)
-      } else if (kind === 'test') {
-        aiData(await window.moodlePilot.testAiConnection(input.data))
-        notify('success', '9Router connection verified.')
+      const input = inputFor(kind === 'remove' ? kind : undefined)
+      if (kind === 'test') {
+        const id = ++refreshId.current
+        setRefreshing(true)
+        try {
+          const discovered = aiData(await window.moodlePilot.getAiModels(input, true))
+          if (id !== refreshId.current) return
+          setCatalog(discovered)
+          setModelIssue(undefined)
+          const verified = aiData(await window.moodlePilot.testAiConnection(input))
+          if (id === refreshId.current) setCatalog(verified)
+          notify('success', input.model ? 'Selected model verified.' : '9Router catalog reachable.')
+        } catch (error) {
+          if (id === refreshId.current && error instanceof Error) setModelIssue(error.message)
+          throw error
+        } finally {
+          if (id === refreshId.current) setRefreshing(false)
+        }
       } else {
-        accept(aiData(await window.moodlePilot.saveAiConfiguration(input.data)))
+        const configuration = aiData(await window.moodlePilot.saveAiConfiguration(input))
+        if (kind === 'remove' || !configuration.hasKey) clearModels()
+        accept(configuration)
         notify(
           'success',
           kind === 'remove' ? '9Router API key removed.' : 'AI configuration saved.',
@@ -84,15 +149,33 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not update AI configuration.'
-      if (kind === 'models') setModelIssue(message)
       notify('error', message)
     } finally {
       setAction(undefined)
     }
   }
 
-  const unavailable =
-    models.length > 0 && draft.model && !models.some(({ id }) => id === draft.model)
+  const unavailable = Boolean(
+    catalog && draft.model && !catalog.models.some(({ id }) => id === draft.model),
+  )
+  const modelGroups = new Map<string, AiModel[]>()
+  const filter = search.trim().toLowerCase()
+  for (const model of catalog?.models ?? []) {
+    if (
+      ![model.name, model.id, model.provider ?? ''].some((text) =>
+        text.toLowerCase().includes(filter),
+      )
+    )
+      continue
+    const group = model.provider ?? 'Other models'
+    const models = modelGroups.get(group)
+    if (models) models.push(model)
+    else modelGroups.set(group, [model])
+  }
+  const matchingSelection = [...modelGroups.values()].some((models) =>
+    models.some(({ id }) => id === draft.model),
+  )
+  const selection = catalog?.models.find(({ id }) => id === draft.model)
   return (
     <form
       onSubmit={(event) => {
@@ -114,16 +197,16 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
             type="url"
             required
             value={draft.baseUrl}
+            disabled={Boolean(action)}
             onChange={(event) => {
               update('baseUrl', event.target.value)
-              setModels([])
-              setModelIssue(undefined)
+              clearModels()
             }}
           />
         </label>
         <div className="setting-row">
           <label htmlFor="router-key">
-            API key<small>{hasKey ? 'Configured' : 'Unconfigured'}</small>
+            API key<small>{savedCredential ? 'Configured' : 'Unconfigured'}</small>
           </label>
           <div className="ai-config-actions">
             <input
@@ -133,7 +216,11 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
               autoComplete="off"
               placeholder={hasKey ? 'Enter replacement key' : 'Enter API key'}
               value={key}
-              onChange={(event) => setKey(event.target.value)}
+              disabled={Boolean(action)}
+              onChange={(event) => {
+                clearModels()
+                setKey(event.target.value)
+              }}
             />
             <Button
               variant="outline"
@@ -160,37 +247,78 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
         </div>
         <div className="setting-row">
           <label htmlFor="router-model">
-            Model identifier
-            {unavailable && (
-              <small>
-                Model is absent from the current catalog. Test the connection to verify it.
+            Model
+            {catalog && (
+              <small aria-live="polite">
+                {catalog.models.length} discovered ·{' '}
+                {catalog.cached || modelIssue ? 'Cached' : 'Refreshed'}
               </small>
             )}
+            {unavailable && <small>Selected model unavailable. Choose another model.</small>}
             {modelIssue && <small>{modelIssue}</small>}
           </label>
-          <div className="ai-config-actions">
-            {action === 'models' ? (
-              <Skeleton width="160px" size="control" />
+          <div className="ai-model-controls">
+            {refreshing && !catalog ? (
+              <Skeleton width="100%" size="control" />
             ) : (
-              <input
-                id="router-model"
-                className="learning-field"
-                list="router-models"
-                value={draft.model}
-                onChange={(event) => update('model', event.target.value)}
-              />
+              <>
+                <input
+                  className="learning-field"
+                  type="search"
+                  aria-label="Search models"
+                  placeholder="Search models"
+                  value={search}
+                  disabled={!catalog?.models.length}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+                <select
+                  className="learning-field"
+                  id="router-model"
+                  value={draft.model}
+                  disabled={Boolean(action) || !catalog?.models.length}
+                  onChange={(event) => update('model', event.target.value)}
+                >
+                  <option value="" disabled>
+                    Select a model
+                  </option>
+                  {draft.model && !matchingSelection && (
+                    <option value={draft.model} disabled={unavailable}>
+                      {selection?.name ?? draft.model}
+                    </option>
+                  )}
+                  {[...modelGroups].map(([group, models]) => (
+                    <optgroup key={group} label={group}>
+                      {models.map((model) => (
+                        <option key={model.id} value={model.id}>
+                          {model.name === model.id ? model.id : model.name + ' · ' + model.id}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </>
             )}
-            <datalist id="router-models">
-              {models.map(({ id, reasoning }) => (
-                <option key={id} value={id} label={reasoning ? 'Reasoning available' : undefined} />
-              ))}
-            </datalist>
+            {catalog && catalog.models.length === 0 && (
+              <small>
+                No models available. Enable providers or models in 9Router, then refresh.
+              </small>
+            )}
+            {filter && catalog?.models.length && !modelGroups.size ? (
+              <small>No matching models.</small>
+            ) : null}
+            {selection && (
+              <small>
+                {catalog?.verifiedModel === selection.id
+                  ? 'Connection test passed for this model.'
+                  : 'Advertised by 9Router. Run a connection test to verify this model.'}
+              </small>
+            )}
             <Button
               variant="outline"
               type="button"
-              disabled={Boolean(action)}
-              loading={action === 'models'}
-              onClick={() => void run('models')}
+              disabled={!canDiscover || Boolean(action) || refreshing}
+              loading={refreshing}
+              onClick={() => void refresh(true)}
             >
               Refresh models
             </Button>
@@ -266,8 +394,8 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
           <span>
             Enable authorized practice automation
             <small>
-              Approved, ungraded local Moodle quizzes only. Question text is sent to the configured
-              provider.
+              Approved, ungraded Moodle practice only. Question text is sent to the configured
+              gateway.
             </small>
           </span>
           <input
@@ -279,13 +407,17 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
         </label>
       </section>
       <div className="ai-config-actions ai-config-footer">
-        <Button type="submit" disabled={Boolean(action)} loading={action === 'save'}>
+        <Button
+          type="submit"
+          disabled={Boolean(action) || (unavailable && !key)}
+          loading={action === 'save'}
+        >
           Save configuration
         </Button>
         <Button
           type="button"
           variant="outline"
-          disabled={Boolean(action)}
+          disabled={!canDiscover || Boolean(action)}
           loading={action === 'test'}
           onClick={() => void run('test')}
         >

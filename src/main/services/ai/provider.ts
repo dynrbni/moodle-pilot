@@ -1,6 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
-import type { AiSettings } from '../../../shared/ai'
+import type { AiModel, AiSettings } from '../../../shared/ai'
 
 export class AiError extends Error {
   constructor(
@@ -15,8 +15,18 @@ const catalog = z.object({
   data: z
     .array(
       z.object({
-        id: z.string().min(1).max(256),
-        reasoning: z.boolean().optional(),
+        id: z
+          .string()
+          .min(1)
+          .max(256)
+          .refine((id) => Boolean(id.trim()) && !/\p{Cc}/u.test(id)),
+        name: z.string().trim().min(1).max(256).optional().catch(undefined),
+        display_name: z.string().trim().min(1).max(256).optional().catch(undefined),
+        provider: z.string().trim().min(1).max(128).optional().catch(undefined),
+        owned_by: z.string().trim().min(1).max(128).optional().catch(undefined),
+        enabled: z.boolean().optional().catch(undefined),
+        available: z.boolean().optional().catch(undefined),
+        reasoning: z.boolean().optional().catch(undefined),
         capabilities: z.object({ reasoning: z.boolean().optional() }).nullish().catch(undefined),
       }),
     )
@@ -48,7 +58,7 @@ export function providerUrl(value: string) {
 }
 
 export interface AiProvider {
-  models(signal?: AbortSignal): Promise<z.infer<typeof catalog>['data']>
+  models(signal?: AbortSignal): Promise<AiModel[]>
   answer(
     instructions: string,
     input: string,
@@ -65,7 +75,25 @@ export class RouterProvider implements AiProvider {
   async models(signal?: AbortSignal) {
     const parsed = catalog.safeParse(await this.request('models', undefined, signal))
     if (!parsed.success) throw new AiError('9Router returned an invalid model list.')
-    return parsed.data.data
+    const models = new Map<string, AiModel>()
+    const disabled = new Set<string>()
+    for (const model of parsed.data.data) {
+      if (model.enabled === false || model.available === false) {
+        disabled.add(model.id)
+        continue
+      }
+      const separator = model.id.indexOf('/')
+      models.set(model.id, {
+        id: model.id,
+        name: model.display_name ?? model.name ?? model.id,
+        provider:
+          model.provider ??
+          model.owned_by ??
+          (separator > 0 ? model.id.slice(0, separator) : undefined),
+        reasoning: model.capabilities?.reasoning ?? model.reasoning ?? false,
+      })
+    }
+    return [...models.values()].filter(({ id }) => !disabled.has(id))
   }
 
   async answer(instructions: string, input: string, signal?: AbortSignal) {
@@ -137,7 +165,7 @@ export class RouterProvider implements AiProvider {
           throw new AiError(
             body
               ? 'The selected 9Router model is unavailable.'
-              : 'This 9Router model catalog is unavailable. Enter a model manually.',
+              : 'This 9Router model catalog is unavailable.',
           )
         if (response.status === 429)
           throw new AiError('9Router rate limit reached. Try again later.', true)

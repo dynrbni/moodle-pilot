@@ -1,7 +1,6 @@
 import { aiSettingsInput, practiceRequestSchema } from '../../shared/ai'
 import type { AiResult } from '../../shared/ai'
 import { AiConfigurationStore } from '../services/ai/config'
-import { AiError } from '../services/ai/provider'
 import { PracticeAi, practiceError } from '../services/ai/practice'
 import { app, BrowserWindow, clipboard, ipcMain, shell } from 'electron'
 import { z } from 'zod'
@@ -241,30 +240,14 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
     aiResult(() => aiConfiguration.save(input)),
   )
   register(aiChannels.reset, noArgs, () => aiResult(() => aiConfiguration.reset()))
-  register(aiChannels.models, z.tuple([aiSettingsInput]), ([input]) =>
-    aiResult(async () =>
-      (await aiConfiguration.provider(input).models()).map((model) => ({
-        id: model.id,
-        reasoning: model.capabilities?.reasoning ?? model.reasoning ?? false,
-      })),
-    ),
+  register(
+    aiChannels.models,
+    z.tuple([aiSettingsInput, z.boolean().optional()]),
+    ([input, force]) => aiResult(() => aiConfiguration.catalog(input, force)),
   )
+  register(aiChannels.cancelModels, noArgs, () => aiConfiguration.cancelCatalog())
   register(aiChannels.test, z.tuple([aiSettingsInput]), ([input]) =>
-    aiResult(async () => {
-      const provider = aiConfiguration.provider(input)
-      if (!input.model) {
-        await provider.models()
-        return
-      }
-      if (input.reasoning === 'deep') {
-        const model = (await provider.models()).find(({ id }) => id === input.model)
-        if (!(model?.capabilities?.reasoning ?? model?.reasoning))
-          throw new AiError(
-            'Deep mode requires a model that advertises reasoning support in 9Router.',
-          )
-      }
-      await provider.answer('Reply with OK.', 'Connection test.')
-    }),
+    aiResult(() => aiConfiguration.test(input)),
   )
   register(aiChannels.cancel, z.tuple([z.uuid()]), ([request], { sender }) =>
     practiceAi.cancel(sender.id, request),

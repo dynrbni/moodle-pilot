@@ -1,6 +1,6 @@
 import type {
   AiConfiguration,
-  AiModel,
+  AiCatalog,
   AiResult,
   AiSettingsInput,
   PracticeProgress,
@@ -19,6 +19,7 @@ export const aiChannels = {
   save: 'ai:save',
   reset: 'ai:reset',
   models: 'ai:models',
+  cancelModels: 'ai:cancel-models',
   test: 'ai:test',
   practice: 'ai:practice',
   cancel: 'ai:cancel',
@@ -58,8 +59,9 @@ export interface DesktopApi extends LearningApi {
   getAiConfiguration(): Promise<AiResult<AiConfiguration>>
   saveAiConfiguration(input: AiSettingsInput): Promise<AiResult<AiConfiguration>>
   resetAiConfiguration(): Promise<AiResult<AiConfiguration>>
-  getAiModels(input: AiSettingsInput): Promise<AiResult<AiModel[]>>
-  testAiConnection(input: AiSettingsInput): Promise<AiResult<void>>
+  getAiModels(input: AiSettingsInput, force?: boolean): Promise<AiResult<AiCatalog>>
+  cancelAiModels(): Promise<void>
+  testAiConnection(input: AiSettingsInput): Promise<AiResult<AiCatalog>>
   runPracticeAi(
     account: string,
     location: ActivityLocation,

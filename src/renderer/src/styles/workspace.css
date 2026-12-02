@@ -640,3 +640,19 @@ h2 {
 .ai-config-footer {
   margin-block-start: 14px;
 }
+
+.ai-model-controls {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 360px);
+  min-width: 0;
+}
+
+.ai-model-controls .learning-field {
+  width: 100%;
+  min-width: 0;
+}
+
+.ai-model-controls > button {
+  justify-self: start;
+}

@@ -12,7 +12,8 @@ const api: DesktopApi = {
   getAiConfiguration: () => ipcRenderer.invoke(aiChannels.get),
   saveAiConfiguration: (input) => ipcRenderer.invoke(aiChannels.save, input),
   resetAiConfiguration: () => ipcRenderer.invoke(aiChannels.reset),
-  getAiModels: (input) => ipcRenderer.invoke(aiChannels.models, input),
+  getAiModels: (input, force) => ipcRenderer.invoke(aiChannels.models, input, force),
+  cancelAiModels: () => ipcRenderer.invoke(aiChannels.cancelModels),
   testAiConnection: (input) => ipcRenderer.invoke(aiChannels.test, input),
   runPracticeAi: (account, location, request) =>
     ipcRenderer.invoke(aiChannels.practice, account, location, request),
