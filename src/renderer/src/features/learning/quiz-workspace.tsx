@@ -1,3 +1,9 @@
+import {
+  LoadingStatus,
+  PageSkeleton,
+  QuizQuestionSkeleton,
+  Spinner,
+} from '../../components/loading'
 import { ArrowRight, CircleCheck, Clock3, Flag } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
@@ -97,16 +103,17 @@ export default function QuizWorkspace({
   const [password, setPassword] = useState('')
   const [review, setReview] = useState<QuizReview>()
   const [submitted, setSubmitted] = useState<NativeAttempt>()
-  const [busy, setBusy] = useState(false)
+  const [action, setAction] = useState<'start' | 'review'>()
+  const busy = action !== undefined
   const [confirmStart, setConfirmStart] = useState<number>()
   const [error, setError] = useState('')
   const actionInFlight = useRef(false)
   const [search] = useSearchParams()
   const [deadlineResumeDismissed, setDeadlineResumeDismissed] = useState(false)
-  const perform = async (action: () => Promise<void>) => {
+  const perform = async (kind: 'start' | 'review', action: () => Promise<void>) => {
     if (actionInFlight.current) return
     actionInFlight.current = true
-    setBusy(true)
+    setAction(kind)
     setError('')
     try {
       await action()
@@ -114,12 +121,12 @@ export default function QuizWorkspace({
       setError(message(error))
     } finally {
       actionInFlight.current = false
-      setBusy(false)
+      setAction(undefined)
     }
   }
 
-  if (details.isPending) return <p role="status">Checking quiz access…</p>
-  if (details.isError)
+  if (details.isPending) return <PageSkeleton kind="quiz" label="Checking quiz access…" />
+  if (!details.data && details.isError)
     return (
       <>
         <p className="notice error-notice" role="alert">
@@ -136,7 +143,7 @@ export default function QuizWorkspace({
   )
   const preflight = info.password ? password : undefined
   function start(confirmedTimeLimit?: number) {
-    void perform(async () => {
+    void perform('start', async () => {
       setAttempt(await run({ kind: 'start', password: preflight, confirmedTimeLimit }))
       setConfirmStart(undefined)
     })
@@ -310,7 +317,7 @@ export default function QuizWorkspace({
                     type="button"
                     disabled={busy}
                     onClick={() =>
-                      void perform(async () => {
+                      void perform('review', async () => {
                         setReview(await run({ kind: 'review', attemptId: item.id }))
                       })
                     }
@@ -342,12 +349,13 @@ export default function QuizWorkspace({
           {info.canStart && confirmStart === undefined && (
             <Button
               type="button"
+              loading={action === 'start'}
               disabled={busy || (info.password && !password)}
               onClick={() =>
                 info.confirmTimeLimit ? setConfirmStart(info.confirmTimeLimit) : start()
               }
             >
-              {busy ? 'Starting…' : 'Start attempt'}
+              Start attempt
             </Button>
           )}
           {info.canResume && unfinished && (
@@ -377,10 +385,11 @@ export default function QuizWorkspace({
             </Button>
             <Button
               type="button"
+              loading={action === 'start'}
               disabled={busy || (info.password && !password)}
               onClick={() => start(confirmStart)}
             >
-              {busy ? 'Starting…' : 'Confirm start'}
+              Confirm start
             </Button>
           </div>
         </section>
@@ -432,6 +441,8 @@ function AttemptWorkspace({
   const [confirm, setConfirm] = useState(false)
   const [summaryFilter, setSummaryFilter] = useState('All')
   const [busy, setBusy] = useState(true)
+  const [initialRequest, setInitialRequest] = useState(0)
+  const [submitting, setSubmitting] = useState(false)
   const [seconds, setSeconds] = useState<number>()
   const [online, setOnline] = useState(navigator.onLine)
   const [summaryOnly, setSummaryOnly] = useState(attempt.state === 'overdue')
@@ -489,7 +500,7 @@ function AttemptWorkspace({
     return () => {
       cancelled = true
     }
-  }, [run, attempt.id, attempt.state, password, info.navigation])
+  }, [run, attempt.id, attempt.state, password, info.navigation, initialRequest])
 
   useEffect(() => {
     const time = page ?? summary
@@ -710,27 +721,50 @@ function AttemptWorkspace({
             {String(seconds % 60).padStart(2, '0')}
           </output>
         )}
-        <span className="quiz-save-status" role="status">
-          {online && save === 'idle' && !pending && <CircleCheck size={14} aria-hidden />}
-          {!online
-            ? 'Connection lost'
-            : save === 'saving'
-              ? 'Saving changes…'
-              : save === 'retrying'
-                ? 'Waiting to retry autosave'
-                : save === 'reconcile'
-                  ? 'Review changed responses'
-                  : pending
-                    ? 'Unsaved changes'
-                    : 'All changes saved'}
-        </span>
+        {page && (
+          <span className="quiz-save-status" role="status">
+            {online && save === 'idle' && !pending && <CircleCheck size={14} aria-hidden />}
+            {!online ? (
+              'Connection lost'
+            ) : save === 'saving' ? (
+              <>
+                <Spinner />
+                Saving changes…
+              </>
+            ) : save === 'retrying' ? (
+              'Waiting to retry autosave'
+            ) : save === 'reconcile' ? (
+              'Review changed responses'
+            ) : pending ? (
+              'Unsaved changes'
+            ) : (
+              'All changes saved'
+            )}
+          </span>
+        )}
       </header>
       {error && (
         <p className="notice error-notice" role="alert">
           {error}
         </p>
       )}
-      {busy && <p role="status">Contacting Moodle…</p>}
+      {!page && !summary && busy && <QuizQuestionSkeleton summary={summaryOnly} />}
+      {!page && !summary && !busy && error && (
+        <div className="learning-toolbar">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setError('')
+              setBusy(true)
+              setInitialRequest((request) => request + 1)
+            }}
+          >
+            Retry loading attempt
+          </Button>
+        </div>
+      )}
+      {busy && (page || summary) && !submitting && <LoadingStatus>Updating quiz…</LoadingStatus>}
       {expired && (
         <p className="notice">Time is up. Moodle will determine the final attempt status.</p>
       )}
@@ -931,13 +965,19 @@ function AttemptWorkspace({
               <Button
                 type="button"
                 disabled={busy || !online}
+                loading={submitting}
                 onClick={() =>
                   void interact(async () => {
-                    close(await run({ kind: 'submit', ...credentials }))
+                    setSubmitting(true)
+                    try {
+                      close(await run({ kind: 'submit', ...credentials }))
+                    } finally {
+                      setSubmitting(false)
+                    }
                   })
                 }
               >
-                {busy ? 'Submitting…' : 'Confirm quiz submission'}
+                Confirm quiz submission
               </Button>
             </div>
           </dialog>

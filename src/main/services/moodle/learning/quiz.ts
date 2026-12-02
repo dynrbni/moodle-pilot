@@ -162,8 +162,18 @@ export class NativeQuizzes {
     const exclusive = command.kind !== 'details' && command.kind !== 'review'
     if (exclusive && this.busy.has(lock)) throw new MoodleError('conflict')
     if (exclusive) this.busy.add(lock)
+    const deadline = ['details', 'page', 'summary', 'review'].includes(command.kind)
+      ? AbortSignal.timeout(45_000)
+      : undefined
     try {
-      return await this.session.run(account, (context) => this.run(context, location, command))
+      return await this.session.run(
+        account,
+        (context) => this.run(context, location, command),
+        deadline,
+      )
+    } catch (error) {
+      if (deadline?.aborted) throw new MoodleError('timeout')
+      throw error
     } finally {
       if (exclusive) this.busy.delete(lock)
     }

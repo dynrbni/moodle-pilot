@@ -80,6 +80,21 @@ test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, t
     const page = await app.firstWindow()
     await signIn(page, fixture)
     await page.getByRole('link', { name: 'Open Fixture Manual Quiz' }).click()
+    await app.evaluate(() => {
+      const fetchFromMoodle = globalThis.fetch
+      globalThis.fetch = async (input, init) => {
+        const body = init?.body
+        if (
+          body instanceof URLSearchParams &&
+          body.get('wsfunction') === 'mod_quiz_get_attempt_data'
+        ) {
+          globalThis.fetch = fetchFromMoodle
+          await new Promise((resolve) => setTimeout(resolve, 800))
+          return new Response(null, { status: 503 })
+        }
+        return fetchFromMoodle(input, init)
+      }
+    })
     const start = page.getByRole('button', { name: 'Start attempt' })
     const resume = page.getByRole('button', { name: 'Resume attempt' })
     await expect(start.or(resume)).toBeVisible()
@@ -93,6 +108,15 @@ test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, t
     } else {
       await resume.click()
     }
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Loading quiz questions…' }),
+    ).toBeVisible()
+    await expect(page.locator('.quiz-loading .skeleton-answer')).toHaveCount(4)
+    await expect(page.getByText('All changes saved')).toHaveCount(0)
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Could not reach Moodle' }),
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Retry loading attempt' }).click()
     const first = page.getByRole('group', { name: 'Question 1', exact: true })
     await expect(first.getByRole('radio').first()).toBeVisible()
     await expect(first.getByRole('img', { name: 'Synthetic diagram' })).toBeVisible()
