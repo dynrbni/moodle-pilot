@@ -7,6 +7,7 @@ import type {
   QuizDetails,
   QuizPage,
   QuizResponses,
+  QuizReviewStatus,
   QuizSecurity,
 } from '../../../../shared/quiz-workspace'
 import { MoodleError } from '../client'
@@ -61,7 +62,6 @@ const quizSchema = z.object({
       sumgrades: decimal,
       navmethod: optionalText,
       browsersecurity: optionalText,
-      reviewattempt: timestamp,
       autosaveperiod: timestamp,
     }),
   ),
@@ -90,18 +90,6 @@ const reviewSchema = z.object({
   questions: z.array(rawQuestion),
   additionaldata: z.array(z.object({ title: z.string(), content: z.string() })),
 })
-const reviewOption = z.object({
-  name: z.string(),
-  value: z.union([z.string(), z.number(), z.boolean()]).nullish(),
-})
-const combinedReviewSchema = z.object({
-  someoptions: z.array(reviewOption),
-  alloptions: z.array(reviewOption),
-})
-
-function combinedAttemptReview(options: z.infer<typeof reviewOption>[] | undefined) {
-  return options?.find(({ name }) => name === 'attempt')?.value
-}
 const coreRules = new Set([
   'quizaccess_openclosedate',
   'quizaccess_timelimit',
@@ -152,16 +140,6 @@ function normalizeAttempt(raw: z.infer<typeof rawAttempt>): NativeAttempt {
 
 function active(attempt: { state: string }) {
   return attempt.state === 'inprogress' || attempt.state === 'overdue'
-}
-
-function attemptReviewAllowed(
-  mask: number,
-  finished: number,
-  closes: number | undefined,
-  now: number,
-) {
-  const reviewPeriod = closes && now >= closes ? 0x00010 : now < finished + 120 ? 0x01000 : 0x00100
-  return (mask & reviewPeriod) !== 0
 }
 
 function preflight(password: string | undefined): Record<string, string> {
@@ -294,9 +272,9 @@ export class NativeQuizzes {
           : timed && !confirmTimeLimit
             ? 'Moodle requires a timed attempt and did not provide its time limit.'
             : undefined)
+    const reviewCapability = access?.canreviewmyattempts
     const canReview =
-      access?.canreviewmyattempts === true &&
-      account.capabilities.includes('mod_quiz_get_attempt_review')
+      reviewCapability === true && account.capabilities.includes('mod_quiz_get_attempt_review')
     const checkAccess = (attemptid?: number) =>
       call(
         'mod_quiz_get_attempt_access_information',
@@ -307,22 +285,37 @@ export class NativeQuizzes {
         attemptAccessSchema,
       )
 
+    const getReview = (attemptId: number, page: '0' | '-1') =>
+      call('mod_quiz_get_attempt_review', { attemptid: String(attemptId), page }, reviewSchema)
+
     if (command.kind === 'details') {
-      const [limits, reviewOptions] = await Promise.all([
+      const [limits, reviewStatuses] = await Promise.all([
         !securityIssue && account.capabilities.includes('mod_quiz_get_attempt_access_information')
           ? checkAccess(unfinished?.id)
           : undefined,
-        canReview &&
-        quiz.reviewattempt === undefined &&
-        attempts.some(({ state }) => state === 'finished') &&
-        account.capabilities.includes('mod_quiz_get_combined_review_options')
-          ? call('mod_quiz_get_combined_review_options', { quizid }, combinedReviewSchema).catch(
-              () => undefined,
+        (async () => {
+          const statuses = new Map<number, QuizReviewStatus>()
+          const finished = attempts.filter(({ state }) => state === 'finished')
+          for (let index = 0; canReview && index < finished.length; index += 4) {
+            await Promise.all(
+              finished.slice(index, index + 4).map(async ({ id }) => {
+                try {
+                  await getReview(id, '0')
+                  statuses.set(id, 'allowed')
+                } catch (error) {
+                  if (
+                    !(error instanceof MoodleError) ||
+                    ['expired', 'cancelled'].includes(error.code)
+                  )
+                    throw error
+                  statuses.set(id, error.code === 'denied' ? 'denied' : 'unavailable')
+                }
+              }),
             )
-          : undefined,
+          }
+          return statuses
+        })(),
       ])
-      const someReview = combinedAttemptReview(reviewOptions?.someoptions)
-      const allReview = combinedAttemptReview(reviewOptions?.alloptions)
       const issue =
         attemptIssue ?? (!limits ? 'Moodle did not expose the attempt access check.' : undefined)
       const allowed = access?.canattempt === true && !issue && accessReasons.length === 0
@@ -347,25 +340,12 @@ export class NativeQuizzes {
           limits?.preventnewattemptreasons.length === 0 &&
           account.capabilities.includes('mod_quiz_start_attempt'),
         canResume: Boolean(unfinished && !issue && (allowed || unfinished.state === 'overdue')),
-        canReview,
         autosaveSeconds: quiz.autosaveperiod ?? 3,
         attempts: attempts.map((attempt) => ({
           ...normalizeAttempt(attempt),
-          reviewAllowed:
-            attempt.state !== 'finished' || !canReview
-              ? false
-              : quiz.reviewattempt !== undefined && attempt.timefinish
-                ? attemptReviewAllowed(
-                    quiz.reviewattempt,
-                    attempt.timefinish,
-                    quiz.timeclose,
-                    context.now(),
-                  )
-                : someReview === false || someReview === 0 || someReview === '0'
-                  ? false
-                  : allReview === true || allReview === 1 || allReview === '1'
-                    ? true
-                    : undefined,
+          reviewStatus:
+            reviewStatuses.get(attempt.id) ??
+            (reviewCapability === false ? 'denied' : 'unavailable'),
           grade:
             attempt.state === 'finished' &&
             attempt.sumgrades !== undefined &&
@@ -384,11 +364,7 @@ export class NativeQuizzes {
         !attempts.some(({ id, state }) => id === command.attemptId && state === 'finished')
       )
         throw new MoodleError('denied')
-      const result = await call(
-        'mod_quiz_get_attempt_review',
-        { attemptid: String(command.attemptId), page: '-1' },
-        reviewSchema,
-      )
+      const result = await getReview(command.attemptId, '-1')
       const questions = result.questions.map((item) => ({
         item,
         files: questionMedia(account.server, item.html, result.attempt.uniqueid, item.slot),

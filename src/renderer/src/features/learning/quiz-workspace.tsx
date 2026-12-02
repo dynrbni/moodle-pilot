@@ -413,8 +413,11 @@ function QuizWorkspaceContent({
         {info.attempts.length ? (
           <ul className="group-list">
             {info.attempts.map((item) => {
-              const reviewUnavailable =
-                !info.canReview || item.reviewAllowed === false || deniedReviews.includes(item.id)
+              const reviewStatus = deniedReviews.includes(item.id)
+                ? 'denied'
+                : details.isRefetchError
+                  ? 'unavailable'
+                  : item.reviewStatus
               return (
                 <li className="quiz-attempt-overview" key={item.id}>
                   <header>
@@ -450,36 +453,36 @@ function QuizWorkspaceContent({
                   />
                   {item.state === 'finished' && (
                     <div className="learning-toolbar">
-                      <Button
-                        type="button"
-                        disabled={busy || reviewUnavailable}
-                        aria-describedby={
-                          reviewUnavailable ? `review-unavailable-${item.id}` : undefined
-                        }
-                        onClick={() =>
-                          void perform('review', async () => {
-                            try {
-                              setReview(await run({ kind: 'review', attemptId: item.id }))
-                            } catch (error) {
-                              if (
-                                error instanceof QuizRequestError &&
-                                ['denied', 'unsupported'].includes(error.code)
-                              ) {
-                                setDeniedReviews((previous) => [...previous, item.id])
-                                notify(
-                                  'warning',
-                                  'Moodle does not currently allow review of this attempt.',
-                                )
-                              } else throw error
-                            }
-                          })
-                        }
-                      >
-                        Review attempt {item.number}
-                      </Button>
-                      {reviewUnavailable && (
-                        <small className="muted" id={`review-unavailable-${item.id}`}>
-                          Review is not available in Moodle.
+                      {reviewStatus === 'allowed' ? (
+                        <Button
+                          type="button"
+                          disabled={busy || details.isFetching}
+                          onClick={() =>
+                            void perform('review', async () => {
+                              try {
+                                setReview(await run({ kind: 'review', attemptId: item.id }))
+                              } catch (error) {
+                                if (
+                                  error instanceof QuizRequestError &&
+                                  ['denied', 'unsupported'].includes(error.code)
+                                ) {
+                                  setDeniedReviews((previous) => [...previous, item.id])
+                                  notify(
+                                    'warning',
+                                    'Moodle does not currently allow review of this attempt.',
+                                  )
+                                } else throw error
+                              }
+                            })
+                          }
+                        >
+                          Review attempt {item.number}
+                        </Button>
+                      ) : (
+                        <small className="muted">
+                          {reviewStatus === 'denied'
+                            ? 'Review is not permitted.'
+                            : 'Review access could not be verified. Refresh quiz status to try again.'}
                         </small>
                       )}
                     </div>

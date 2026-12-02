@@ -180,6 +180,9 @@ test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, t
     await page.getByRole('button', { name: 'Submit attempt…' }).click()
     await dialog.getByRole('button', { name: 'Confirm quiz submission' }).click()
     await expect(page.getByText(/Moodle confirmed submission/)).toBeVisible()
+    await page.getByRole('button', { name: 'Review attempt 1', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Attempt 1 review' })).toBeVisible()
+    await page.getByRole('button', { name: 'Back to quiz' }).click()
     await start.click({ timeout: 18_000 })
     await page.getByRole('button', { name: 'Confirm start' }).click()
     await expect(first.getByRole('radio').first()).toBeVisible()
@@ -234,8 +237,8 @@ test('navigates questions and keeps the shell fixed in a single-page Moodle quiz
     await expect(
       page.getByRole('region', { name: 'Your attempts' }).getByText('0 / 100', { exact: true }),
     ).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Review attempt 1' })).toBeDisabled()
-    await expect(page.getByText('Review is not available in Moodle.')).toBeVisible()
+    await expect(page.getByText('Review is not permitted.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Review attempt 1' })).toHaveCount(0)
   } finally {
     await app.close()
   }

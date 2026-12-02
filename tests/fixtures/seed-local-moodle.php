@@ -158,6 +158,7 @@ foreach ([
 }
 
 \mod_quiz\quiz_settings::create($quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+$DB->set_field('quiz', 'reviewattempt', 0x01110, ['id' => $quiz->id]);
 $single = $generator->create_module('quiz', [
     'course' => $course->id, 'name' => 'Fixture Single Page Quiz', 'navmethod' => 'free',
     'questionsperpage' => 0, 'attempts' => 1, 'grade' => 100,

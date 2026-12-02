@@ -66,7 +66,6 @@ export interface NativeAttempt {
   started?: number
   finished?: number
   grade?: number
-  reviewAllowed?: boolean
   page: number
 }
 
@@ -74,6 +73,8 @@ export interface QuizSecurity {
   browser: 'standard' | 'secure-window' | 'seb' | 'unsupported'
   passwordRequired?: boolean
 }
+
+export type QuizReviewStatus = 'allowed' | 'denied' | 'unavailable'
 
 export interface QuizDetails {
   name: string
@@ -91,9 +92,8 @@ export interface QuizDetails {
   startReasons: string[]
   canStart: boolean
   canResume: boolean
-  canReview: boolean
   autosaveSeconds: number
-  attempts: NativeAttempt[]
+  attempts: (NativeAttempt & { reviewStatus: QuizReviewStatus })[]
 }
 
 export interface QuestionOption {

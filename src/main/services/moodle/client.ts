@@ -67,7 +67,7 @@ function classifyException(
   code: string | undefined,
   exception: string | undefined,
 ): MoodleErrorCode {
-  if (exception === 'required_capability_exception') return 'denied'
+  if (exception?.split('\\').at(-1) === 'required_capability_exception') return 'denied'
   if (exception === 'invalid_parameter_exception') return 'invalid_parameters'
   if (exception === 'invalid_response_exception') return 'response_schema'
 
@@ -82,6 +82,7 @@ function classifyException(
     case 'notyourattempt':
     case 'noreview':
     case 'noreviewattempt':
+    case 'attemptclosed':
     case 'attemptalreadyclosed':
     case 'stateoverdue':
     case 'attempterror':
