@@ -9,7 +9,7 @@ import {
   Settings2,
 } from 'lucide-react'
 import { lazy, Suspense } from 'react'
-import { Toaster } from 'sonner'
+import { WorkspaceToaster } from './components/workspace-toaster'
 import { Link, Navigate, Route, Routes, useLocation, useMatch } from 'react-router-dom'
 import { WindowToolbar, useWindowState } from './components/window-toolbar'
 import { PageSkeleton } from './components/loading'
@@ -200,11 +200,7 @@ export function App() {
           </main>
         </div>
       </div>
-      <Toaster
-        position="bottom-center"
-        theme={appearance}
-        className={reduceMotion ? 'workspace-toasts reduce-motion' : 'workspace-toasts'}
-      />
+      <WorkspaceToaster appearance={appearance} reduceMotion={reduceMotion} />
     </>
   )
 }

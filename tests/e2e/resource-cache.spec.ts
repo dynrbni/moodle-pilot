@@ -92,6 +92,20 @@ test('fills the PDF viewport and zooms around the pointer with wheel and pinch',
     await expect(page.locator('.pdf-layout:fullscreen')).toBeVisible()
     await expect(page.locator('.workspace')).toHaveAttribute('data-fullscreen', 'true')
     await expect(page.getByRole('searchbox', { name: 'Search PDF' })).toBeVisible()
+    const fullscreenStage = await stage.boundingBox()
+    await page.evaluate(() => {
+      const exit = document.exitFullscreen.bind(document)
+      document.exitFullscreen = async () => {
+        document.exitFullscreen = exit
+        throw new Error('Fixture fullscreen failure')
+      }
+    })
+    await page.getByRole('button', { name: 'Exit PDF fullscreen' }).click()
+    const errorToast = page.locator('.pdf-layout:fullscreen [data-sonner-toast][data-type="error"]')
+    await expect(errorToast).toContainText('Could not change PDF fullscreen mode.')
+    await expect(errorToast).toBeVisible()
+    expect(await stage.boundingBox()).toEqual(fullscreenStage)
+    await errorToast.getByRole('button', { name: 'Dismiss notification' }).click()
     await page.getByRole('button', { name: 'Exit PDF fullscreen' }).click()
     await expect(page.locator('.pdf-layout:fullscreen')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Enter PDF fullscreen' })).toBeVisible()

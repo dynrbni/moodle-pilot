@@ -1,3 +1,4 @@
+import { notify } from '../../notifications'
 import { PageSkeleton, LoadingProgress, LoadingStatus } from '../../components/loading'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -129,7 +130,6 @@ function AssignmentForm({
   )
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState('')
-  const [note, setNote] = useState('')
   const [confirm, setConfirm] = useState<Confirm>()
   const [accepted, setAccepted] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -164,7 +164,6 @@ function AssignmentForm({
 
   function replaceDraft(next: AssignmentDraft) {
     setDraft(next)
-    setNote('')
     void run({ kind: 'write-draft', draft: next }).catch((error: unknown) => {
       if (mounted.current)
         setError(error instanceof Error ? error.message : 'Could not save the local draft.')
@@ -212,7 +211,6 @@ function AssignmentForm({
     if (!detail || pending.current) return
     pending.current = true
     setError('')
-    setNote('')
     setBusy(true)
     const controller = new AbortController()
     cancel.current = controller
@@ -240,6 +238,14 @@ function AssignmentForm({
           draft: detail.onlineText ? (draft ?? undefined) : undefined,
           files: payload,
         })
+      }
+      if (mounted.current) {
+        notify(
+          'success',
+          kind === 'submit' || !detail.draftWorkflow
+            ? 'Assignment submitted to Moodle.'
+            : 'Assignment draft saved to Moodle.',
+        )
       }
       setFiles([])
       setConfirm(undefined)
@@ -482,11 +488,6 @@ function AssignmentForm({
           {error}
         </p>
       )}
-      {note && (
-        <p className="notice" role="status">
-          {note}
-        </p>
-      )}
       {confirm ? (
         <div
           role="alertdialog"
@@ -550,7 +551,7 @@ function AssignmentForm({
               onClick={() => {
                 setSavingLocal(true)
                 void run({ kind: 'write-draft', draft })
-                  .then(() => setNote('Draft saved on this device.'))
+                  .then(() => notify('success', 'Draft saved on this device.'))
                   .catch((error: Error) => setError(error.message))
                   .finally(() => setSavingLocal(false))
               }}

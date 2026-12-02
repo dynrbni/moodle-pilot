@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { diagnosticsPath } from '../features/accounts/diagnostics-route'
-import { toast } from 'sonner'
+import { notify } from '../notifications'
 import type { AccountResult, Accounts, SignInInput } from '../../../shared/accounts'
 import { Page } from '../components/page'
 import { Button } from '../components/ui/button'
@@ -33,7 +33,7 @@ export default function Connections() {
       await queryClient.cancelQueries({ queryKey: accountsKey })
       queryClient.setQueryData(accountsKey, data)
       setDialog(undefined)
-      toast.success(message)
+      notify('success', message)
     },
     onError: () => {
       void queryClient.invalidateQueries({ queryKey: accountsKey })

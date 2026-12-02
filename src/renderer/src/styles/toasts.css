@@ -1,0 +1,112 @@
+.workspace-toasts[data-sonner-toaster][data-y-position='top'][data-x-position='center'] {
+  top: 58px;
+  right: auto;
+  left: 50%;
+  width: min(350px, calc(100vw - 24px));
+  transform: translateX(-50%);
+  pointer-events: none;
+  font-family: inherit;
+}
+
+@media (min-width: 980px) {
+  .workspace-toasts[data-sonner-toaster][data-y-position='top'][data-x-position='center'] {
+    top: 7px;
+  }
+}
+
+.workspace-toasts[data-sonner-theme='light'] {
+  color-scheme: light;
+}
+
+.workspace-toasts[data-sonner-theme='dark'] {
+  color-scheme: dark;
+}
+
+.workspace-toasts [data-sonner-toast][data-styled='true'] {
+  right: auto;
+  left: 0;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 33px 8px 11px;
+  gap: 8px;
+  border: 1px solid color-mix(in srgb, var(--toast-tone, var(--accent)) 17%, var(--border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--toast-tone, var(--accent)) 5%, var(--surface));
+  color: var(--foreground);
+  box-shadow: 0 3px 12px rgb(0 0 0 / 12%);
+  font-size: 12.5px;
+  pointer-events: none;
+  transition:
+    transform var(--motion-enter) var(--motion-ease),
+    opacity var(--motion-enter) var(--motion-ease);
+}
+
+.workspace-toasts [data-type='success'] {
+  --toast-tone: var(--success);
+}
+
+.workspace-toasts [data-type='error'] {
+  --toast-tone: var(--danger);
+}
+
+.workspace-toasts [data-type='warning'] {
+  --toast-tone: var(--warning);
+}
+
+.workspace-toasts [data-type='info'] {
+  --toast-tone: var(--accent);
+}
+
+.workspace-toasts [data-sonner-toast] [data-icon] {
+  color: var(--toast-tone, var(--accent));
+  margin-inline: 0;
+}
+
+.workspace-toasts [data-sonner-toast][data-y-position='top'][data-mounted='false'] {
+  --y: translateY(-8px);
+}
+
+.workspace-toasts
+  [data-sonner-toast][data-y-position='top'][data-expanded='true'][data-removed='true'][data-swipe-out='false'] {
+  --y: translateY(calc(var(--offset) - 8px));
+}
+
+.workspace-toasts [data-sonner-toast][data-visible='false'] {
+  visibility: hidden;
+}
+
+.workspace-toasts [data-sonner-toast][data-styled='true'] [data-close-button] {
+  -webkit-app-region: no-drag;
+  inset: 50% 6px auto auto;
+  width: 23px;
+  height: 23px;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground);
+  transition: background-color var(--motion-quick) var(--motion-ease);
+}
+
+.workspace-toasts
+  [data-sonner-toast][data-visible='true'][data-removed='false']
+  [data-close-button] {
+  pointer-events: auto;
+}
+
+.workspace-toasts
+  [data-sonner-toast][data-styled='true']
+  [data-close-button]:is(:hover, :focus-visible) {
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+.workspace-toasts [data-sonner-toast][data-styled='true'] [data-close-button]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.workspace-toast-host {
+  position: absolute;
+  width: 0;
+  height: 0;
+}

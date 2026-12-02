@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDownToLine, ArrowLeft, ArrowRight, PanelLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
+import { notify } from '../notifications'
 import type { WindowCommand, WindowState } from '../../../shared/desktop'
 import { Button } from './ui/button'
 
@@ -29,7 +29,7 @@ export function useWindowState() {
 
 function run(command: WindowCommand) {
   void window.moodlePilot.runWindowCommand(command).catch(() => {
-    toast.error('Could not complete the window action.')
+    notify('error', 'Could not complete the window action.')
   })
 }
 
@@ -123,7 +123,7 @@ export function WindowToolbar({
             setCheckingUpdate(true)
             void window.moodlePilot
               .runWindowCommand('releases')
-              .catch(() => toast.error('Could not open GitHub releases.'))
+              .catch(() => notify('error', 'Could not open GitHub releases.'))
               .finally(() => setCheckingUpdate(false))
           }}
         >

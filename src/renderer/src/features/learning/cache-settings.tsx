@@ -1,3 +1,4 @@
+import { notify } from '../../notifications'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button'
@@ -23,18 +24,16 @@ function CacheLimit({ account }: { account: string }) {
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
 
   async function save(clear = false) {
     setBusy(true)
     setError('')
-    setNotice('')
     try {
       if (clear) learningData(await window.moodlePilot.clearLearningCache(account))
       else learningData(await window.moodlePilot.getLearningCache(account, Number(limit)))
       setConfirm(false)
       setLimit(undefined)
-      setNotice(clear ? 'Learning file cache cleared.' : 'Cache limit saved.')
+      notify('success', clear ? 'Learning file cache cleared.' : 'Cache limit saved.')
       await info.refetch()
     } catch (error) {
       setError(error instanceof Error ? error.message : 'The cache could not be updated.')
@@ -117,7 +116,6 @@ function CacheLimit({ account }: { account: string }) {
           {error}
         </p>
       )}
-      {notice && <p role="status">{notice}</p>}
     </div>
   )
 }

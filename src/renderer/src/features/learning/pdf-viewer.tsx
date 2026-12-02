@@ -27,7 +27,7 @@ import {
 } from 'pdfjs-dist'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist'
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker'
-import { toast } from 'sonner'
+import { notify } from '../../notifications'
 import { Button } from '../../components/ui/button'
 import type { OpenLearningFile } from '../../../../shared/learning'
 import { fileChunk, learningData } from './files'
@@ -220,7 +220,7 @@ export default function PdfViewer({
     if (!node) return
     const change =
       document.fullscreenElement === node ? document.exitFullscreen() : node.requestFullscreen()
-    void change.catch(() => toast.error('Could not change PDF fullscreen mode.'))
+    void change.catch(() => notify('error', 'Could not change PDF fullscreen mode.'))
   }
   const term = query.trim()
   const currentSearch = search?.term === term ? search : undefined

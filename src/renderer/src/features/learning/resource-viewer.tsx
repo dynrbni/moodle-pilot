@@ -1,7 +1,7 @@
 import { DocumentSkeleton, LoadingProgress, LoadingStatus } from '../../components/loading'
 import { ArrowLeft, Download, PanelTop } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { notify } from '../../notifications'
 import type { ActivityLocation, LearningFile, OpenLearningFile } from '../../../../shared/learning'
 import { Button } from '../../components/ui/button'
 import { fileKind, learningData, readLearningBlob, useLearningFile } from './files'
@@ -87,7 +87,7 @@ export function ResourceViewer({
                 void window.moodlePilot
                   .downloadLearningFile(account, state.file.ticket)
                   .then(learningData)
-                  .catch((error: Error) => toast.error(error.message))
+                  .catch((error: Error) => notify('error', error.message))
               }}
             >
               <Download size={14} aria-hidden /> Download

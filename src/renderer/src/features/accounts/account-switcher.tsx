@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronUp } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { toast } from 'sonner'
+import { notify } from '../../notifications'
 import type { Accounts } from '../../../../shared/accounts'
 import { accountsKey, unwrapAccounts } from './accounts'
 
@@ -32,9 +32,9 @@ export function AccountSwitcher({
       await queryClient.cancelQueries({ queryKey: accountsKey })
       queryClient.setQueryData(accountsKey, data)
       close()
-      toast.success('Active Moodle account changed.')
+      notify('success', 'Active Moodle account changed.')
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => notify('error', error.message),
     networkMode: 'always',
   })
 

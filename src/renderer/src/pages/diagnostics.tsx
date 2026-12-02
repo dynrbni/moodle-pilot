@@ -2,7 +2,7 @@ import { PageSkeleton, LoadingStatus } from '../components/loading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { toast } from 'sonner'
+import { notify } from '../notifications'
 import { diagnosticLabels, diagnosticServices } from '../../../shared/diagnostics'
 import type {
   DiagnosticAction,
@@ -122,7 +122,8 @@ function ConnectionReport({ accountId, active }: { accountId: string; active: bo
   const sync = useSync()
   const copy = useMutation({
     mutationFn: async () => unwrap(await window.moodlePilot.copyDiagnosticReport(accountId)),
-    onSuccess: () => toast.success('Sanitized report copied.'),
+    onSuccess: () => notify('success', 'Sanitized report copied.'),
+    onError: (error) => notify('error', error.message),
     networkMode: 'always',
   })
 
@@ -136,7 +137,7 @@ function ConnectionReport({ accountId, active }: { accountId: string; active: bo
   const data = report.data
   const canTest = data?.session === 'saved' || data?.session === 'temporary'
   const busy = sync.isPending || run.isPending || copy.isPending
-  const failure = run.error ?? copy.error
+  const failure = run.error
   return (
     <>
       {report.isPending && <PageSkeleton kind="quiz" label="Reading connection diagnostics…" />}

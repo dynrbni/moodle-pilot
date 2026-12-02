@@ -1,3 +1,4 @@
+import { notify } from '../../notifications'
 import { DocumentSkeleton } from '../../components/loading'
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useState } from 'react'
@@ -75,11 +76,9 @@ export function CompletionButton({
 }) {
   const [state, setState] = useState<boolean>()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
   const current = state ?? completed
   async function toggle() {
     setBusy(true)
-    setError('')
     try {
       setState(
         learningData(
@@ -91,7 +90,7 @@ export function CompletionButton({
         ),
       )
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Moodle did not update completion.')
+      notify('error', error instanceof Error ? error.message : 'Moodle did not update completion.')
     } finally {
       setBusy(false)
     }
@@ -107,7 +106,6 @@ export function CompletionButton({
       >
         {current ? 'Mark incomplete' : 'Mark complete'}
       </Button>
-      {error && <p role="alert">{error}</p>}
     </div>
   )
 }

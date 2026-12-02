@@ -2,7 +2,7 @@ import { LoadingStatus, Skeleton } from '../../components/loading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { toast } from 'sonner'
+import { notify } from '../../notifications'
 import type { SyncSettings } from '../../../../shared/sync-settings'
 import { Button } from '../../components/ui/button'
 import { useAccounts } from '../accounts/accounts'
@@ -29,7 +29,7 @@ export function SynchronizationSettings({
     mutationFn: (value: SyncSettings) => window.moodlePilot.saveSyncSettings(value),
     onSuccess: (saved) => {
       queryClient.setQueryData(queryKey, saved)
-      toast.success('Synchronization preferences saved.')
+      notify('success', 'Synchronization preferences saved.')
     },
   })
   const clear = useMutation({
@@ -40,7 +40,7 @@ export function SynchronizationSettings({
     onSuccess: () => {
       setConfirm(false)
       void queryClient.invalidateQueries({ queryKey: academicKey })
-      toast.success('Saved academic data cleared.')
+      notify('success', 'Saved academic data cleared.')
     },
   })
 

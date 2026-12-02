@@ -3,6 +3,7 @@
 @import './styles/workspace.css';
 @import './styles/motion.css';
 @import './styles/loading.css';
+@import './styles/toasts.css';
 
 @theme inline {
   --color-primary: var(--primary);

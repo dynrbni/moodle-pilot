@@ -236,12 +236,6 @@
   }
 }
 
-.workspace-toasts[data-sonner-toaster],
-.workspace-toasts [data-sonner-toast] {
-  transition-duration: var(--motion-enter);
-  transition-timing-function: var(--motion-ease);
-}
-
 .workspace-toasts.reduce-motion [data-sonner-toast] *,
 .workspace-toasts.reduce-motion [data-sonner-toast]::before,
 .workspace-toasts.reduce-motion [data-sonner-toast]::after {

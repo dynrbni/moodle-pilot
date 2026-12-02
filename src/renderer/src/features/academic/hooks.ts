@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
+import { notify } from '../../notifications'
 import type { AcademicResult } from '../../../../shared/academic'
 import { accountsKey, moodleMessages, useAccounts } from '../accounts/accounts'
 
@@ -51,7 +51,7 @@ export function useSync() {
   return useMutation({
     mutationFn: async (accountId: string) =>
       unwrap(await window.moodlePilot.syncAcademic(accountId)),
-    onError: (error) => toast.error(error.message),
+    onError: (error) => notify('error', error.message),
     onSettled: (_result, _error, id) =>
       void client.invalidateQueries({ queryKey: academicAccountKey(id) }),
     networkMode: 'always',

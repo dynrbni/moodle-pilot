@@ -1,3 +1,4 @@
+import { notify } from '../../notifications'
 import {
   LoadingStatus,
   PageSkeleton,
@@ -102,7 +103,6 @@ export default function QuizWorkspace({
   const [attempt, setAttempt] = useState<NativeAttempt>()
   const [password, setPassword] = useState('')
   const [review, setReview] = useState<QuizReview>()
-  const [submitted, setSubmitted] = useState<NativeAttempt>()
   const [action, setAction] = useState<'start' | 'review'>()
   const busy = action !== undefined
   const [confirmStart, setConfirmStart] = useState<number>()
@@ -168,7 +168,7 @@ export default function QuizWorkspace({
           setDeadlineResumeDismissed(true)
           setAttempt(undefined)
           setPassword('')
-          if (final) setSubmitted(final)
+          if (final) notify('success', `Moodle confirmed submission of attempt ${final.number}.`)
           void details.refetch()
         }}
       />
@@ -225,11 +225,6 @@ export default function QuizWorkspace({
 
   return (
     <section className="quiz-detail learning-reader">
-      {submitted && (
-        <p className="notice" role="status">
-          Moodle confirmed submission of attempt {submitted.number}.
-        </p>
-      )}
       {info.html && (
         <section className="learning-panel">
           <EducationalContent html={info.html} />

@@ -33,7 +33,19 @@ test('shows per-service diagnostics and copies only sanitized results', async ({
     await page.getByRole('button', { name: 'Run all diagnostics' }).click()
     await page.getByText('Required API capabilities').click()
     await expect(page.getByText('core_enrol_get_users_courses', { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Copy sanitized diagnostic report' }).click()
+    const copy = page.getByRole('button', { name: 'Copy sanitized diagnostic report' })
+    await copy.click()
+    const toaster = page.locator('[data-sonner-toaster]')
+    const copied = toaster
+      .locator('[data-sonner-toast]')
+      .filter({ hasText: 'Sanitized report copied.' })
+    await expect(copied).toBeVisible()
+    const copiedAt = Date.now()
+    await copy.click()
+    await expect(copied).toHaveCount(1)
+    await expect(toaster).toHaveAttribute('data-x-position', 'center')
+    await expect(toaster).toHaveAttribute('data-y-position', 'top')
+    await expect(copied).toHaveCSS('pointer-events', 'none')
     const report = await app.evaluate(({ clipboard }) => clipboard.readText())
     expect(report).toContain('Courses: restricted')
     expect(report).toContain('core_calendar_get_calendar_events')
@@ -44,6 +56,22 @@ test('shows per-service diagnostics and copies only sanitized results', async ({
     await expect(page.getByText('Assignments · Operational')).toBeVisible()
 
     await page.getByRole('link', { name: 'Back to settings' }).click()
+    await page.getByRole('button', { name: 'Save synchronization settings' }).click()
+    const saved = toaster
+      .locator('[data-sonner-toast]')
+      .filter({ hasText: 'Synchronization preferences saved.' })
+    await expect(saved).toBeVisible()
+    await expect
+      .poll(async () => {
+        const [top, below] = await Promise.all([saved.boundingBox(), copied.boundingBox()])
+        return top !== null && below !== null && top.y + top.height <= below.y
+      })
+      .toBe(true)
+    await saved.getByRole('button', { name: 'Dismiss notification' }).click()
+    await page.mouse.move(5, 100)
+    await expect(saved).toHaveCount(0)
+    await expect(copied).toHaveCount(0)
+    expect(Date.now() - copiedAt).toBeGreaterThan(2600)
     await page.getByRole('link', { name: 'Diagnostics', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Moodle connection diagnostics' })).toBeVisible()
   } finally {
