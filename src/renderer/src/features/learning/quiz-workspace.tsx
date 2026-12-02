@@ -453,10 +453,9 @@ function AttemptWorkspace({
   }, [display, focusSlot, pageNumber])
 
   useEffect(() => {
-    if (!confirm) return
     const modal = dialog.current
-    modal?.showModal()
-    return () => modal?.close()
+    if (confirm && !modal?.open) modal?.showModal()
+    else if (!confirm && modal?.open) modal.close()
   }, [confirm])
   const expired = seconds === 0
 
@@ -901,49 +900,47 @@ function AttemptWorkspace({
               Submit attempt…
             </Button>
           </div>
-          {confirm && (
-            <dialog
-              ref={dialog}
-              className="quiz-confirm"
-              role="alertdialog"
-              aria-labelledby="quiz-confirm-title"
-              aria-describedby="quiz-confirm-description"
-              onCancel={(event) => {
-                event.preventDefault()
-                if (!busy) setConfirm(false)
-              }}
-            >
-              <h2 id="quiz-confirm-title">Submit this quiz attempt?</h2>
-              <p id="quiz-confirm-description">Moodle will receive your final answers.</p>
-              {error && (
-                <p className="error-notice" role="alert">
-                  {error}
-                </p>
-              )}
-              <div className="learning-toolbar quiz-summary-actions">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  autoFocus
-                  onClick={() => setConfirm(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  disabled={busy || !online}
-                  onClick={() =>
-                    void interact(async () => {
-                      close(await run({ kind: 'submit', ...credentials }))
-                    })
-                  }
-                >
-                  {busy ? 'Submitting…' : 'Confirm quiz submission'}
-                </Button>
-              </div>
-            </dialog>
-          )}
+          <dialog
+            ref={dialog}
+            className="quiz-confirm"
+            role="alertdialog"
+            aria-labelledby="quiz-confirm-title"
+            aria-describedby="quiz-confirm-description"
+            onCancel={(event) => {
+              event.preventDefault()
+              if (!busy) setConfirm(false)
+            }}
+          >
+            <h2 id="quiz-confirm-title">Submit this quiz attempt?</h2>
+            <p id="quiz-confirm-description">Moodle will receive your final answers.</p>
+            {error && (
+              <p className="error-notice" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="learning-toolbar quiz-summary-actions">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                autoFocus
+                onClick={() => setConfirm(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={busy || !online}
+                onClick={() =>
+                  void interact(async () => {
+                    close(await run({ kind: 'submit', ...credentials }))
+                  })
+                }
+              >
+                {busy ? 'Submitting…' : 'Confirm quiz submission'}
+              </Button>
+            </div>
+          </dialog>
         </section>
       )}
       <div className="learning-toolbar">

@@ -1,10 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useState } from 'react'
-import type { LearningFile } from '../../../../shared/learning'
 import { Button } from '../../components/ui/button'
 import { EducationalContent } from './content'
 import { FileList } from './file-list'
-import { fileKind, learningData } from './files'
+import { fileKind, learningData, useResourcePreview } from './files'
 
 const Viewer = lazy(async () => ({ default: (await import('./resource-viewer')).ResourceViewer }))
 
@@ -18,18 +17,26 @@ export function CourseExtras({ account, course }: { account: string; course: num
     retry: false,
     gcTime: 0,
   })
-  const [file, setFile] = useState<LearningFile>()
+  const { preview, open, close, onExit } = useResourcePreview()
   if (!data?.files.length) return null
   const thumbnail = data.files.find((item) => fileKind(item) === 'image')
   return (
     <>
-      {file ? (
-        <Suspense fallback={<p role="status">Loading file…</p>}>
+      {preview ? (
+        <Suspense
+          fallback={
+            <p className="loading-status" role="status">
+              Loading file…
+            </p>
+          }
+        >
           <Viewer
             account={account}
             location={location}
-            file={file}
-            close={() => setFile(undefined)}
+            file={preview.file}
+            closing={preview.closing}
+            close={close}
+            onExit={onExit}
           />
         </Suspense>
       ) : (
@@ -41,14 +48,14 @@ export function CourseExtras({ account, course }: { account: string; course: num
                 account={account}
                 location={location}
                 files={data.files}
-                openFile={() => setFile(thumbnail)}
+                openFile={() => open(thumbnail)}
               />
             </div>
           )}
           <FileList
             title="Course attachments"
             files={data.files.filter((item) => item !== thumbnail)}
-            open={setFile}
+            open={open}
           />
         </>
       )}

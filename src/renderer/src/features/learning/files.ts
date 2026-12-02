@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type {
   ActivityLocation,
   LearningFile,
@@ -12,6 +12,17 @@ export const fileChunk = 1024 * 1024
 export function learningData<T>(result: LearningResult<T>): T {
   if (!result.ok) throw new Error(moodleMessages[result.error])
   return result.data
+}
+
+export function useResourcePreview() {
+  const [preview, setPreview] = useState<{ file: LearningFile; closing: boolean }>()
+  const open = useCallback((file: LearningFile) => setPreview({ file, closing: false }), [])
+  return {
+    preview,
+    open,
+    close: () => setPreview((current) => current && { ...current, closing: true }),
+    onExit: () => setPreview((current) => (current === preview ? undefined : current)),
+  }
 }
 
 type FileLoad =

@@ -68,7 +68,12 @@ export default function AssignmentWorkspace({
     gcTime: 0,
     refetchOnWindowFocus: false,
   })
-  if (details.isPending || local.isPending) return <p role="status">Loading assignment…</p>
+  if (details.isPending || local.isPending)
+    return (
+      <p className="loading-status" role="status">
+        Loading assignment…
+      </p>
+    )
   return (
     <>
       {details.isError && (

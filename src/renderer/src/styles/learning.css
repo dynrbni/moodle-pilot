@@ -925,15 +925,16 @@ a.course-chip:hover {
   }
 }
 
-.page[data-layout='learning']:has(.page-view > .resource-viewer) {
+.page[data-layout='learning']:has(.page-view > .resource-viewer:not([data-closing='true'])) {
   grid-template-rows: minmax(0, 1fr);
 }
 
-.page[data-layout='learning']:has(.page-view > .resource-viewer) > .page-heading {
+.page[data-layout='learning']:has(.page-view > .resource-viewer:not([data-closing='true']))
+  > .page-heading {
   display: none;
 }
 
-.page[data-layout='learning'] > .page-view:has(> .resource-viewer) {
+.page[data-layout='learning'] > .page-view:has(> .resource-viewer:not([data-closing='true'])) {
   padding-top: 0;
 }
 

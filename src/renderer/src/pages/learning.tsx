@@ -1,13 +1,13 @@
 import { ArrowLeft } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import { lazy, Suspense, useCallback, useState } from 'react'
+import { lazy, Suspense, useCallback } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import type { ActivityLocation, LearningActivity, LearningFile } from '../../../shared/learning'
+import type { ActivityLocation, LearningActivity } from '../../../shared/learning'
 import { Button } from '../components/ui/button'
 import { Page } from '../components/page'
 import { useAcademic } from '../features/academic/hooks'
 import { ActivityBreadcrumbs, activityType } from '../features/learning/detail'
-import { fileKind, fileSize, learningData } from '../features/learning/files'
+import { fileKind, fileSize, learningData, useResourcePreview } from '../features/learning/files'
 import { EducationalContent } from '../features/learning/content'
 import { FileList } from '../features/learning/file-list'
 import { BookReader } from '../features/learning/book-reader'
@@ -83,7 +83,12 @@ function ActivityWorkspace({
     networkMode: 'always',
     gcTime: 0,
   })
-  if (query.isPending) return <p role="status">Loading Moodle activity…</p>
+  if (query.isPending)
+    return (
+      <p className="loading-status" role="status">
+        Loading Moodle activity…
+      </p>
+    )
   if (query.isError && knownType === 'assign')
     return (
       <Suspense fallback={<p role="status">Loading assignment…</p>}>
@@ -115,13 +120,14 @@ function ActivityContents({
   courseName?: string
 }) {
   const navigate = useNavigate()
-  const [file, setSelected] = useState<LearningFile>()
+  const { preview, open: setSelected, close, onExit } = useResourcePreview()
+  const showingFile = preview !== undefined && !preview.closing
   const openFile = useCallback(
     (id: string) => {
       const selected = activity.files.find((item) => item.id === id)
       if (selected) setSelected(selected)
     },
-    [activity.files],
+    [activity.files, setSelected],
   )
   const openModule = useCallback(
     (id: number) => {
@@ -135,7 +141,7 @@ function ActivityContents({
   const { icon: Icon, label } = activityType(activity.type)
   return (
     <>
-      {!file && (
+      {!showingFile && (
         <>
           <ActivityBreadcrumbs
             courseId={activity.courseId}
@@ -150,16 +156,18 @@ function ActivityContents({
           )}
         </>
       )}
-      {file && (
+      {preview && (
         <ResourceViewer
-          key={file.id}
+          key={preview.file.id}
           account={account}
           location={activity}
-          file={file}
-          close={() => setSelected(undefined)}
+          file={preview.file}
+          closing={preview.closing}
+          close={close}
+          onExit={onExit}
         />
       )}
-      <div hidden={Boolean(file)} className="learning-reader">
+      <div hidden={showingFile} className="learning-reader activity-reader">
         {activity.type === 'quiz' ? (
           <Suspense fallback={<p role="status">Loading quiz workspace…</p>}>
             <QuizWorkspace

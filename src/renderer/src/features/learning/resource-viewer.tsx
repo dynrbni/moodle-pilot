@@ -13,28 +13,37 @@ export function ResourceViewer({
   account,
   location,
   file,
+  closing,
   close,
+  onExit,
 }: {
   account: string
   location: ActivityLocation
   file: LearningFile
+  closing: boolean
   close: () => void
+  onExit: () => void
 }) {
   const { state, retry } = useLearningFile(account, location, file.id)
   const [focused, setFocused] = useState(false)
   useEffect(() => {
-    if (!focused) return
+    if (!focused || closing) return
     const exit = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setFocused(false)
     }
     document.addEventListener('keydown', exit)
     return () => document.removeEventListener('keydown', exit)
-  }, [focused])
+  }, [focused, closing])
 
   return (
     <section
       className="resource-viewer learning-reader"
       data-focused={focused}
+      data-closing={closing}
+      inert={closing}
+      onAnimationEnd={(event) => {
+        if (closing && event.target === event.currentTarget) onExit()
+      }}
       aria-label={file.name}
     >
       <header className="viewer-heading">
