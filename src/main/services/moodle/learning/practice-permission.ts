@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { practiceQuizPrefix } from '../../../../shared/ai'
 import type { ActivityLocation } from '../../../../shared/learning'
 
 const practicePolicy = z.object({
@@ -26,13 +25,12 @@ const practicePolicy = z.object({
 export async function permitsPractice(
   server: string,
   location: ActivityLocation,
-  quiz: { id: number; name: string },
+  quiz: { id: number; grade?: number },
   signal: AbortSignal,
 ) {
   const site = new URL(server)
-  if (['localhost', '127.0.0.1', '[::1]'].includes(site.hostname))
-    return quiz.name.startsWith(practiceQuizPrefix)
-  if (site.protocol !== 'https:') return false
+  if (['localhost', '127.0.0.1', '[::1]'].includes(site.hostname)) return true
+  if (site.protocol !== 'https:' || quiz.grade !== 0) return false
 
   try {
     const response = await fetch(new URL('/.well-known/moodlepilot-ai-practice.json', site), {

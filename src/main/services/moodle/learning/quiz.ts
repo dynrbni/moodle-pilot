@@ -179,14 +179,13 @@ type QuizAccess = z.infer<typeof accessSchema>
 
 function isUnrestrictedPractice(quiz: QuizMetadata, access?: QuizAccess) {
   return (
-    quiz.grade === 0 &&
-    quiz.navmethod === 'free' &&
-    quiz.browsersecurity === '-' &&
-    quiz.timelimit === 0 &&
-    quiz.timeopen === 0 &&
-    quiz.timeclose === 0 &&
+    (quiz.navmethod === 'free' || quiz.navmethod === 'seq') &&
+    (quiz.browsersecurity === '-' || quiz.browsersecurity === '') &&
     access?.canattempt === true &&
-    access.activerulenames.every((rule) => rule === 'quizaccess_openclosedate') &&
+    access.activerulenames.every(
+      (rule) =>
+        coreRules.has(rule) && rule !== 'quizaccess_password' && rule !== 'quizaccess_ipaddress',
+    ) &&
     access.preventaccessreasons.length === 0
   )
 }
@@ -242,9 +241,11 @@ export class NativeQuizzes {
           return quiz
         }
         const expected = await getQuiz()
+        let activePage: number | undefined
         const revalidate = async (current?: QuizMetadata) => {
           const quiz = current ?? (await getQuiz())
-          if (quiz.id !== expected.id) throw new MoodleError('denied')
+          if (quiz.id !== expected.id || quiz.navmethod !== expected.navmethod)
+            throw new MoodleError('denied')
           const quizid = String(quiz.id)
           const attemptid = String(request.attemptId)
           const [access, attempts] = await Promise.all([
@@ -264,12 +265,24 @@ export class NativeQuizzes {
             { quizid, attemptid },
             attemptAccessSchema,
           )
-          if (preflight.ispreflightcheckrequired !== false || preflight.endtime)
+          if (
+            preflight.ispreflightcheckrequired !== false ||
+            (preflight.endtime && preflight.endtime <= context.now())
+          )
             throw new MoodleError('denied')
+          if (quiz.navmethod === 'seq') {
+            if (
+              attempt.currentpage === undefined ||
+              (activePage !== undefined && activePage !== attempt.currentpage) ||
+              (request.target && request.target.page !== attempt.currentpage)
+            )
+              throw new MoodleError('denied')
+            activePage = attempt.currentpage
+          }
         }
         await revalidate(expected)
         const questions: { page: number; question: NativeQuestion }[] = []
-        let page = request.target?.page ?? 0
+        let page = request.target?.page ?? activePage ?? 0
         while (page >= 0 && page <= 1000) {
           const data = await context.call(
             'mod_quiz_get_attempt_data',
@@ -293,7 +306,7 @@ export class NativeQuizzes {
             questions.push({ page, question })
             if (questions.length > 1000) throw new MoodleError('unsupported')
           }
-          if (request.target || data.nextpage < 0) break
+          if (request.target || activePage !== undefined || data.nextpage < 0) break
           if (data.nextpage <= page || data.nextpage > 1000) throw new MoodleError('unsupported')
           page = data.nextpage
         }
@@ -461,8 +474,8 @@ export class NativeQuizzes {
         practiceEligible:
           practiceAllowed &&
           Boolean(limits) &&
-          limits?.ispreflightcheckrequired !== true &&
-          !limits?.endtime,
+          (!unfinished || limits?.ispreflightcheckrequired !== true) &&
+          (!limits?.endtime || limits.endtime > context.now()),
         canStart:
           allowed &&
           !unfinished &&
@@ -661,7 +674,7 @@ export class NativeQuizzes {
       command.kind === 'save' &&
       command.answers.some(({ practiceAi }) => practiceAi) &&
       (check.ispreflightcheckrequired !== false ||
-        end ||
+        (navigation === 'seq' && page !== currentPage) ||
         !(await isAuthorizedPractice(context, location, quiz, access)))
     )
       throw new MoodleError('denied')

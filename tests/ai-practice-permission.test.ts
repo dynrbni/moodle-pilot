@@ -4,20 +4,23 @@ import { permitsPractice } from '../src/main/services/moodle/learning/practice-p
 afterEach(() => vi.unstubAllGlobals())
 
 const target = { courseId: 2, moduleId: 3 }
-const quiz = { id: 4, name: 'MoodlePilot AI Practice: Fixture' }
+const quiz = { id: 4, grade: 0 }
 const remote = 'https://moodle.example.test/campus'
 const signal = new AbortController().signal
 
-it('accepts only marked loopback fixtures regardless of port and Moodle path', async () => {
+it('allows local lab quizzes without a name or grade requirement', async () => {
   const fetcher = vi.fn()
   vi.stubGlobal('fetch', fetcher)
   await expect(permitsPractice('http://[::1]:9180/moodle', target, quiz, signal)).resolves.toBe(
     true,
   )
   await expect(
-    permitsPractice('http://localhost:3000', target, { ...quiz, name: 'Regular quiz' }, signal),
-  ).resolves.toBe(false)
+    permitsPractice('http://localhost:3000', target, { ...quiz, grade: 100 }, signal),
+  ).resolves.toBe(true)
   await expect(permitsPractice('http://moodle.example.test', target, quiz, signal)).resolves.toBe(
+    false,
+  )
+  await expect(permitsPractice(remote, target, { ...quiz, grade: 100 }, signal)).resolves.toBe(
     false,
   )
   expect(fetcher).not.toHaveBeenCalled()
@@ -39,9 +42,7 @@ it('requires an explicit administrator policy matching the exact remote site and
     )
     .mockImplementationOnce(() => new Response(null, { status: 404 }))
   vi.stubGlobal('fetch', fetcher)
-  await expect(permitsPractice(remote, target, { ...quiz, name: 'Lab' }, signal)).resolves.toBe(
-    true,
-  )
+  await expect(permitsPractice(remote, target, quiz, signal)).resolves.toBe(true)
   await expect(permitsPractice(remote, target, quiz, signal)).resolves.toBe(false)
   await expect(permitsPractice(remote, { ...target, moduleId: 9 }, quiz, signal)).resolves.toBe(
     false,

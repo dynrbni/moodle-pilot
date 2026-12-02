@@ -1,7 +1,5 @@
 import { z } from 'zod'
 
-export const practiceQuizPrefix = 'MoodlePilot AI Practice: '
-
 export const aiSettingsSchema = z
   .object({
     provider: z.literal('9router'),

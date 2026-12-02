@@ -795,9 +795,8 @@ function AttemptWorkspace({
   const configuration = useAiConfiguration()
   const showAiControls = isAiConfigured(configuration.data) && !paused && !summaryOnly && !expired
   const practiceEnabled = showAiControls && info.practiceEligible
-  const practiceUnavailable = info.limit
-    ? 'AI Answer is unavailable during timed quizzes.'
-    : 'AI Answer is available for approved, unrestricted practice quizzes.'
+  const practiceUnavailable = 'AI Answer requires an eligible quiz and Moodle authorization.'
+  const finishAvailable = page && (info.navigation === 'free' || page.next < 0 || expired)
   const touchedDuringAi = useRef(new Set<number>())
   const ai = usePracticeAi(account, location, attempt.id, practiceEnabled, (answer) => {
     const edits = currentEdits()
@@ -1200,21 +1199,26 @@ function AttemptWorkspace({
                 else setFocusSlot(slot)
               }}
             />
-            {(info.navigation === 'free' || page.next < 0 || expired) && (
+            {(finishAvailable || showAiControls) && (
               <div className="learning-panel quiz-finish">
-                <p>Review your responses before submitting.</p>
-                <Button
-                  type="button"
-                  disabled={busy || save === 'saving' || !online}
-                  loading={pendingAction === 'finish'}
-                  onClick={finish}
-                >
-                  Finish attempt… <ArrowRight size={14} aria-hidden />
-                </Button>
+                {finishAvailable && (
+                  <>
+                    <p>Review your responses before submitting.</p>
+                    <Button
+                      type="button"
+                      disabled={busy || save === 'saving' || !online}
+                      loading={pendingAction === 'finish'}
+                      onClick={finish}
+                    >
+                      Finish attempt… <ArrowRight size={14} aria-hidden />
+                    </Button>
+                  </>
+                )}
                 {showAiControls && (
                   <>
                     <AiAnswerButton
                       all
+                      currentPage={info.navigation === 'seq'}
                       running={Boolean(ai.running && ai.running.slot === undefined)}
                       disabled={!practiceEnabled || Boolean(ai.running) || busy || !online}
                       onClick={() => startAi()}

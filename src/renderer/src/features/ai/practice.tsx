@@ -163,11 +163,13 @@ export function PracticeProgressPanel({
 
 export function AiAnswerButton({
   all = false,
+  currentPage = false,
   running,
   disabled,
   onClick,
 }: {
   all?: boolean
+  currentPage?: boolean
   running: boolean
   disabled?: boolean
   onClick: () => void
@@ -182,7 +184,13 @@ export function AiAnswerButton({
       onClick={onClick}
     >
       {running ? <Spinner /> : <Sparkles size={15} aria-hidden />}
-      {all ? 'AI Answer All' : running ? 'Answering…' : 'AI Answer'}
+      {all
+        ? currentPage
+          ? 'AI Answer This Page'
+          : 'AI Answer All'
+        : running
+          ? 'Answering…'
+          : 'AI Answer'}
     </Button>
   )
 }

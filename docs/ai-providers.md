@@ -8,11 +8,11 @@ Fast and Balanced vary the final answer instructions. Deep requires advertised r
 
 ## Authorized Moodle practice
 
-Save an API key and model in AI Configuration to show AI Answer. Only unrestricted, untimed, ungraded quizzes with a current Moodle-approved attempt qualify. Generated answers use the existing draft and autosave flow. Submission is manual.
+Save an API key and model in AI Configuration to show AI Answer. AI works during active attempts, including timed quizzes. For sequential navigation, AI can process the current page. Generated answers use the existing draft and autosave flow. Submission is manual.
 
-On a loopback test Moodle instance, the teacher can mark a fixture by prefixing the activity name with `MoodlePilot AI Practice: `. The Moodle connection can use any loopback port or installation path.
+On a loopback test Moodle instance, AI Answer supports standard quizzes regardless of title or grade. Quizzes with secure-browser, password, network or unknown access restrictions are excluded.
 
-For remote Moodle, the site administrator serves a JSON policy at `/.well-known/moodlepilot-ai-practice.json` on the same HTTPS origin, with content type `application/json`. The site administrator must control this path outside user-uploaded or educator-editable content. Include only dedicated practice activities whose enrolled participants are authorized for AI automation and whose material may be sent to the configured gateway.
+For remote Moodle, the site administrator serves a JSON policy at `/.well-known/moodlepilot-ai-practice.json` on the same HTTPS origin, with content type `application/json`. The site administrator must control this path outside user-uploaded or educator-editable content. Include only ungraded practice activities whose enrolled participants are authorized for AI automation and whose material may be sent to the configured gateway.
 
 ```json
 {

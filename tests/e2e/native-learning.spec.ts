@@ -715,8 +715,9 @@ test('configures 9Router and answers only approved local practice questions', as
     await signIn(page, fixture)
     const practice = page.getByRole('link', { name: 'Open MoodlePilot AI Practice: Fixture' })
     const ordinary = page.getByRole('link', { name: 'Open Fixture Manual Quiz' })
-    const [, ordinaryModule] =
-      (await ordinary.getAttribute('href'))?.match(/\/activity\/(\d+)/) ?? []
+    const restricted = page.getByRole('link', { name: 'Open Fixture Restricted Quiz' })
+    const [, restrictedModule] =
+      (await restricted.getAttribute('href'))?.match(/\/activity\/(\d+)/) ?? []
     const [, practiceModule] =
       (await practice.getAttribute('href'))?.match(/\/activity\/(\d+)/) ?? []
     await practice.click()
@@ -813,7 +814,7 @@ test('configures 9Router and answers only approved local practice questions', as
       },
       {
         courseId: Number(fixture.course),
-        moduleId: Number(ordinaryModule),
+        moduleId: Number(restrictedModule),
         quizId: Number(practiceModule),
       },
     )
@@ -841,11 +842,21 @@ test('configures 9Router and answers only approved local practice questions', as
     await ordinary.click()
     await page.getByRole('button', { name: 'Start attempt' }).click()
     await page.getByRole('button', { name: 'Confirm start' }).click()
-    await expect(all).toBeDisabled()
-    await expect(page.getByText('AI Answer is unavailable during timed quizzes.')).toBeVisible()
-    await expect(
-      page.getByRole('button', { name: 'AI Answer', exact: true }).first(),
-    ).toBeDisabled()
+    await expect(all).toBeEnabled()
+    await expect(page.getByText('In progress', { exact: true })).toBeVisible()
+    const timedQuestion = page.getByRole('group', { name: 'Question 3', exact: true })
+    await timedQuestion.getByRole('button', { name: 'AI Answer', exact: true }).click()
+    await expect(timedQuestion.getByRole('radio').first()).toBeChecked()
+    await expect(page.getByText('All changes saved')).toBeVisible()
+    await page.getByRole('link', { name: 'Courses', exact: true }).click()
+    await page.getByRole('link', { name: fixture.courseName }).click()
+    await page.getByRole('link', { name: 'Open Fixture Sequential Quiz' }).click()
+    await page.getByRole('button', { name: 'Start attempt' }).click()
+    const beforePageBatch = calls
+    await page.getByRole('button', { name: 'AI Answer This Page' }).click()
+    await expect(page.getByText('AI processing complete', { exact: true })).toBeVisible()
+    expect(calls).toBe(beforePageBatch + 1)
+    await expect(page.getByRole('button', { name: 'Finish attempt…' })).toHaveCount(0)
   } finally {
     await app.close()
     provider.closeAllConnections()
