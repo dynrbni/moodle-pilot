@@ -1,13 +1,29 @@
+import type { PracticeProgress } from '../shared/ai'
 import { contextBridge, ipcRenderer } from 'electron'
 import { learningChannels } from '../shared/learning'
 import { diagnosticChannels } from '../shared/diagnostics'
 import { syncSettingsChannels } from '../shared/sync-settings'
 import { academicChannels } from '../shared/academic'
 import { accountChannels } from '../shared/accounts'
-import { appInfoChannel, windowChannels } from '../shared/desktop'
+import { aiChannels, appInfoChannel, windowChannels } from '../shared/desktop'
 import type { DesktopApi } from '../shared/desktop'
 
 const api: DesktopApi = {
+  getAiConfiguration: () => ipcRenderer.invoke(aiChannels.get),
+  saveAiConfiguration: (input) => ipcRenderer.invoke(aiChannels.save, input),
+  resetAiConfiguration: () => ipcRenderer.invoke(aiChannels.reset),
+  getAiModels: (input) => ipcRenderer.invoke(aiChannels.models, input),
+  testAiConnection: (input) => ipcRenderer.invoke(aiChannels.test, input),
+  runPracticeAi: (account, location, request) =>
+    ipcRenderer.invoke(aiChannels.practice, account, location, request),
+  cancelPracticeAi: (request) => ipcRenderer.invoke(aiChannels.cancel, request),
+  onPracticeAiProgress: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: PracticeProgress) =>
+      callback(progress)
+    ipcRenderer.on(aiChannels.progress, listener)
+    return () => ipcRenderer.removeListener(aiChannels.progress, listener)
+  },
+
   openQuizInBrowser: (id, moduleId) => ipcRenderer.invoke(learningChannels.openQuiz, id, moduleId),
   runAssignment: (id, location, command) =>
     ipcRenderer.invoke(learningChannels.assignment, id, location, command),

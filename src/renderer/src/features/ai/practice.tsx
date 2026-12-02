@@ -1,0 +1,188 @@
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Sparkles } from 'lucide-react'
+import type { PracticeAnswer, PracticeOutcome, PracticeRequest } from '../../../../shared/ai'
+import type { ActivityLocation } from '../../../../shared/learning'
+import { Spinner } from '../../components/loading'
+import { Button } from '../../components/ui/button'
+import { notify } from '../../notifications'
+import { aiData } from './configuration'
+
+type Progress = {
+  total: number
+  outcomes: Record<number, PracticeOutcome>
+  phase: 'processing' | 'complete' | 'partial' | 'cancelled' | 'failed'
+}
+
+export function usePracticeAi(
+  account: string,
+  { courseId, moduleId }: ActivityLocation,
+  attemptId: number,
+  enabled: boolean,
+  apply: (answer: PracticeAnswer) => boolean,
+) {
+  const active = useRef<{ id: string; slot?: number; cancelled: boolean } | undefined>(undefined)
+  const [running, setRunning] = useState<{ slot?: number }>()
+  const [progress, setProgress] = useState<Progress>()
+  const applyAnswer = useEffectEvent((answer: PracticeAnswer) => apply(answer))
+
+  function cancel() {
+    const job = active.current
+    if (!job || job.cancelled) return
+    job.cancelled = true
+    void window.moodlePilot.cancelPracticeAi(job.id).catch(() => {})
+  }
+
+  useEffect(() => {
+    if (!enabled) return
+    const detach = window.moodlePilot.onPracticeAiProgress(({ id, total, outcome }) => {
+      const job = active.current
+      if (!job || job.cancelled || id !== job.id) return
+      let result = outcome
+      if (result?.status === 'answered' && !applyAnswer(result.answer)) {
+        result = { slot: result.slot, status: 'skipped' }
+      }
+      if (job.slot !== undefined) {
+        if (result?.status === 'answered') notify('success', 'Practice answer added.')
+        else if (result?.status === 'failed')
+          notify('error', result.message ?? 'AI could not answer this question.')
+        else if (result?.status === 'skipped') notify('info', 'This question was skipped.')
+        return
+      }
+      setProgress((previous) => ({
+        total,
+        phase: 'processing',
+        outcomes: result
+          ? { ...previous?.outcomes, [result.slot]: result }
+          : (previous?.outcomes ?? {}),
+      }))
+    })
+    return () => {
+      detach()
+      cancel()
+    }
+  }, [account, courseId, moduleId, attemptId, enabled])
+
+  async function start(skipSlots: number[], target?: PracticeRequest['target']) {
+    if (!enabled || active.current) return
+    const job = { id: crypto.randomUUID(), slot: target?.slot, cancelled: false }
+    active.current = job
+    setRunning({ slot: target?.slot })
+    setProgress(target ? undefined : { total: 0, outcomes: {}, phase: 'processing' })
+    let failed = false
+    try {
+      aiData(
+        await window.moodlePilot.runPracticeAi(
+          account,
+          { courseId, moduleId },
+          {
+            id: job.id,
+            attemptId,
+            skipSlots,
+            target,
+          },
+        ),
+      )
+    } catch (error) {
+      failed = true
+      if (!job.cancelled && active.current === job)
+        notify('error', error instanceof Error ? error.message : 'AI processing failed.')
+    } finally {
+      if (active.current === job) {
+        active.current = undefined
+        setRunning(undefined)
+        setProgress((current) => {
+          if (!current) return
+          const outcomes = Object.values(current.outcomes)
+          const hasAnswers = outcomes.some(({ status }) => status === 'answered')
+          const hasFailures = outcomes.some(({ status }) => status === 'failed')
+          const phase = job.cancelled
+            ? 'cancelled'
+            : failed || hasFailures
+              ? hasAnswers
+                ? 'partial'
+                : 'failed'
+              : 'complete'
+          return { ...current, phase }
+        })
+      }
+    }
+  }
+
+  return { running, progress, start, cancel }
+}
+
+export function PracticeProgressPanel({
+  progress,
+  cancel,
+}: {
+  progress: Progress
+  cancel: () => void
+}) {
+  const outcomes = Object.values(progress.outcomes)
+  const count = (status: PracticeOutcome['status']) =>
+    outcomes.filter((outcome) => outcome.status === status).length
+  const tokens = outcomes.reduce(
+    (sum, outcome) => sum + (outcome.status === 'answered' ? (outcome.answer.tokens ?? 0) : 0),
+    0,
+  )
+  const processing = progress.phase === 'processing'
+  const title = {
+    processing: 'AI processing',
+    complete: 'AI processing complete',
+    partial: 'AI processing partially complete',
+    cancelled: 'AI processing cancelled',
+    failed: 'AI processing failed',
+  }[progress.phase]
+  return (
+    <div className="quiz-ai-progress">
+      <strong>{title}</strong>
+      <p role="status">
+        {progress.total
+          ? `${outcomes.length} of ${progress.total} questions processed`
+          : 'Checking practice access…'}
+      </p>
+      {progress.total > 0 && (
+        <progress aria-label="AI question progress" max={progress.total} value={outcomes.length} />
+      )}
+      {processing ? (
+        <Button type="button" variant="outline" onClick={cancel}>
+          Cancel AI processing
+        </Button>
+      ) : (
+        <p>
+          {count('answered')} answered · {count('skipped')} skipped · {count('failed')} failed ·{' '}
+          {progress.phase === 'cancelled'
+            ? progress.total - outcomes.length + count('cancelled')
+            : count('cancelled')}{' '}
+          cancelled{tokens ? ` · ${tokens} tokens` : ''}
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function AiAnswerButton({
+  all = false,
+  running,
+  disabled,
+  onClick,
+}: {
+  all?: boolean
+  running: boolean
+  disabled?: boolean
+  onClick: () => void
+}) {
+  return (
+    <Button
+      className="quiz-ai-button"
+      variant="outline"
+      type="button"
+      disabled={disabled || running}
+      aria-busy={running || undefined}
+      onClick={onClick}
+    >
+      {running ? <Spinner /> : <Sparkles size={15} aria-hidden />}
+      {all ? 'AI Answer All' : running ? 'Answering…' : 'AI Answer'}
+    </Button>
+  )
+}

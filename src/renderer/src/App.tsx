@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Brain,
   CalendarDays,
   ClipboardList,
   FileQuestion,
@@ -31,6 +32,7 @@ const Grades = lazy(() => import('./pages/grades'))
 const Connections = lazy(() => import('./pages/connections'))
 const Diagnostics = lazy(() => import('./pages/diagnostics'))
 const Settings = lazy(() => import('./pages/settings'))
+const AiConfiguration = lazy(() => import('./pages/ai-configuration'))
 
 const navigationGroups = [
   {
@@ -50,6 +52,10 @@ const navigationGroups = [
     ],
   },
   {
+    name: 'Intelligence',
+    links: [{ name: 'AI Configuration', to: '/ai', icon: Brain, Page: AiConfiguration }],
+  },
+  {
     name: 'App',
     links: [
       { name: 'Account', to: '/connections', icon: CircleUserRound, Page: Connections },
@@ -67,6 +73,7 @@ const routeSkeletons: Record<string, LoadingPage> = {
   '/grades': 'grades',
   '/connections': 'accounts',
   '/settings': 'settings',
+  '/ai': 'settings',
   [diagnosticsPath]: 'accounts',
 }
 

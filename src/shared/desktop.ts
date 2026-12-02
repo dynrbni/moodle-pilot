@@ -1,3 +1,11 @@
+import type {
+  AiConfiguration,
+  AiModel,
+  AiResult,
+  AiSettingsInput,
+  PracticeProgress,
+  PracticeRequest,
+} from './ai'
 import type { AssignmentCommand, AssignmentResult } from './assignment-workspace'
 import type { QuizCommand, QuizResult } from './quiz-workspace'
 import type { ActivityLocation, LearningApi } from './learning'
@@ -5,6 +13,17 @@ import type { DiagnosticAction, DiagnosticResult } from './diagnostics'
 import type { SyncSettings } from './sync-settings'
 import type { AcademicResult } from './academic'
 import type { AccountResult, SignInInput } from './accounts'
+
+export const aiChannels = {
+  get: 'ai:get',
+  save: 'ai:save',
+  reset: 'ai:reset',
+  models: 'ai:models',
+  test: 'ai:test',
+  practice: 'ai:practice',
+  cancel: 'ai:cancel',
+  progress: 'ai:progress',
+} as const
 
 export const appInfoChannel = 'app:info'
 
@@ -36,6 +55,19 @@ export interface AppInfo {
 }
 
 export interface DesktopApi extends LearningApi {
+  getAiConfiguration(): Promise<AiResult<AiConfiguration>>
+  saveAiConfiguration(input: AiSettingsInput): Promise<AiResult<AiConfiguration>>
+  resetAiConfiguration(): Promise<AiResult<AiConfiguration>>
+  getAiModels(input: AiSettingsInput): Promise<AiResult<AiModel[]>>
+  testAiConnection(input: AiSettingsInput): Promise<AiResult<void>>
+  runPracticeAi(
+    account: string,
+    location: ActivityLocation,
+    request: PracticeRequest,
+  ): Promise<AiResult<void>>
+  cancelPracticeAi(requestId: string): Promise<void>
+  onPracticeAiProgress(callback: (progress: PracticeProgress) => void): () => void
+
   runAssignment<T extends AssignmentCommand>(
     account: string,
     location: ActivityLocation,

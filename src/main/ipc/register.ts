@@ -1,3 +1,8 @@
+import { aiSettingsInput, practiceRequestSchema } from '../../shared/ai'
+import type { AiResult } from '../../shared/ai'
+import { AiConfigurationStore } from '../services/ai/config'
+import { AiError } from '../services/ai/provider'
+import { PracticeAi, practiceError } from '../services/ai/practice'
 import { app, BrowserWindow, clipboard, ipcMain, shell } from 'electron'
 import { z } from 'zod'
 import { accountIdSchema, signInSchema } from '../../shared/account-schemas'
@@ -16,7 +21,13 @@ import { learningChannels } from '../../shared/learning'
 import type { LearningResult } from '../../shared/learning'
 import { LearningSession } from '../services/moodle/learning/session'
 import { LearningResources } from '../services/moodle/learning/resources'
-import { appInfoChannel, repositoryUrl, windowChannels, windowCommands } from '../../shared/desktop'
+import {
+  aiChannels,
+  appInfoChannel,
+  repositoryUrl,
+  windowChannels,
+  windowCommands,
+} from '../../shared/desktop'
 import { isTrustedRenderer } from '../renderer-location'
 import { AccountService } from '../services/moodle/account-service'
 import { MoodleDiagnostics, textReport } from '../services/moodle/diagnostics'
@@ -39,6 +50,8 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   const quizzes = new NativeQuizzes(learningSession, resources, () =>
     synchronization.background(true),
   )
+  const aiConfiguration = new AiConfigurationStore()
+  const practiceAi = new PracticeAi(quizzes, aiConfiguration)
   const diagnostics = new MoodleDiagnostics(accounts, synchronization)
   const simpleExamWindows = new WeakSet<BrowserWindow>()
 
@@ -215,6 +228,64 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
 
   const remoteId = z.int().positive()
   const location = z.object({ courseId: remoteId, moduleId: remoteId }).strict()
+  async function aiResult<T>(execute: () => T | Promise<T>): Promise<AiResult<T>> {
+    try {
+      return { ok: true, data: await execute() }
+    } catch (error) {
+      return { ok: false, message: practiceError(error) }
+    }
+  }
+
+  register(aiChannels.get, noArgs, () => aiResult(() => aiConfiguration.get()))
+  register(aiChannels.save, z.tuple([aiSettingsInput]), ([input]) =>
+    aiResult(() => aiConfiguration.save(input)),
+  )
+  register(aiChannels.reset, noArgs, () => aiResult(() => aiConfiguration.reset()))
+  register(aiChannels.models, z.tuple([aiSettingsInput]), ([input]) =>
+    aiResult(async () =>
+      (await aiConfiguration.provider(input).models()).map((model) => ({
+        id: model.id,
+        reasoning: model.capabilities?.reasoning ?? model.reasoning ?? false,
+      })),
+    ),
+  )
+  register(aiChannels.test, z.tuple([aiSettingsInput]), ([input]) =>
+    aiResult(async () => {
+      const provider = aiConfiguration.provider(input)
+      if (!input.model) {
+        await provider.models()
+        return
+      }
+      if (input.reasoning === 'deep') {
+        const model = (await provider.models()).find(({ id }) => id === input.model)
+        if (!(model?.capabilities?.reasoning ?? model?.reasoning))
+          throw new AiError(
+            'Deep mode requires a model that advertises reasoning support in 9Router.',
+          )
+      }
+      await provider.answer('Reply with OK.', 'Connection test.')
+    }),
+  )
+  register(aiChannels.cancel, z.tuple([z.uuid()]), ([request], { sender }) =>
+    practiceAi.cancel(sender.id, request),
+  )
+  register(
+    aiChannels.practice,
+    z.tuple([accountIdSchema, location, practiceRequestSchema]),
+    ([id, target, request], { sender }) =>
+      aiResult(async () => {
+        const senderId = sender.id
+        const cancel = () => practiceAi.cancel(senderId, request.id)
+        sender.once('destroyed', cancel)
+        try {
+          await practiceAi.run(senderId, id, target, request, (progress) => {
+            if (!sender.isDestroyed()) sender.send(aiChannels.progress, progress)
+          })
+        } finally {
+          if (!sender.isDestroyed()) sender.removeListener('destroyed', cancel)
+        }
+      }),
+  )
   const resourceLocation = location.extend({ moduleId: z.int().nonnegative() })
   register(learningChannels.openQuiz, z.tuple([accountIdSchema, remoteId]), ([id, moduleId]) => {
     const state = accounts.list()

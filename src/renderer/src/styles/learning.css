@@ -1211,3 +1211,25 @@ a.course-chip:hover {
 .activity-hero[data-openable='true']:hover {
   background: var(--hover);
 }
+
+.quiz-question-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.quiz-ai-button {
+  min-inline-size: 124px;
+}
+
+.quiz-ai-progress {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.quiz-ai-progress progress {
+  inline-size: 100%;
+  accent-color: var(--primary);
+}

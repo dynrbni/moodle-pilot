@@ -1,3 +1,5 @@
+import { useAiConfiguration } from '../ai/configuration'
+import { AiAnswerButton, PracticeProgressPanel, usePracticeAi } from '../ai/practice'
 import { ErrorToast } from '../../components/error-toast'
 import { notify } from '../../notifications'
 import { PageSkeleton, QuizQuestionSkeleton, Spinner } from '../../components/loading'
@@ -36,7 +38,16 @@ import { EducationalContent, safeEducationalHtml } from './content'
 import { fileSize } from './files'
 
 type Answer = Extract<QuizCommand, { kind: 'save' }>['answers'][number]
-type DraftAnswer = Omit<Answer, 'files'> & { files?: File[] }
+type DraftAnswer = Omit<Answer, 'files'> & { files?: File[]; page?: number }
+const aiQuestionTypes = new Set([
+  'multichoice',
+  'truefalse',
+  'shortanswer',
+  'essay',
+  'numerical',
+  'match',
+  'gapselect',
+])
 const emptyDraft: Record<number, DraftAnswer> = {}
 type RunQuiz = <T extends QuizCommand>(command: T) => Promise<QuizResponses[T['kind']]>
 
@@ -780,13 +791,54 @@ function AttemptWorkspace({
     queryClient.setQueryData(draftKey, next)
   }
 
+  const configuration = useAiConfiguration(info.practiceEligible)
+  const practiceEnabled = Boolean(
+    info.practiceEligible &&
+    configuration.data?.practiceEnabled &&
+    configuration.data.hasKey &&
+    configuration.data.model &&
+    !paused &&
+    !summaryOnly &&
+    !expired,
+  )
+  const touchedDuringAi = useRef(new Set<number>())
+  const ai = usePracticeAi(account, location, attempt.id, practiceEnabled, (answer) => {
+    const edits = currentEdits()
+    if (edits[answer.slot] || touchedDuringAi.current.has(answer.slot)) return false
+    if (
+      page?.page === answer.page &&
+      !page.questions.some(
+        ({ slot, revision }) => slot === answer.slot && revision === answer.revision,
+      )
+    )
+      return false
+    replaceEdits({
+      ...edits,
+      [answer.slot]: {
+        page: answer.page,
+        slot: answer.slot,
+        revision: answer.revision,
+        values: answer.values,
+        practiceAi: true,
+      },
+    })
+    return true
+  })
+  function startAi(target?: { page: number; slot: number }) {
+    if (ai.running || busy) return
+    touchedDuringAi.current.clear()
+    void ai.start(Object.keys(currentEdits()).map(Number), target)
+  }
+
   function flush(): Promise<boolean> {
     if (saving.current) return saving.current
-    const batch = Object.values(currentEdits()).slice(0, 100)
-    if (!batch.length) return Promise.resolve(true)
+    const drafts = Object.values(currentEdits())
+    if (!drafts.length) return Promise.resolve(true)
     if (paused || !page || expired || !online || save === 'reconcile' || save === 'blocked')
       return Promise.resolve(false)
 
+    const savePage = drafts[0]?.page ?? page.page
+    const batch = drafts.filter((answer) => (answer.page ?? page.page) === savePage).slice(0, 100)
     setSave('saving')
     setError('')
     const request = (async () => {
@@ -794,10 +846,14 @@ function AttemptWorkspace({
         const next = await run({
           kind: 'save',
           ...credentials,
-          page: page.page,
+          page: savePage,
           answers: await Promise.all(
-            batch.map(async ({ files, ...answer }) => ({
-              ...answer,
+            batch.map(async ({ files, slot, revision, values, flagged, practiceAi }) => ({
+              slot,
+              revision,
+              values,
+              flagged,
+              practiceAi,
               files:
                 files &&
                 (await Promise.all(
@@ -827,11 +883,11 @@ function AttemptWorkspace({
           const files = latest.files === sent.files ? undefined : latest.files
           if (!Object.keys(values).length && flagged === undefined && !files)
             delete outstanding[sent.slot]
-          else outstanding[sent.slot] = { slot: sent.slot, revision, values, flagged, files }
+          else outstanding[sent.slot] = { ...latest, revision, values, flagged, files }
         }
         replaceEdits(outstanding)
         observeTiming(next)
-        setPage(next)
+        if (savePage === page.page) setPage(next)
         setQuestionIndex((index) =>
           index.map((item) => {
             const current = next.questions.find((question) => question.slot === item.slot)
@@ -851,6 +907,16 @@ function AttemptWorkspace({
           if (failure.code !== 'quiz_fullscreen')
             notify('warning', 'Moodle could not save your changes. MoodlePilot will retry.')
         } else if (failure instanceof QuizRequestError && failure.code === 'conflict') {
+          if (batch.every((answer) => answer.practiceAi)) {
+            const remaining = { ...currentEdits() }
+            for (const answer of batch) {
+              if (remaining[answer.slot] === answer) delete remaining[answer.slot]
+            }
+            replaceEdits(remaining)
+            setSave('idle')
+            notify('warning', 'A Moodle response changed. Its AI answer was skipped.')
+            return false
+          }
           const latest = await run({ kind: 'page', ...credentials, page: page.page }).catch(
             () => undefined,
           )
@@ -929,6 +995,7 @@ function AttemptWorkspace({
     question: NativeQuestion,
     control: { name: string; value: string } | boolean | File[],
   ) {
+    if (ai.running) touchedDuringAi.current.add(question.slot)
     const before = currentEdits()[question.slot] ?? {
       slot: question.slot,
       revision: question.revision,
@@ -939,7 +1006,11 @@ function AttemptWorkspace({
         ? { ...before, flagged: control }
         : Array.isArray(control)
           ? { ...before, files: control }
-          : { ...before, values: { ...before.values, [control.name]: control.value } }
+          : {
+              ...before,
+              practiceAi: undefined,
+              values: { ...before.values, [control.name]: control.value },
+            }
     replaceEdits({ ...currentEdits(), [question.slot]: edit })
     if (save === 'blocked') setSave('idle')
   }
@@ -956,6 +1027,7 @@ function AttemptWorkspace({
   }
 
   function finish() {
+    ai.cancel()
     void interact(async () => {
       if (!expired && !(await flushAll())) return
       const result = await run({ kind: 'summary', ...credentials })
@@ -970,6 +1042,7 @@ function AttemptWorkspace({
   const pageControlsDisabled =
     busy || save === 'reconcile' || save === 'saving' || expired || !online
   function leave() {
+    ai.cancel()
     if (!pending || paused || expired || !online) close()
     else
       void interact(async () => {
@@ -1073,6 +1146,19 @@ function AttemptWorkspace({
                 location={location}
                 openFile={openFile}
                 change={(value) => change(question, value)}
+                aiAction={
+                  practiceEnabled &&
+                  aiQuestionTypes.has(question.type) &&
+                  !question.unsupported &&
+                  question.controls.length > 0 &&
+                  !/<(?:img|video|audio|svg)\b/i.test(question.html) ? (
+                    <AiAnswerButton
+                      running={ai.running?.slot === question.slot}
+                      disabled={Boolean(ai.running) || answered(question, dirty[question.slot])}
+                      onClick={() => startAi({ page: page.page, slot: question.slot })}
+                    />
+                  ) : undefined
+                }
               />
             ))}
             <div className="learning-toolbar quiz-page-actions">
@@ -1124,6 +1210,19 @@ function AttemptWorkspace({
                 >
                   Finish attempt… <ArrowRight size={14} aria-hidden />
                 </Button>
+                {practiceEnabled && (
+                  <>
+                    <AiAnswerButton
+                      all
+                      running={Boolean(ai.running && ai.running.slot === undefined)}
+                      disabled={Boolean(ai.running) || busy || !online}
+                      onClick={() => startAi()}
+                    />
+                    {ai.progress && (
+                      <PracticeProgressPanel progress={ai.progress} cancel={ai.cancel} />
+                    )}
+                  </>
+                )}
               </div>
             )}
           </aside>
@@ -1427,10 +1526,12 @@ function Question({
   account,
   location,
   openFile,
+  aiAction,
 }: {
   account: string
   location: ActivityLocation
   openFile?: (file: LearningFile) => void
+  aiAction?: React.ReactNode
   question: NativeQuestion
   answer?: DraftAnswer
   comparison?: boolean
@@ -1627,7 +1728,7 @@ function Question({
             )}
           </div>
         )}
-        {(clear || (question.flaggable && !question.unsupported)) && (
+        {(clear || aiAction || (question.flaggable && !question.unsupported)) && (
           <div className="learning-toolbar quiz-question-actions">
             {clear && radio?.kind === 'radio' && (
               <Button
@@ -1640,17 +1741,20 @@ function Question({
                 {clear.label}
               </Button>
             )}
-            {question.flaggable && !question.unsupported && (
-              <Button
-                type="button"
-                variant="outline"
-                className="quiz-flag-control"
-                aria-pressed={flagged}
-                onClick={() => change(!flagged)}
-              >
-                <Flag size={15} aria-hidden /> Flag for review
-              </Button>
-            )}
+            <div className="quiz-question-tools">
+              {question.flaggable && !question.unsupported && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="quiz-flag-control"
+                  aria-pressed={flagged}
+                  onClick={() => change(!flagged)}
+                >
+                  <Flag size={15} aria-hidden /> Flag for review
+                </Button>
+              )}
+              {aiAction}
+            </div>
           </div>
         )}
       </div>

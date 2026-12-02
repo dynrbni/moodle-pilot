@@ -629,3 +629,14 @@ h2 {
     display: none;
   }
 }
+
+.ai-config-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-config-footer {
+  margin-block-start: 14px;
+}

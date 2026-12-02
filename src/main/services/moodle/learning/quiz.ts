@@ -1,8 +1,11 @@
 import { load } from 'cheerio'
 import { z } from 'zod'
+import { practiceQuizPrefix } from '../../../../shared/ai'
+import type { PracticeRequest } from '../../../../shared/ai'
 import type { ActivityLocation } from '../../../../shared/learning'
 import type {
   NativeAttempt,
+  NativeQuestion,
   QuizCommand,
   QuizDetails,
   QuizPage,
@@ -171,6 +174,25 @@ async function ownAttempts(context: LearningContext, quizId: number) {
   )
 }
 
+type QuizMetadata = z.infer<typeof quizSchema>['quizzes'][number]
+type QuizAccess = z.infer<typeof accessSchema>
+
+function isAuthorizedPractice(server: string, quiz: QuizMetadata, access?: QuizAccess) {
+  return (
+    (server === 'http://localhost:8000' || server === 'http://127.0.0.1:8000') &&
+    quiz.name.startsWith(practiceQuizPrefix) &&
+    quiz.grade === 0 &&
+    quiz.navmethod === 'free' &&
+    quiz.browsersecurity === '-' &&
+    quiz.timelimit === 0 &&
+    quiz.timeopen === 0 &&
+    quiz.timeclose === 0 &&
+    access?.canattempt === true &&
+    access.activerulenames.every((rule) => rule === 'quizaccess_openclosedate') &&
+    access.preventaccessreasons.length === 0
+  )
+}
+
 export class NativeQuizzes {
   private readonly busy = new Set<string>()
 
@@ -179,6 +201,95 @@ export class NativeQuizzes {
     private readonly resources: LearningResources,
     private readonly onChanged: (account: string) => void,
   ) {}
+
+  async withPractice<T>(
+    account: string,
+    location: ActivityLocation,
+    request: PracticeRequest,
+    signal: AbortSignal,
+    process: (
+      questions: { page: number; question: NativeQuestion }[],
+      context: LearningContext,
+      revalidate: () => Promise<void>,
+    ) => Promise<T>,
+  ) {
+    return this.session.run(
+      account,
+      async (context) => {
+        if (!['http://localhost:8000', 'http://127.0.0.1:8000'].includes(context.account.server))
+          throw new MoodleError('denied')
+        const getQuiz = async () => {
+          const { quizzes } = await context.call(
+            'mod_quiz_get_quizzes_by_courses',
+            { 'courseids[0]': String(location.courseId) },
+            quizSchema,
+          )
+          const quiz = quizzes.find(({ coursemodule }) => coursemodule === location.moduleId)
+          if (!quiz) throw new MoodleError('denied')
+          return quiz
+        }
+        const expected = await getQuiz()
+        const revalidate = async (current?: QuizMetadata) => {
+          const quiz = current ?? (await getQuiz())
+          if (quiz.id !== expected.id) throw new MoodleError('denied')
+          const quizid = String(quiz.id)
+          const attemptid = String(request.attemptId)
+          const [access, attempts] = await Promise.all([
+            context.call('mod_quiz_get_quiz_access_information', { quizid }, accessSchema),
+            ownAttempts(context, quiz.id),
+          ])
+          const attempt = attempts.find(({ id }) => id === request.attemptId)
+          if (
+            !isAuthorizedPractice(context.account.server, quiz, access) ||
+            attempt?.userid !== context.account.userId ||
+            attempt.quiz !== quiz.id ||
+            attempt.state !== 'inprogress'
+          )
+            throw new MoodleError('denied')
+          const preflight = await context.call(
+            'mod_quiz_get_attempt_access_information',
+            { quizid, attemptid },
+            attemptAccessSchema,
+          )
+          if (preflight.ispreflightcheckrequired !== false || preflight.endtime)
+            throw new MoodleError('denied')
+        }
+        await revalidate(expected)
+        const questions: { page: number; question: NativeQuestion }[] = []
+        let page = request.target?.page ?? 0
+        while (page >= 0 && page <= 1000) {
+          const data = await context.call(
+            'mod_quiz_get_attempt_data',
+            {
+              attemptid: String(request.attemptId),
+              page: String(page),
+            },
+            attemptPageSchema,
+          )
+          if (
+            data.attempt.id !== request.attemptId ||
+            data.attempt.state !== 'inprogress' ||
+            data.messages?.length
+          )
+            throw new MoodleError('denied')
+          for (const raw of data.questions) {
+            if (request.target && raw.slot !== request.target.slot) continue
+            const { question } = quizQuestion(context, raw, data.attempt.uniqueid)
+            if (question.type === 'description') continue
+            question.revision = questionRevision(question)
+            questions.push({ page, question })
+            if (questions.length > 1000) throw new MoodleError('unsupported')
+          }
+          if (request.target || data.nextpage < 0) break
+          if (data.nextpage <= page || data.nextpage > 1000) throw new MoodleError('unsupported')
+          page = data.nextpage
+        }
+        if (!questions.length) throw new MoodleError('unsupported')
+        return process(questions, context, revalidate)
+      },
+      signal,
+    )
+  }
 
   async execute(
     account: string,
@@ -333,6 +444,7 @@ export class NativeQuizzes {
         attemptIssue: securityIssue ?? (accessReasons.length === 0 ? issue : undefined),
         accessReasons: accessReasons.map(moodleText),
         startReasons: limits?.preventnewattemptreasons.map(moodleText) ?? [],
+        practiceEligible: isAuthorizedPractice(account.server, quiz, access),
         canStart:
           allowed &&
           !unfinished &&
@@ -527,6 +639,12 @@ export class NativeQuizzes {
       const viewed = await call('mod_quiz_view_attempt', pageFields, status)
       if (!viewed.status || viewed.warnings?.length) throw new MoodleError('denied')
     }
+    if (
+      command.kind === 'save' &&
+      command.answers.some(({ practiceAi }) => practiceAi) &&
+      !isAuthorizedPractice(account.server, quiz, access)
+    )
+      throw new MoodleError('denied')
     let data = await readPage()
     if (command.kind === 'save') {
       const answers = command.answers.filter((answer) => {

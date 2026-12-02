@@ -22,6 +22,7 @@ export const quizCommand = z.discriminatedUnion('kind', [
               slot: id,
               revision: z.string().regex(/^[a-f0-9]{64}$/),
               flagged: z.boolean().optional(),
+              practiceAi: z.literal(true).optional(),
               files: z
                 .array(
                   z
@@ -91,6 +92,7 @@ export interface QuizDetails {
   accessReasons: string[]
   startReasons: string[]
   canStart: boolean
+  practiceEligible: boolean
   canResume: boolean
   autosaveSeconds: number
   attempts: (NativeAttempt & { reviewStatus: QuizReviewStatus })[]
