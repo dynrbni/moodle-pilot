@@ -284,7 +284,7 @@ test('formats essay answers in place and preserves formatting in Moodle', async 
       )
       await expect(page.getByRole('button', { name: 'Refresh quiz status' })).toHaveCount(0)
     } finally {
-      await app.evaluate(() => process.emit('release-quiz-review-test'))
+      await app.evaluate(() => Reflect.apply(process.emit, process, ['release-quiz-review-test']))
     }
     await page.getByRole('button', { name: 'Review attempt 1', exact: true }).click()
     await page.locator('.quiz-review-question summary').click()
