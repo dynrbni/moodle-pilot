@@ -19,6 +19,93 @@ async function connect(page: Page, server: string, username: string, displayName
   return account
 }
 
+test('fills the PDF viewport and zooms around the pointer with wheel and pinch', async ({}, testInfo) => {
+  const fixture = await startMoodleFixture({ protectedPdf: { pages: 4, pagePadding: 0 } })
+  const executablePath = process.env.MOODLEPILOT_E2E_EXECUTABLE
+  const app = await electron.launch({
+    executablePath,
+    args: [...(executablePath ? [] : ['.']), `--user-data-dir=${testInfo.outputPath('profile')}`],
+  })
+  try {
+    const page = await app.firstWindow()
+    await connect(page, fixture.url, 'fixture-learner', 'Fixture Learner')
+    await page.getByRole('link', { name: 'Courses', exact: true }).click()
+    await page.getByRole('link', { name: 'Fixture Biology' }).click()
+    await page.getByRole('link', { name: 'Open Reference handout' }).click()
+    await page.getByRole('button', { name: 'Open reference.pdf' }).click()
+    await expect(page.locator('.pdf-text')).toContainText('Fixture reading page 1')
+    const stage = page.locator('.pdf-stage')
+    const sheet = page.locator('.pdf-sheet')
+    const zoom = page.locator('output[aria-label="PDF zoom"]')
+    const bounds = await stage.boundingBox()
+    const frame = await page.locator('.workspace-frame').boundingBox()
+    if (!bounds || !frame) throw new Error('PDF viewport is unavailable')
+    expect(frame.y + frame.height - (bounds.y + bounds.height)).toBeLessThan(18)
+
+    const x = Math.round(bounds.x + bounds.width * 0.45)
+    const y = Math.round(bounds.y + bounds.height * 0.45)
+    const position = async () => {
+      const rect = await sheet.boundingBox()
+      if (!rect) throw new Error('PDF page is unavailable')
+      return { x: (x - rect.x) / rect.width, y: (y - rect.y) / rect.height }
+    }
+    const previous = await position()
+    const initialZoom = await zoom.textContent()
+    await page.mouse.move(x, y)
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, -190)
+    await page.keyboard.up('Control')
+    await expect(zoom).not.toHaveText(initialZoom ?? '')
+    await expect
+      .poll(async () => {
+        const current = await position()
+        return Math.max(Math.abs(current.x - previous.x), Math.abs(current.y - previous.y))
+      })
+      .toBeLessThan(0.004)
+
+    const wire = await page.context().newCDPSession(page)
+    const beforePinch = await zoom.textContent()
+    await wire.send('Input.synthesizePinchGesture', {
+      x,
+      y,
+      scaleFactor: 1.25,
+      gestureSourceType: 'mouse',
+    })
+    await expect(zoom).not.toHaveText(beforePinch ?? '')
+    await expect
+      .poll(async () => {
+        const current = await position()
+        return Math.max(Math.abs(current.x - previous.x), Math.abs(current.y - previous.y))
+      })
+      .toBeLessThan(0.008)
+    expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1)
+
+    const beforeScroll = await zoom.textContent()
+    await page.mouse.move(x, y)
+    await page.mouse.wheel(0, 10_000)
+    await expect
+      .poll(() => stage.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop))
+      .toBeLessThanOrEqual(1)
+    await expect(zoom).toHaveText(beforeScroll ?? '')
+
+    await page.getByRole('button', { name: 'Enter PDF fullscreen' }).click()
+    await expect(page.locator('.pdf-layout:fullscreen')).toBeVisible()
+    await expect(page.locator('.workspace')).toHaveAttribute('data-fullscreen', 'true')
+    await expect(page.getByRole('searchbox', { name: 'Search PDF' })).toBeVisible()
+    await page.getByRole('button', { name: 'Exit PDF fullscreen' }).click()
+    await expect(page.locator('.pdf-layout:fullscreen')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Enter PDF fullscreen' })).toBeVisible()
+    await expect(page.locator('.workspace')).toHaveAttribute('data-fullscreen', 'false')
+    await page.getByRole('button', { name: 'Fit page' }).click()
+    await expect
+      .poll(() => stage.evaluate((node) => node.scrollHeight - node.clientHeight))
+      .toBeLessThanOrEqual(1)
+  } finally {
+    await app.close()
+    await fixture.close()
+  }
+})
+
 test('keeps a large protected PDF readable offline and isolates access between accounts', async ({}, testInfo) => {
   test.setTimeout(60_000)
   const fixture = await startMoodleFixture({ protectedPdf: { pages: 400, pagePadding: 20_000 } })

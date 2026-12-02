@@ -25,11 +25,12 @@ export function ResourceViewer({
   onExit: () => void
 }) {
   const { state, retry } = useLearningFile(account, location, file.id)
+  const pdf = state.status === 'ready' && fileKind({ ...file, mime: state.file.mime }) === 'pdf'
   const [focused, setFocused] = useState(false)
   useEffect(() => {
     if (!focused || closing) return
     const exit = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setFocused(false)
+      if (event.key === 'Escape' && !document.fullscreenElement) setFocused(false)
     }
     document.addEventListener('keydown', exit)
     return () => document.removeEventListener('keydown', exit)
@@ -39,6 +40,7 @@ export function ResourceViewer({
     <section
       className="resource-viewer learning-reader"
       data-focused={focused}
+      data-pdf={pdf}
       data-closing={closing}
       inert={closing}
       onAnimationEnd={(event) => {
@@ -111,7 +113,7 @@ export function ResourceViewer({
       )}
       {state.status === 'ready' && (
         <Suspense fallback={<p role="status">Loading viewer…</p>}>
-          {fileKind({ ...file, mime: state.file.mime }) === 'pdf' ? (
+          {pdf ? (
             <PdfViewer
               account={account}
               file={state.file}

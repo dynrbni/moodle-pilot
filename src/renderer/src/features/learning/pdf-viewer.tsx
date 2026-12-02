@@ -1,5 +1,22 @@
-import { ChevronLeft, ChevronRight, Minus, Plus, Search, FileText } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Minus,
+  Plus,
+  Search,
+  FileText,
+  Maximize,
+  Minimize,
+} from 'lucide-react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   getDocument,
   PDFDataRangeTransport,
@@ -9,13 +26,16 @@ import {
 } from 'pdfjs-dist'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist'
 import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker'
+import { toast } from 'sonner'
 import { Button } from '../../components/ui/button'
 import type { OpenLearningFile } from '../../../../shared/learning'
 import { fileChunk, learningData } from './files'
+import { pdfDisplayScale, pdfMaxZoom, pdfMinZoom, usePdfWheelZoom } from './pdf-zoom'
+import type { PdfZoom } from './pdf-zoom'
 
-type Zoom = number | 'width' | 'page'
-type Reading = { page: number; zoom: Zoom; opened: number; scroll?: { x: number; y: number } }
+type Reading = { page: number; zoom: PdfZoom; opened: number; scroll?: { x: number; y: number } }
 type Match = { page: number; start: number; end: number }
+const noMatches: Match[] = []
 
 function readPosition(key: string): Reading {
   try {
@@ -26,7 +46,7 @@ function readPosition(key: string): Reading {
       saved.page > 0 &&
       (saved.zoom === 'width' ||
         saved.zoom === 'page' ||
-        (typeof saved.zoom === 'number' && saved.zoom >= 0.25 && saved.zoom <= 4))
+        (typeof saved.zoom === 'number' && saved.zoom > 0 && saved.zoom <= pdfMaxZoom))
     ) {
       return {
         page: saved.page,
@@ -96,29 +116,37 @@ export default function PdfViewer({
 }) {
   const storageKey = `moodlepilot:learning:${account}:pdf:${readingId}`
   const [reading, setReading] = useState(() => readPosition(storageKey))
-  const [document, setDocument] = useState<PDFDocumentProxy>()
+  const [pdf, setPdf] = useState<PDFDocumentProxy>()
+  const [source, setSource] = useState<PDFPageProxy>()
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState<{ term: string; matches: Match[]; hasText: boolean }>()
   const [activeMatch, setActiveMatch] = useState(0)
-  const [actualScale, setActualScale] = useState(1)
   const [dim, setDim] = useState({ width: 780, height: 630 })
   const stage = useRef<HTMLDivElement>(null)
+  const layout = useRef<HTMLDivElement>(null)
+  const [fullscreen, setFullscreen] = useState(false)
   const pageList = useRef<HTMLDivElement>(null)
   const [previewReady, setPreviewReady] = useState(false)
   const enablePreviews = useCallback(() => setPreviewReady(true), [])
   const scroll = useRef<{ page: number; x: number; y: number } | undefined>(undefined)
   const restored = useRef(false)
-  const total = document?.numPages ?? 0
+  const total = pdf?.numPages ?? 0
   const page = Math.min(total || reading.page, reading.page)
-  const setPage = (value: number) => {
-    const next = Math.max(1, Math.min(total, value))
-    if (next === page) return
-    restored.current = true
-    scroll.current = { page: next, x: 0, y: 0 }
-    stage.current?.scrollTo(0, 0)
-    setReading((previous) => ({ ...previous, page: next, scroll: undefined }))
-  }
+  const currentPage = source?.pageNumber === page ? source : undefined
+  const base = useMemo(() => currentPage?.getViewport({ scale: 1 }), [currentPage])
+  const scale = base ? pdfDisplayScale(reading.zoom, dim, base) : 1
+  const setPage = useCallback(
+    (value: number) => {
+      const next = Math.max(1, Math.min(total, value))
+      if (next === page) return
+      restored.current = true
+      scroll.current = { page: next, x: 0, y: 0 }
+      stage.current?.scrollTo(0, 0)
+      setReading((previous) => ({ ...previous, page: next, scroll: undefined }))
+    },
+    [page, total],
+  )
   useEffect(() => {
     const list = pageList.current
     const selected = list?.querySelector('[aria-current="page"]')
@@ -131,30 +159,71 @@ export default function PdfViewer({
     else if (target.right > visible.right) list.scrollLeft += target.right - visible.right
   }, [page, total])
 
-  const setZoom = (zoom: Zoom) => setReading((previous) => ({ ...previous, zoom }))
-  function savePosition() {
-    if (!document || !stage.current || !restored.current) return
-    const { scrollLeft: x, scrollTop: y } = stage.current
-    scroll.current = { page, x, y }
+  const setZoom = (zoom: PdfZoom) => setReading((previous) => ({ ...previous, zoom }))
+  usePdfWheelZoom(stage, scale, setZoom)
+
+  useLayoutEffect(() => {
+    const node = stage.current
+    if (!currentPage || !node || restored.current) return
+    restored.current = true
+    const position = reading.scroll
+    if (position) node.scrollTo(position.x, position.y)
+  }, [currentPage, reading.scroll])
+
+  const persistPosition = useEffectEvent(() => {
     localStorage.setItem(
       storageKey,
-      JSON.stringify({ ...reading, page, scroll: { x, y }, opened: Date.now() }),
+      JSON.stringify({
+        ...reading,
+        page,
+        scroll: scroll.current?.page === page ? scroll.current : reading.scroll,
+        opened: Date.now(),
+      }),
     )
+  })
+  const rememberScroll = useEffectEvent((node: HTMLDivElement) => {
+    if (restored.current) scroll.current = { page, x: node.scrollLeft, y: node.scrollTop }
+  })
+
+  useEffect(() => {
+    const node = stage.current
+    if (!pdf || !node) return
+    let timer = 0
+    const onScroll = () => {
+      rememberScroll(node)
+      window.clearTimeout(timer)
+      timer = window.setTimeout(persistPosition, 140)
+    }
+    node.addEventListener('scroll', onScroll)
+    return () => {
+      node.removeEventListener('scroll', onScroll)
+      window.clearTimeout(timer)
+      persistPosition()
+    }
+  }, [pdf])
+
+  useEffect(() => {
+    if (!pdf) return
+    const timer = window.setTimeout(persistPosition, 140)
+    return () => window.clearTimeout(timer)
+  }, [pdf, page, reading.zoom])
+
+  useEffect(() => {
+    const onFullscreenChange = () => setFullscreen(document.fullscreenElement === layout.current)
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange)
+  }, [])
+
+  function toggleFullscreen() {
+    const node = layout.current
+    if (!node) return
+    const change =
+      document.fullscreenElement === node ? document.exitFullscreen() : node.requestFullscreen()
+    void change.catch(() => toast.error('Could not change PDF fullscreen mode.'))
   }
-  const reportScale = useCallback(
-    (value: number) => {
-      setActualScale(value)
-      if (!restored.current) {
-        restored.current = true
-        const position = reading.scroll
-        if (position) requestAnimationFrame(() => stage.current?.scrollTo(position.x, position.y))
-      }
-    },
-    [reading.scroll],
-  )
   const term = query.trim()
   const currentSearch = search?.term === term ? search : undefined
-  const matches = currentSearch?.matches ?? []
+  const matches = currentSearch?.matches ?? noMatches
   const currentMatch = matches[activeMatch]
 
   useEffect(() => {
@@ -181,7 +250,7 @@ export default function PdfViewer({
       })
       loading.onPassword = fail
       void loading.promise.then((pdf) => {
-        if (!stopped) setDocument(pdf)
+        if (!stopped) setPdf(pdf)
       }, fail)
     } catch {
       fail()
@@ -214,20 +283,23 @@ export default function PdfViewer({
   }, [])
 
   useEffect(() => {
-    if (!document) return
-    localStorage.setItem(
-      storageKey,
-      JSON.stringify({
-        ...reading,
-        page,
-        scroll: scroll.current?.page === page ? scroll.current : reading.scroll,
-        opened: Date.now(),
-      }),
+    if (!pdf) return
+    let stopped = false
+    void pdf.getPage(page).then(
+      (result) => {
+        if (!stopped) setSource(result)
+      },
+      () => {
+        if (!stopped) setError('This PDF page could not be opened.')
+      },
     )
-  }, [storageKey, document, reading, page])
+    return () => {
+      stopped = true
+    }
+  }, [pdf, page])
 
   useEffect(() => {
-    if (!document || !term) return
+    if (!pdf || !term) return
     let stopped = false
     const timer = window.setTimeout(() => {
       void (async () => {
@@ -235,8 +307,8 @@ export default function PdfViewer({
         const pattern = new RegExp(escaped, 'giu')
         const matches: Match[] = []
         let hasText = false
-        for (let number = 1; number <= document.numPages && !stopped; number++) {
-          const source = await document.getPage(number)
+        for (let number = 1; number <= pdf.numPages && !stopped; number++) {
+          const source = await pdf.getPage(number)
           const { text } = textRuns((await source.getTextContent()).items)
           hasText ||= Boolean(text.trim())
           for (const result of text.matchAll(pattern))
@@ -259,7 +331,7 @@ export default function PdfViewer({
       stopped = true
       window.clearTimeout(timer)
     }
-  }, [document, term])
+  }, [pdf, term])
 
   function goToMatch(direction: number) {
     if (!matches.length) return
@@ -270,9 +342,10 @@ export default function PdfViewer({
     setPage(match.page)
   }
 
-  return (
-    <div className="pdf-layout">
-      {document && !error && (
+  const rail = useMemo(
+    () =>
+      pdf &&
+      !error && (
         <aside className="pdf-page-rail" aria-label="PDF pages">
           <div className="pdf-rail-heading">
             <span>Pages</span>
@@ -287,7 +360,7 @@ export default function PdfViewer({
                 onClick={() => setPage(number)}
               >
                 {previewReady ? (
-                  <PdfThumbnail pdf={document} page={number} />
+                  <PdfThumbnail pdf={pdf} page={number} />
                 ) : (
                   <FileText size={14} aria-hidden />
                 )}
@@ -296,7 +369,13 @@ export default function PdfViewer({
             ))}
           </div>
         </aside>
-      )}
+      ),
+    [pdf, error, total, page, setPage, previewReady],
+  )
+
+  return (
+    <div className="pdf-layout" ref={layout}>
+      {rail}
       <div className="pdf-document">
         <div className="learning-toolbar pdf-controls" role="group" aria-label="PDF controls">
           <div className="pdf-control-group">
@@ -342,17 +421,24 @@ export default function PdfViewer({
               variant="outline"
               size="icon"
               aria-label="Zoom out"
-              onClick={() => setZoom(Math.max(0.25, actualScale / 1.25))}
+              disabled={!base || scale <= pdfMinZoom}
+              onClick={() => setZoom(Math.max(pdfMinZoom, scale / 1.25))}
             >
               <Minus size={14} aria-hidden />
             </Button>
-            <output aria-label="PDF zoom">{Math.round(actualScale * 100)}%</output>
+            <output
+              aria-label="PDF zoom"
+              title="Pinch or hold Ctrl or Command while scrolling to zoom"
+            >
+              {Math.round(scale * 100)}%
+            </output>
             <Button
               type="button"
               variant="outline"
               size="icon"
               aria-label="Zoom in"
-              onClick={() => setZoom(Math.min(4, actualScale * 1.25))}
+              disabled={!base || scale >= pdfMaxZoom}
+              onClick={() => setZoom(Math.min(pdfMaxZoom, Math.max(pdfMinZoom, scale * 1.25)))}
             >
               <Plus size={14} aria-hidden />
             </Button>
@@ -373,17 +459,29 @@ export default function PdfViewer({
           >
             Fit page
           </Button>
-          <label className="pdf-search">
-            <Search size={14} aria-hidden />
-            <input
-              type="search"
-              value={query}
-              maxLength={200}
-              onChange={(event) => setQuery(event.target.value)}
-              aria-label="Search PDF"
-              placeholder="Search PDF"
-            />
-          </label>
+          <div className="pdf-view-options">
+            <label className="pdf-search">
+              <Search size={14} aria-hidden />
+              <input
+                type="search"
+                value={query}
+                maxLength={200}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label="Search PDF"
+                placeholder="Search PDF"
+              />
+            </label>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label={fullscreen ? 'Exit PDF fullscreen' : 'Enter PDF fullscreen'}
+              title={fullscreen ? 'Exit PDF fullscreen' : 'Enter PDF fullscreen'}
+              onClick={toggleFullscreen}
+            >
+              {fullscreen ? <Minimize size={15} aria-hidden /> : <Maximize size={15} aria-hidden />}
+            </Button>
+          </div>
           {term && (
             <div className="pdf-control-group pdf-matches">
               <Button
@@ -428,14 +526,13 @@ export default function PdfViewer({
             Opening PDF…
           </p>
         )}
-        <div className="pdf-stage" ref={stage} onScroll={savePosition}>
-          {document && !error && (
+        <div className="pdf-stage" ref={stage}>
+          {currentPage && base && !error && (
             <PdfPage
-              pdf={document}
-              page={page}
-              zoom={reading.zoom}
-              dim={dim}
-              onScale={reportScale}
+              key={page}
+              source={currentPage}
+              base={base}
+              scale={scale}
               onReady={enablePreviews}
               matches={matches}
               activeMatch={currentMatch}
@@ -486,98 +583,105 @@ function PdfThumbnail({ pdf, page }: { pdf: PDFDocumentProxy; page: number }) {
 }
 
 function PdfPage({
-  pdf,
-  page,
-  zoom,
-  dim,
-  onScale,
+  source,
+  base,
+  scale,
   onReady,
   matches,
   activeMatch,
 }: {
-  pdf: PDFDocumentProxy
-  page: number
-  zoom: Zoom
-  dim: { width: number; height: number }
-  onScale: (value: number) => void
+  source: PDFPageProxy
+  base: ReturnType<PDFPageProxy['getViewport']>
+  scale: number
   onReady: () => void
   matches: Match[]
   activeMatch?: Match
 }) {
+  const page = source.pageNumber
   const canvas = useRef<HTMLCanvasElement>(null)
   const text = useRef<HTMLDivElement>(null)
-  const [layer, setLayer] = useState<{ page: number; text: TextLayer }>()
+  const raster = useRef(0)
+  const [layer, setLayer] = useState<TextLayer>()
   const [error, setError] = useState('')
+
   useEffect(() => {
-    let cancelled = false
-    let task: RenderTask | undefined
-    let renderedPage: PDFPageProxy | undefined
-    let textLayer: TextLayer | undefined
-    const element = canvas.current
     const container = text.current
-    if (!element || !container) return
-    void pdf
-      .getPage(page)
-      .then(async (source) => {
-        if (cancelled) return
-        renderedPage = source
-        const base = source.getViewport({ scale: 1 })
-        const requested =
-          typeof zoom === 'number'
-            ? zoom
-            : zoom === 'width'
-              ? dim.width / base.width
-              : Math.min(dim.width / base.width, dim.height / base.height)
-        const scale = Math.min(requested, 4, 6000 / Math.max(base.width, base.height))
+    if (!container) return
+    container.replaceChildren()
+    container.style.setProperty('--total-scale-factor', String(source.userUnit))
+    container.style.setProperty('--scale-round-x', '1px')
+    container.style.setProperty('--scale-round-y', '1px')
+    const textLayer = new TextLayer({
+      container,
+      viewport: base,
+      textContentSource: source.streamTextContent(),
+    })
+    let stopped = false
+    void textLayer.render().then(
+      () => {
+        if (!stopped) setLayer(textLayer)
+      },
+      () => {},
+    )
+    return () => {
+      stopped = true
+      textLayer.cancel()
+      source.cleanup()
+    }
+  }, [source, base])
+
+  useEffect(() => {
+    const visible = canvas.current
+    if (!visible) return
+    let stopped = false
+    let task: RenderTask | undefined
+    const timer = window.setTimeout(
+      () => {
         const viewport = source.getViewport({ scale })
         const density = Math.min(
           devicePixelRatio || 1,
           Math.sqrt(12_000_000 / (viewport.width * viewport.height)),
           6000 / Math.max(viewport.width, viewport.height),
         )
-        onScale(scale)
-        element.width = Math.max(1, Math.floor(viewport.width * density))
-        element.height = Math.max(1, Math.floor(viewport.height * density))
-        element.style.width = `${viewport.width}px`
-        element.style.height = `${viewport.height}px`
-        container.style.setProperty('--total-scale-factor', String(scale * source.userUnit))
-        container.style.setProperty('--scale-round-x', '1px')
-        container.style.setProperty('--scale-round-y', '1px')
-        container.replaceChildren()
+        const buffer = document.createElement('canvas')
+        buffer.width = Math.max(1, Math.floor(viewport.width * density))
+        buffer.height = Math.max(1, Math.floor(viewport.height * density))
         task = source.render({
-          canvas: element,
+          canvas: buffer,
           viewport,
           annotationMode: AnnotationMode.DISABLE,
           transform: [density, 0, 0, density, 0, 0],
         })
-        textLayer = new TextLayer({
-          container,
-          viewport,
-          textContentSource: source.streamTextContent(),
-        })
-        await Promise.all([task.promise, textLayer.render()])
-        if (!cancelled) {
-          setLayer({ page, text: textLayer })
-          onReady()
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setError('This PDF page could not be rendered.')
-      })
+        void task.promise.then(
+          () => {
+            if (stopped) return
+            visible.width = buffer.width
+            visible.height = buffer.height
+            visible.getContext('2d')?.drawImage(buffer, 0, 0)
+            raster.current = scale
+            setError('')
+            onReady()
+          },
+          () => {
+            if (!stopped) setError('This PDF page could not be rendered.')
+          },
+        )
+      },
+      raster.current ? 140 : 0,
+    )
     return () => {
-      cancelled = true
+      stopped = true
+      window.clearTimeout(timer)
       task?.cancel()
-      textLayer?.cancel()
-      void (task?.promise ?? Promise.resolve()).catch(() => {}).then(() => renderedPage?.cleanup())
     }
-  }, [pdf, page, zoom, dim.height, dim.width, onScale, onReady])
+  }, [source, scale, onReady])
 
   useEffect(() => {
-    if (layer?.page !== page) return
+    if (!layer) return
     const found = matches.filter((match) => match.page === page)
-    const patternText = layer.text.textContentItemsStr
+    const patternText = layer.textContentItemsStr
     let cursor = 0
-    layer.text.textDivs.forEach((span, index) => {
+    layer.textDivs.forEach((span, index) => {
       const value = patternText[index] ?? ''
       const start = cursor
       cursor += value.length
@@ -594,14 +698,14 @@ function PdfPage({
   }, [layer, page, matches, activeMatch])
 
   return (
-    <div className="pdf-sheet">
+    <div className="pdf-sheet" style={{ width: base.width * scale, height: base.height * scale }}>
       {error && (
         <p role="alert" className="notice error-notice">
           {error}
         </p>
       )}
       <canvas ref={canvas} aria-label={`PDF page ${page}`} />
-      <div className="pdf-text" ref={text} />
+      <div className="pdf-text" ref={text} style={{ scale }} />
     </div>
   )
 }

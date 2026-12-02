@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import windowIcon from '../renderer/public/moodlepilot.png?asset'
 import { registerDesktopIpc } from './ipc/register'
+import { isTrustedRenderer } from './renderer-location'
 import { windowChannels } from '../shared/desktop'
 import { restoreWindowState, saveWindowState } from './window-state'
 
@@ -31,10 +32,21 @@ function createMainWindow(): void {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => event.preventDefault())
   window.webContents.on('will-attach-webview', (event) => event.preventDefault())
-  window.webContents.session.setPermissionRequestHandler((_contents, _permission, reply) =>
-    reply(false),
+  const allowedFullscreen = (
+    contents: Electron.WebContents | null,
+    permission: string,
+    details: { isMainFrame: boolean; requestingUrl?: string },
+  ) =>
+    contents === window.webContents &&
+    permission === 'fullscreen' &&
+    details.isMainFrame &&
+    isTrustedRenderer(details.requestingUrl ?? contents.getURL(), rendererUrl)
+  window.webContents.session.setPermissionRequestHandler((contents, permission, reply, details) =>
+    reply(allowedFullscreen(contents, permission, details)),
   )
-  window.webContents.session.setPermissionCheckHandler(() => false)
+  window.webContents.session.setPermissionCheckHandler((contents, permission, _origin, details) =>
+    allowedFullscreen(contents, permission, details),
+  )
   window.once('ready-to-show', () => {
     if (maximized) window.maximize()
     window.show()
