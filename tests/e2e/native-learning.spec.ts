@@ -1,3 +1,5 @@
+import { createServer } from 'node:http'
+import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { _electron as electron, expect as playwrightExpect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -629,5 +631,155 @@ test('follows Moodle sequential navigation when a compatible server omits its me
     await expect(page.getByRole('button', { name: 'Finish attempt…' })).toBeVisible()
   } finally {
     await app.close()
+  }
+})
+
+test('configures 9Router and answers only approved local practice questions', async ({}, testInfo) => {
+  if (!fixture) return
+  let calls = 0
+  let delay = 0
+  let answerBody = ''
+  const provider = createServer(async (request, response) => {
+    if (request.headers.authorization !== 'Bearer fixture-router-key') {
+      response.writeHead(401).end()
+      return
+    }
+    if (request.url === '/v1/models') {
+      response.setHeader('content-type', 'application/json')
+      response.end(JSON.stringify({ data: [{ id: 'fixture/model', reasoning: true }] }))
+      return
+    }
+    if (request.url !== '/v1/chat/completions') {
+      response.writeHead(404).end()
+      return
+    }
+    let body = ''
+    for await (const chunk of request) body += chunk
+    const { messages, model } = JSON.parse(body)
+    if (model !== 'fixture/model') {
+      response.writeHead(404).end()
+      return
+    }
+    let content = 'OK'
+    if (messages[1].content !== 'Connection test.') {
+      calls++
+      answerBody = messages[1].content
+      const input = JSON.parse(answerBody)
+      const answer = input.fields.map(
+        (
+          field: { format: string; options?: { number: number; selectable: boolean }[] },
+          index: number,
+        ) =>
+          field.format === 'option number'
+            ? field.options?.find((option) => option.selectable)?.number
+            : field.format === 'boolean'
+              ? index === 0
+              : input.type === 'numerical'
+                ? '2'
+                : 'Synthetic AI response',
+      )
+      content = JSON.stringify({ questionId: input.questionId, type: input.type, answer })
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
+    }
+    response.setHeader('content-type', 'application/json')
+    response.end(
+      JSON.stringify({ choices: [{ message: { content } }], usage: { total_tokens: 12 } }),
+    )
+  })
+  provider.listen(0, '127.0.0.1')
+  await once(provider, 'listening')
+  const address = provider.address()
+  if (!address || typeof address === 'string') throw new Error('Missing mock provider port.')
+  const profile = testInfo.outputPath('profile')
+  const app = await electron.launch({ args: ['.', `--user-data-dir=${profile}`] })
+  try {
+    const page = await app.firstWindow()
+    await signIn(page, fixture)
+    const practice = page.getByRole('link', { name: 'Open MoodlePilot AI Practice: Fixture' })
+    const ordinary = page.getByRole('link', { name: 'Open Fixture Manual Quiz' })
+    const [, ordinaryModule] =
+      (await ordinary.getAttribute('href'))?.match(/\/activity\/(\d+)/) ?? []
+    const [, practiceModule] =
+      (await practice.getAttribute('href'))?.match(/\/activity\/(\d+)/) ?? []
+    await page.getByRole('link', { name: 'AI Configuration' }).click()
+    await page.getByLabel('Base URL').fill(`http://127.0.0.1:${address.port}/v1/v1`)
+    await page.locator('#router-key').fill('fixture-router-key')
+    await page.getByRole('button', { name: 'Refresh models' }).click()
+    await expect(page.locator('#router-models option')).toHaveAttribute('value', 'fixture/model')
+    await page.locator('#router-model').fill('fixture/model')
+    await page.getByRole('button', { name: 'Test connection' }).click()
+    await expect(page.getByText('9Router connection verified.')).toBeVisible()
+    await page.getByLabel('Enable authorized practice automation').check()
+    await page.getByRole('button', { name: 'Save configuration' }).click()
+    await expect(page.getByText('AI configuration saved.')).toBeVisible()
+    await expect(page.locator('#router-key')).toHaveValue('')
+    const stored = readFileSync(`${profile}/ai-configuration.json`, 'utf8')
+    expect(stored).not.toContain('fixture-router-key')
+    expect(JSON.parse(stored).encryptedKey).toBeTruthy()
+    await page.reload()
+    await expect(page.locator('#router-model')).toHaveValue('fixture/model')
+    await page.getByRole('link', { name: 'Courses', exact: true }).click()
+    await page.getByRole('link', { name: fixture.courseName }).click()
+    await practice.click()
+    await page.getByRole('button', { name: 'Start attempt' }).click()
+    const first = page.getByRole('group', { name: 'Question 1', exact: true })
+    const second = page.getByRole('group', { name: 'Question 2', exact: true })
+    await first.getByRole('checkbox').first().check()
+    await second.getByRole('button', { name: 'AI Answer', exact: true }).click()
+    await expect(second.getByRole('radio').first()).toBeChecked()
+    await expect(page.getByText('All changes saved')).toBeVisible()
+    expect(answerBody).not.toMatch(/wstoken|fixture-router-key|username|Synthetic diagram/)
+    const safety = await page.evaluate(
+      async ({ courseId, moduleId, quizId }) => {
+        const accounts = await window.moodlePilot.getAccounts()
+        if (!accounts.ok || !accounts.data.activeId) return false
+        const id = accounts.data.activeId
+        const details = await window.moodlePilot.runQuiz(
+          id,
+          { courseId, moduleId: quizId },
+          { kind: 'details' },
+        )
+        if (!details.ok || !details.data.attempts[0]) return false
+        const denied = await window.moodlePilot.runPracticeAi(
+          id,
+          { courseId, moduleId },
+          {
+            id: crypto.randomUUID(),
+            attemptId: details.data.attempts[0].id,
+            skipSlots: [],
+          },
+        )
+        return !denied.ok && denied.message.includes('only in approved local practice')
+      },
+      {
+        courseId: Number(fixture.course),
+        moduleId: Number(ordinaryModule),
+        quizId: Number(practiceModule),
+      },
+    )
+    expect(safety).toBe(true)
+    const all = page.getByRole('button', { name: 'AI Answer All' })
+    delay = 2400
+    await all.click()
+    await expect.poll(() => calls).toBeGreaterThan(1)
+    await expect(all).toBeDisabled()
+    await page.getByRole('button', { name: 'Cancel AI processing' }).click()
+    await expect(page.getByText('AI processing cancelled', { exact: true })).toBeVisible()
+    delay = 0
+    await all.click()
+    await expect(page.getByText('AI processing complete', { exact: true })).toBeVisible({
+      timeout: 40_000,
+    })
+    await expect(first.getByRole('checkbox').first()).toBeChecked()
+    await expect(page.getByText('All changes saved')).toBeVisible()
+    await page.getByRole('button', { name: 'Next page' }).click()
+    await expect(
+      page.getByRole('group', { name: 'Question 3', exact: true }).getByRole('textbox'),
+    ).toHaveValue('Synthetic AI response')
+    await expect(page.getByRole('button', { name: 'Finish attempt…' })).toBeVisible()
+  } finally {
+    await app.close()
+    provider.closeAllConnections()
+    await new Promise<void>((resolve) => provider.close(() => resolve()))
   }
 })

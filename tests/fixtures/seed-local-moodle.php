@@ -185,6 +185,16 @@ quiz_add_quiz_question($questions[2]->id, $windowed, 2);
 $blanks = $questiongenerator->create_question('gapselect', 'missingchoiceno', ['category' => $category->id]);
 quiz_add_quiz_question($blanks->id, $windowed, 3);
 \mod_quiz\quiz_settings::create($windowed->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+$practice = $generator->create_module('quiz', [
+    'course' => $course->id, 'name' => 'MoodlePilot AI Practice: Fixture',
+    'browsersecurity' => '-', 'navmethod' => 'free', 'grade' => 0, 'attempts' => 0,
+    'questionsperpage' => 2,
+]);
+foreach (array_slice($questions, 1, 6) as $index => $question) {
+    quiz_add_quiz_question($question->id, $practice, intdiv($index, 2) + 1);
+}
+\mod_quiz\quiz_settings::create($practice->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+
 $restricted = $generator->create_module('quiz', [
     'course' => $course->id, 'name' => 'Fixture Restricted Quiz', 'browsersecurity' => 'securewindow',
     'timelimit' => 900, 'quizpassword' => 'fixture-exam-password',
