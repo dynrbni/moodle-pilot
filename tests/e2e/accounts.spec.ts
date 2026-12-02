@@ -53,9 +53,20 @@ test('connects, switches, verifies, reconnects and removes Moodle accounts', asy
     await page.getByLabel('Allow HTTP for local Moodle development').check()
     await signIn(page, 'fixture-partner', 'synthetic classroom pass')
     await expect(page.getByRole('heading', { name: 'Fixture Partner' })).toBeVisible()
-    await learner.getByRole('button', { name: 'Use account' }).click()
+    await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+    await expect(page.locator('.sidebar-slot')).toHaveCSS('width', '60px')
+    await page.getByRole('button', { name: /Switch Moodle account/ }).click()
+    const menu = page.getByRole('group', { name: 'Moodle accounts' })
+    const learnerOption = menu.getByRole('button', { name: 'Fixture Learner Fixture College' })
+    await expect(learnerOption.getByText('Fixture Learner')).toBeVisible()
+    await expect(learnerOption.getByText('Fixture College')).toBeVisible()
+    await expect(
+      menu.getByRole('button', { name: 'Fixture Partner Fixture College' }),
+    ).toHaveAttribute('aria-current', 'true')
+    await learnerOption.click()
     await page.getByRole('link', { name: 'Overview' }).click()
     await expect(page.getByRole('heading', { name: 'Welcome, Fixture Learner' })).toBeVisible()
+    await page.getByRole('button', { name: 'Expand sidebar' }).click()
 
     const encrypted = stored.includes('encryptedToken')
     await app.close()

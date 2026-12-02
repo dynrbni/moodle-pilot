@@ -189,7 +189,7 @@
       .sidebar-title span,
       nav a span,
       .nav-label,
-      .sidebar-account-text,
+      .sidebar-account .sidebar-account-text,
       .sidebar-account-chevron
     ) {
     display: none;

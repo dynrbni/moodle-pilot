@@ -32,7 +32,7 @@
     .sidebar-title span,
     .nav-label,
     nav a span,
-    .sidebar-account-text,
+    .sidebar-account .sidebar-account-text,
     .sidebar-account-chevron
   ) {
   transition: opacity var(--motion-quick) var(--motion-ease);
@@ -44,7 +44,7 @@
     .sidebar-title span,
     .nav-label,
     nav a span,
-    .sidebar-account-text,
+    .sidebar-account .sidebar-account-text,
     .sidebar-account-chevron
   ) {
   opacity: 0;
