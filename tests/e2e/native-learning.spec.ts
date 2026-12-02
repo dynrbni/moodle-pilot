@@ -329,6 +329,40 @@ test('previews protected Word, spreadsheet, and PowerPoint files', async ({}, te
   }
 })
 
+test('allows windowed navigation and paste in a lab exam configured without browser security', async ({}, testInfo) => {
+  if (!fixture) return
+  const app = await electron.launch({
+    args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
+  })
+  try {
+    const page = await app.firstWindow()
+    await signIn(page, fixture)
+    const exam = page.getByRole('link', { name: 'Open Windowed Lab Exam' })
+    await exam.click()
+    await page.getByRole('button', { name: 'Start attempt' }).click()
+    await page.getByRole('button', { name: 'Confirm start' }).click()
+    const answer = page.getByRole('group', { name: 'Question 1', exact: true }).getByRole('textbox')
+    await expect(answer).toBeVisible()
+    await expect(page.getByLabel('Time remaining')).toBeVisible()
+    await expect(page.locator(':fullscreen')).toHaveCount(0)
+    expect(
+      await answer.evaluate((input) =>
+        input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true })),
+      ),
+    ).toBe(true)
+    await answer.fill('Synthetic lab response')
+    await page.getByRole('button', { name: 'Next page' }).click()
+    await expect(page.getByRole('group', { name: 'Question 2', exact: true })).toBeVisible()
+    await page.getByRole('link', { name: 'Back to course' }).click()
+    await exam.click()
+    await page.getByRole('button', { name: 'Resume attempt' }).click()
+    await page.getByRole('button', { name: 'Previous page' }).click()
+    await expect(answer).toHaveValue('Synthetic lab response')
+  } finally {
+    await app.close()
+  }
+})
+
 test('takes a Moodle secure-window quiz entirely inside the fullscreen workspace', async ({}, testInfo) => {
   if (!fixture) return
   const app = await electron.launch({

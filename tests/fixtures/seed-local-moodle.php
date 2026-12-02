@@ -171,6 +171,13 @@ foreach (array_slice($questions, 2, 3) as $index => $question) {
     quiz_add_quiz_question($question->id, $sequential, $index + 1);
 }
 \mod_quiz\quiz_settings::create($sequential->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+$windowed = $generator->create_module('quiz', [
+    'course' => $course->id, 'name' => 'Windowed Lab Exam', 'browsersecurity' => '-',
+    'navmethod' => 'free', 'timelimit' => 900, 'questionsperpage' => 1, 'attempts' => 2,
+]);
+quiz_add_quiz_question($questions[3]->id, $windowed, 1);
+quiz_add_quiz_question($questions[2]->id, $windowed, 2);
+\mod_quiz\quiz_settings::create($windowed->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 $restricted = $generator->create_module('quiz', [
     'course' => $course->id, 'name' => 'Fixture Restricted Quiz', 'browsersecurity' => 'securewindow',
 ]);
@@ -189,5 +196,5 @@ $assignment = $generator->create_module('assign', [
 echo json_encode([
     'username' => $user->username, 'password' => $password, 'course' => $course->id, 'courseName' => $course->fullname,
     'pdf' => $resource->cmid, 'page' => $page->cmid, 'book' => $book->cmid, 'quiz' => $quiz->cmid,
-    'assignment' => $assignment->cmid
+    'assignment' => $assignment->cmid, 'windowedQuiz' => $windowed->cmid
 ], JSON_THROW_ON_ERROR) . "\n";
