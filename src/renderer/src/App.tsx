@@ -8,7 +8,7 @@ import {
   CircleUserRound,
   Settings2,
 } from 'lucide-react'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useRef } from 'react'
 import { WorkspaceToaster } from './components/workspace-toaster'
 import { Link, Navigate, Route, Routes, useLocation, useMatch } from 'react-router-dom'
 import { WindowToolbar, useWindowState } from './components/window-toolbar'
@@ -74,6 +74,7 @@ const macOS = navigator.userAgent.includes('Macintosh')
 
 export function App() {
   useAcademicLifecycle()
+  const content = useRef<HTMLElement>(null)
   const appearance = usePreferences((state) => state.appearance)
   const collapsed = usePreferences((state) => state.sidebarCollapsed)
   const toggleSidebar = usePreferences((state) => state.toggleSidebar)
@@ -179,7 +180,7 @@ export function App() {
               )}
             </aside>
           </div>
-          <main id="workspace-content">
+          <main id="workspace-content" ref={content}>
             <Suspense
               fallback={
                 <Page title={loadingTitle}>
@@ -200,7 +201,7 @@ export function App() {
           </main>
         </div>
       </div>
-      <WorkspaceToaster appearance={appearance} reduceMotion={reduceMotion} />
+      <WorkspaceToaster appearance={appearance} reduceMotion={reduceMotion} content={content} />
     </>
   )
 }

@@ -14,6 +14,7 @@ export const windowChannels = {
   changed: 'window:changed',
 } as const
 
+export const repositoryUrl = 'https://github.com/dynrbni/moodle-pilot'
 export const windowCommands = ['back', 'forward', 'repository', 'releases'] as const
 export type WindowCommand = (typeof windowCommands)[number]
 

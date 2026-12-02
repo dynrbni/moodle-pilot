@@ -1,5 +1,6 @@
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react'
 import { useLayoutEffect, useState } from 'react'
+import type { RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Toaster } from 'sonner'
 import type { Appearance } from '../preferences'
@@ -15,9 +16,11 @@ const icons = {
 export function WorkspaceToaster({
   appearance,
   reduceMotion,
+  content,
 }: {
   appearance: Appearance
   reduceMotion: boolean
+  content: RefObject<HTMLElement | null>
 }) {
   const [host] = useState(() => {
     const element = document.createElement('div')
@@ -27,8 +30,8 @@ export function WorkspaceToaster({
 
   useLayoutEffect(() => {
     function placeHost() {
-      const target = document.fullscreenElement ?? document.body
-      if (host.parentElement !== target) target.append(host)
+      const target = document.fullscreenElement ?? content.current
+      if (target && host.parentElement !== target) target.append(host)
     }
     placeHost()
     document.addEventListener('fullscreenchange', placeHost)
@@ -36,7 +39,7 @@ export function WorkspaceToaster({
       document.removeEventListener('fullscreenchange', placeHost)
       host.remove()
     }
-  }, [host])
+  }, [content, host])
 
   return createPortal(
     <Toaster

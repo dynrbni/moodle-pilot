@@ -1,17 +1,12 @@
 .workspace-toasts[data-sonner-toaster][data-y-position='top'][data-x-position='center'] {
-  top: 58px;
+  position: absolute;
+  top: 16px;
   right: auto;
   left: 50%;
-  width: min(350px, calc(100vw - 24px));
+  width: min(350px, calc(100% - 24px));
   transform: translateX(-50%);
   pointer-events: none;
   font-family: inherit;
-}
-
-@media (min-width: 980px) {
-  .workspace-toasts[data-sonner-toaster][data-y-position='top'][data-x-position='center'] {
-    top: 7px;
-  }
 }
 
 .workspace-toasts[data-sonner-theme='light'] {
@@ -107,6 +102,7 @@
 }
 .workspace-toast-host {
   position: absolute;
-  width: 0;
-  height: 0;
+  z-index: 21;
+  inset: 0;
+  pointer-events: none;
 }

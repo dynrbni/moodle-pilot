@@ -16,7 +16,7 @@ import { learningChannels } from '../../shared/learning'
 import type { LearningResult } from '../../shared/learning'
 import { LearningSession } from '../services/moodle/learning/session'
 import { LearningResources } from '../services/moodle/learning/resources'
-import { appInfoChannel, windowChannels, windowCommands } from '../../shared/desktop'
+import { appInfoChannel, repositoryUrl, windowChannels, windowCommands } from '../../shared/desktop'
 import { isTrustedRenderer } from '../renderer-location'
 import { AccountService } from '../services/moodle/account-service'
 import { MoodleDiagnostics, textReport } from '../services/moodle/diagnostics'
@@ -80,7 +80,6 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
     canGoForward: sender.navigationHistory.canGoForward(),
   }))
   register(windowChannels.run, z.tuple([z.enum(windowCommands)]), ([command], { sender }) => {
-    const repository = 'https://github.com/dynrbni/moodle-pilot'
     switch (command) {
       case 'back':
         sender.navigationHistory.goBack()
@@ -89,9 +88,9 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
         sender.navigationHistory.goForward()
         return
       case 'repository':
-        return shell.openExternal(repository)
+        return shell.openExternal(repositoryUrl)
       case 'releases':
-        return shell.openExternal(`${repository}/releases`)
+        return shell.openExternal(`${repositoryUrl}/releases`)
     }
   })
   account(accountChannels.list, noArgs, () => accounts.list())

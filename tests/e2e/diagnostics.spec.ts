@@ -7,8 +7,10 @@ test('shows per-service diagnostics and copies only sanitized results', async ({
     denyCourses: true,
     calendarFallback: true,
   })
+  const executablePath = process.env.MOODLEPILOT_E2E_EXECUTABLE
   const app = await electron.launch({
-    args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
+    executablePath,
+    args: [...(executablePath ? [] : ['.']), `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
     const page = await app.firstWindow()
@@ -35,7 +37,8 @@ test('shows per-service diagnostics and copies only sanitized results', async ({
     await expect(page.getByText('core_enrol_get_users_courses', { exact: true })).toBeVisible()
     const copy = page.getByRole('button', { name: 'Copy sanitized diagnostic report' })
     await copy.click()
-    const toaster = page.locator('[data-sonner-toaster]')
+    const content = page.locator('#workspace-content')
+    const toaster = content.locator('[data-sonner-toaster]')
     const copied = toaster
       .locator('[data-sonner-toast]')
       .filter({ hasText: 'Sanitized report copied.' })
@@ -46,6 +49,16 @@ test('shows per-service diagnostics and copies only sanitized results', async ({
     await expect(toaster).toHaveAttribute('data-x-position', 'center')
     await expect(toaster).toHaveAttribute('data-y-position', 'top')
     await expect(copied).toHaveCSS('pointer-events', 'none')
+    const placement = await toaster.evaluate((node) => {
+      const panel = node.closest('main')!.getBoundingClientRect()
+      const toast = node.getBoundingClientRect()
+      return {
+        top: toast.y - panel.y,
+        center: toast.x + toast.width / 2 - panel.x - panel.width / 2,
+      }
+    })
+    expect(placement.top).toBe(16)
+    expect(placement.center).toBeCloseTo(0, 1)
     const report = await app.evaluate(({ clipboard }) => clipboard.readText())
     expect(report).toContain('Courses: restricted')
     expect(report).toContain('core_calendar_get_calendar_events')

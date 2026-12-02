@@ -75,8 +75,10 @@ test('animates the sidebar with the workspace and respects reduced motion', asyn
 })
 
 test('opens the workspace with a functioning preload bridge', async ({}, testInfo) => {
+  const executablePath = process.env.MOODLEPILOT_E2E_EXECUTABLE
   const app = await electron.launch({
-    args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
+    executablePath,
+    args: [...(executablePath ? [] : ['.']), `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
     const page = await app.firstWindow()
@@ -85,6 +87,19 @@ test('opens the workspace with a functioning preload bridge', async ({}, testInf
       /v\d+\.\d+\.\d+/,
     )
     expect(await page.evaluate(() => typeof window.require)).toBe('undefined')
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = []
+      Object.assign(shell, {
+        opened,
+        openExternal: async (url: string) => {
+          opened.push(url)
+        },
+      })
+    })
+    await page.getByRole('button', { name: 'GitHub', exact: true }).click()
+    await expect
+      .poll(() => app.evaluate(({ shell }) => Reflect.get(shell, 'opened')))
+      .toEqual(['https://github.com/dynrbni/moodle-pilot'])
 
     await page.getByRole('link', { name: 'Settings' }).click()
     await page.getByRole('radio', { name: 'dark' }).check()

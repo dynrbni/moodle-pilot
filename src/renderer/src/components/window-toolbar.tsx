@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDownToLine, ArrowLeft, ArrowRight, PanelLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { notify } from '../notifications'
+import { repositoryUrl } from '../../../shared/desktop'
 import type { WindowCommand, WindowState } from '../../../shared/desktop'
 import { Button } from './ui/button'
 
@@ -104,7 +105,7 @@ export function WindowToolbar({
           variant="outline"
           className="window-action"
           aria-label="GitHub"
-          title="Open GitHub repository"
+          title={repositoryUrl}
           onClick={() => run('repository')}
         >
           <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
