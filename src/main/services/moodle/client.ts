@@ -14,8 +14,16 @@ export class MoodleError extends Error {
 
 const tokenSchema = z.object({ token: z.string().min(1).max(1024) })
 const exceptionSchema = z.union([
-  z.object({ errorcode: z.string().min(1), exception: z.string().optional() }),
-  z.object({ exception: z.string().min(1), errorcode: z.string().optional() }),
+  z.object({
+    errorcode: z.string().min(1),
+    exception: z.string().optional(),
+    message: z.unknown().optional(),
+  }),
+  z.object({
+    exception: z.string().min(1),
+    errorcode: z.string().optional(),
+    message: z.unknown().optional(),
+  }),
 ])
 const siteInfoSchema = z.object({
   userid: remoteId,
@@ -232,8 +240,20 @@ export class MoodleClient {
     }
 
     const exception = exceptionSchema.safeParse(data)
-    if (exception.success)
-      throw new MoodleError(classifyException(exception.data.errorcode, exception.data.exception))
+    if (exception.success) {
+      const { errorcode, exception: kind, message } = exception.data
+      // Some Moodle releases embed SEB instructions in a plain-text access field.
+      if (
+        fields.wsfunction === 'mod_quiz_get_quiz_access_information' &&
+        errorcode === 'invalidresponse' &&
+        typeof message === 'string' &&
+        message.includes('preventaccessreasons =>') &&
+        message.includes('/mod/quiz/accessrule/seb/config.php?')
+      ) {
+        throw new MoodleError('quiz_seb_required')
+      }
+      throw new MoodleError(classifyException(errorcode, kind))
+    }
     if (!response.ok) {
       if (response.status === 403) throw new MoodleError('denied')
       if (response.status === 404) throw new MoodleError('unavailable')

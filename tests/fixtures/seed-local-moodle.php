@@ -140,7 +140,11 @@ foreach ([
         $overrides += ['responseformat' => 'plain', 'attachments' => 1, 'attachmentsrequired' => 0, 'filetypeslist' => '.txt'];
     }
     if ($index === 0) {
-        $overrides['questiontext'] = ['text' => '<p>Synthetic diagram question \(x^2\)</p><img src="@@PLUGINFILE@@/fixture.png" alt="Synthetic diagram">', 'format' => FORMAT_HTML];
+        $overrides['questiontext'] = [
+            'text' => '<p>Synthetic diagram question \(x^2\)</p><img src="@@PLUGINFILE@@/fixture.png" alt="Synthetic diagram">'
+                . '<table><caption>Synthetic measurements</caption><tbody><tr><th>Length</th><td><strong>2</strong></td></tr></tbody></table>',
+            'format' => FORMAT_HTML,
+        ];
     }
     $question = $questiongenerator->create_question($type, $example, $overrides);
     if ($index === 0) {
@@ -177,12 +181,21 @@ $windowed = $generator->create_module('quiz', [
 ]);
 quiz_add_quiz_question($questions[3]->id, $windowed, 1);
 quiz_add_quiz_question($questions[2]->id, $windowed, 2);
+$blanks = $questiongenerator->create_question('gapselect', 'missingchoiceno', ['category' => $category->id]);
+quiz_add_quiz_question($blanks->id, $windowed, 3);
 \mod_quiz\quiz_settings::create($windowed->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 $restricted = $generator->create_module('quiz', [
     'course' => $course->id, 'name' => 'Fixture Restricted Quiz', 'browsersecurity' => 'securewindow',
+    'timelimit' => 900, 'quizpassword' => 'fixture-exam-password',
 ]);
 quiz_add_quiz_question($questions[2]->id, $restricted, 1);
 \mod_quiz\quiz_settings::create($restricted->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+$seb = $generator->create_module('quiz', [
+    'course' => $course->id, 'name' => 'Fixture Safe Exam Browser Quiz',
+    'seb_requiresafeexambrowser' => \quizaccess_seb\settings_provider::USE_SEB_CONFIG_MANUALLY,
+]);
+quiz_add_quiz_question($questions[2]->id, $seb, 1);
+\mod_quiz\quiz_settings::create($seb->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 
 
 $assignment = $generator->create_module('assign', [

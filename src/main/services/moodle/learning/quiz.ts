@@ -7,6 +7,7 @@ import type {
   QuizDetails,
   QuizPage,
   QuizResponses,
+  QuizSecurity,
 } from '../../../../shared/quiz-workspace'
 import { MoodleError } from '../client'
 import { moodleText } from '../moodle-text'
@@ -109,6 +110,27 @@ const coreRules = new Set([
   'quizaccess_ipaddress',
   'quizaccess_password',
 ])
+const sebRules = new Set(['quizaccess_seb', 'quizaccess_safebrowser'])
+
+function quizSecurity(browserSecurity: string | undefined, rules: string[]): QuizSecurity {
+  const passwordRequired = rules.includes('quizaccess_password')
+  if (
+    rules.some((rule) => sebRules.has(rule)) ||
+    browserSecurity === 'safebrowser' ||
+    browserSecurity === 'seb'
+  ) {
+    return { browser: 'seb', passwordRequired }
+  }
+  const secureRule = rules.includes('quizaccess_securewindow')
+  const secureWindow = secureRule && (!browserSecurity || browserSecurity === 'securewindow')
+  const knownRules = rules.every(
+    (rule) => coreRules.has(rule) || (secureWindow && rule === 'quizaccess_securewindow'),
+  )
+  if (!knownRules || (!secureWindow && browserSecurity && browserSecurity !== '-')) {
+    return { browser: 'unsupported', passwordRequired }
+  }
+  return { browser: secureWindow ? 'secure-window' : 'standard', passwordRequired }
+}
 const participation = [
   'mod_quiz_get_attempt_data',
   'mod_quiz_save_attempt',
@@ -228,20 +250,34 @@ export class NativeQuizzes {
     if (!quiz) throw new MoodleError('denied')
     const quizid = String(quiz.id)
     const [access, attempts] = await Promise.all([
-      call('mod_quiz_get_quiz_access_information', { quizid }, accessSchema),
+      call('mod_quiz_get_quiz_access_information', { quizid }, accessSchema).catch(
+        (error: unknown) => {
+          if (
+            command.kind === 'details' &&
+            error instanceof MoodleError &&
+            error.code === 'quiz_seb_required'
+          )
+            return undefined
+          throw error
+        },
+      ),
       ownAttempts(context, quiz.id),
     ])
     const unfinished = attempts.find(active)
-    const needsPassword = access.activerulenames.includes('quizaccess_password')
-    const timed = access.activerulenames.includes('quizaccess_timelimit')
+    const security: QuizSecurity = access
+      ? quizSecurity(quiz.browsersecurity, access.activerulenames)
+      : { browser: 'seb' }
+    const needsPassword = security.passwordRequired
+    const timed = access?.activerulenames.includes('quizaccess_timelimit')
+    const accessReasons = access?.preventaccessreasons ?? []
     const confirmTimeLimit =
       timed && quiz.timelimit && quiz.timelimit > 0 ? quiz.timelimit : undefined
-    const secureWindow =
-      access.activerulenames.includes('quizaccess_securewindow') &&
-      (!quiz.browsersecurity || quiz.browsersecurity === 'securewindow')
-    const knownRules = access.activerulenames.every(
-      (rule) => coreRules.has(rule) || (secureWindow && rule === 'quizaccess_securewindow'),
-    )
+    const securityIssue =
+      security.browser === 'seb'
+        ? 'This quiz requires Safe Exam Browser. Open it in Moodle and follow the exam instructions.'
+        : security.browser === 'unsupported'
+          ? 'Open this quiz in Moodle to use its required exam environment.'
+          : undefined
     const available = participation.every((method) => account.capabilities.includes(method))
     const navigation =
       quiz.navmethod === 'free' || quiz.navmethod === 'seq'
@@ -250,17 +286,16 @@ export class NativeQuizzes {
           ? 'seq'
           : undefined
     const attemptIssue =
-      !knownRules || (!secureWindow && quiz.browsersecurity && quiz.browsersecurity !== '-')
-        ? 'Open this quiz in Moodle to use its required exam environment.'
-        : !navigation
-          ? 'Open this quiz in Moodle to use its configured navigation.'
-          : !available
-            ? 'This Moodle service does not expose the required manual participation functions.'
-            : timed && !confirmTimeLimit
-              ? 'Moodle requires a timed attempt and did not provide its time limit.'
-              : undefined
+      securityIssue ??
+      (!navigation
+        ? 'Open this quiz in Moodle to use its configured navigation.'
+        : !available
+          ? 'This Moodle service does not expose the required manual participation functions.'
+          : timed && !confirmTimeLimit
+            ? 'Moodle requires a timed attempt and did not provide its time limit.'
+            : undefined)
     const canReview =
-      access.canreviewmyattempts === true &&
+      access?.canreviewmyattempts === true &&
       account.capabilities.includes('mod_quiz_get_attempt_review')
     const checkAccess = (attemptid?: number) =>
       call(
@@ -274,7 +309,7 @@ export class NativeQuizzes {
 
     if (command.kind === 'details') {
       const [limits, reviewOptions] = await Promise.all([
-        account.capabilities.includes('mod_quiz_get_attempt_access_information')
+        !securityIssue && account.capabilities.includes('mod_quiz_get_attempt_access_information')
           ? checkAccess(unfinished?.id)
           : undefined,
         canReview &&
@@ -290,8 +325,7 @@ export class NativeQuizzes {
       const allReview = combinedAttemptReview(reviewOptions?.alloptions)
       const issue =
         attemptIssue ?? (!limits ? 'Moodle did not expose the attempt access check.' : undefined)
-      const allowed =
-        access.canattempt === true && !issue && access.preventaccessreasons.length === 0
+      const allowed = access?.canattempt === true && !issue && accessReasons.length === 0
       return {
         name: moodleText(quiz.name),
         html: quizHtml(context, quiz.intro ?? ''),
@@ -302,10 +336,9 @@ export class NativeQuizzes {
         attemptsAllowed: quiz.attempts,
         maxGrade: quiz.grade,
         navigation: navigation ?? 'unknown',
-        password: needsPassword,
-        secureWindow,
-        attemptIssue: access.preventaccessreasons.length === 0 ? issue : undefined,
-        accessReasons: access.preventaccessreasons.map(moodleText),
+        security,
+        attemptIssue: securityIssue ?? (accessReasons.length === 0 ? issue : undefined),
+        accessReasons: accessReasons.map(moodleText),
         startReasons: limits?.preventnewattemptreasons.map(moodleText) ?? [],
         canStart:
           allowed &&
@@ -388,8 +421,8 @@ export class NativeQuizzes {
     }
 
     if (attemptIssue) throw new MoodleError('unsupported')
-    if (!access.canattempt) throw new MoodleError('denied')
-    requireFullscreen = secureWindow
+    if (!access?.canattempt) throw new MoodleError('denied')
+    requireFullscreen = security.browser === 'secure-window'
     if (requireFullscreen && !(await isFullscreen())) throw new MoodleError('quiz_fullscreen')
     if (
       needsPassword &&

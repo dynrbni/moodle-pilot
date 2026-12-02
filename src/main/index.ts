@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, Menu } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import windowIcon from '../renderer/public/moodlepilot.png?asset'
@@ -32,6 +32,36 @@ function createMainWindow(): void {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => event.preventDefault())
   window.webContents.on('will-attach-webview', (event) => event.preventDefault())
+  window.webContents.on('context-menu', (_event, params) => {
+    if (!params.isEditable && !params.selectionText) return
+    const contents = window.webContents
+    if (!isTrustedRenderer(contents.getURL(), rendererUrl)) return
+    const location = JSON.stringify([params.x, params.y])
+    void contents
+      .executeJavaScriptInIsolatedWorld(1004, [
+        {
+          code: `Boolean(document.elementFromPoint(...${location})?.closest('[data-quiz-editing]'))`,
+        },
+      ])
+      .then((permitted) => {
+        if (permitted !== true || window.isDestroyed()) return
+        const { canUndo, canRedo, canCut, canCopy, canPaste, canSelectAll } = params.editFlags
+        Menu.buildFromTemplate(
+          params.isEditable
+            ? [
+                { role: 'undo', enabled: canUndo },
+                { role: 'redo', enabled: canRedo },
+                { type: 'separator' },
+                { role: 'cut', enabled: canCut },
+                { role: 'copy', enabled: canCopy },
+                { role: 'paste', enabled: canPaste },
+                { role: 'selectAll', enabled: canSelectAll },
+              ]
+            : [{ role: 'copy', enabled: canCopy }],
+        ).popup({ window, x: params.x, y: params.y })
+      })
+      .catch(() => {})
+  })
   const allowedFullscreen = (
     contents: Electron.WebContents | null,
     permission: string,

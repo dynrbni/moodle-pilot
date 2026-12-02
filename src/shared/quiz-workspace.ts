@@ -70,6 +70,11 @@ export interface NativeAttempt {
   page: number
 }
 
+export interface QuizSecurity {
+  browser: 'standard' | 'secure-window' | 'seb' | 'unsupported'
+  passwordRequired?: boolean
+}
+
 export interface QuizDetails {
   name: string
   html: string
@@ -80,8 +85,7 @@ export interface QuizDetails {
   attemptsAllowed?: number
   maxGrade?: number
   navigation: string
-  password: boolean
-  secureWindow: boolean
+  security: QuizSecurity
   attemptIssue?: string
   accessReasons: string[]
   startReasons: string[]

@@ -1035,10 +1035,11 @@ a.course-chip:hover {
   }
 }
 
-.quiz-workspace {
+.quiz-workspace:not([data-quiz-editing]) {
   user-select: none;
 }
 
+.quiz-workspace[data-quiz-editing] :is(.quiz-question-body, textarea, input, [contenteditable]),
 .quiz-workspace :is(textarea, input, [contenteditable]) {
   user-select: text;
 }

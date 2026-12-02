@@ -131,6 +131,7 @@ test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, t
       /^blob:/,
     )
     await expect(first.locator('.katex')).toHaveCount(1)
+    await expect(first.getByRole('table', { name: 'Synthetic measurements' })).toBeVisible()
     const navigator = page.getByRole('navigation', { name: 'Quiz questions' })
     const flag = first.getByRole('button', { name: 'Flag for review' })
     await expect(
@@ -219,9 +220,9 @@ test('navigates questions and keeps the shell fixed in a single-page Moodle quiz
       await page.evaluate(() => ({
         shell: document.querySelector('.workspace-frame')?.scrollTop,
         window: window.scrollY,
-        selection: document.getSelection()?.toString(),
       })),
-    ).toEqual({ shell: 0, window: 0, selection: '' })
+    ).toEqual({ shell: 0, window: 0 })
+    await expect(lastPrompt).toHaveCSS('user-select', 'text')
     await page.getByRole('button', { name: 'Finish attempt…' }).click()
     await expect(page.getByRole('heading', { name: 'Submission summary' })).toBeVisible()
     await page.getByRole('button', { name: 'Submit attempt…' }).click()
@@ -343,21 +344,105 @@ test('allows windowed navigation and paste in a lab exam configured without brow
     await page.getByRole('button', { name: 'Confirm start' }).click()
     const answer = page.getByRole('group', { name: 'Question 1', exact: true }).getByRole('textbox')
     await expect(answer).toBeVisible()
-    await expect(page.getByLabel('Time remaining')).toBeVisible()
+    const timer = page.getByLabel('Time remaining')
+    await expect(timer).toBeVisible()
     await expect(page.locator(':fullscreen')).toHaveCount(0)
+    const beforeMinimize = await timer.innerText()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.minimize())
+    await expect
+      .poll(() =>
+        app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isMinimized()),
+      )
+      .toBe(true)
+    await app.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows()[0]
+      window?.restore()
+      window?.focus()
+    })
+    await expect(timer).not.toHaveText(beforeMinimize)
     expect(
       await answer.evaluate((input) =>
-        input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true })),
+        ['copy', 'paste', 'cut'].every((type) =>
+          input.dispatchEvent(new ClipboardEvent(type, { bubbles: true, cancelable: true })),
+        ),
       ),
     ).toBe(true)
+    await app.evaluate(({ Menu }) => {
+      Menu.prototype.popup = function () {
+        Reflect.set(
+          Menu,
+          'fixtureEditMenu',
+          this.items.map(({ role }) => role),
+        )
+      }
+    })
+    await answer.click({ button: 'right' })
+    await expect
+      .poll(() => app.evaluate(({ Menu }) => Reflect.get(Menu, 'fixtureEditMenu')))
+      .toEqual(expect.arrayContaining(['copy', 'paste', 'cut', 'undo', 'redo', 'selectall']))
+    await answer.fill('Temporary')
+    await answer.press('ControlOrMeta+A')
+    await answer.press('Backspace')
+    await expect(answer).toHaveValue('')
+    await app.evaluate(() => {
+      const fetchFromMoodle = globalThis.fetch
+      globalThis.fetch = async (input, init) => {
+        if (
+          init?.body instanceof URLSearchParams &&
+          init.body.get('wsfunction') === 'mod_quiz_save_attempt'
+        ) {
+          globalThis.fetch = fetchFromMoodle
+          return new Response(null, { status: 503 })
+        }
+        return fetchFromMoodle(input, init)
+      }
+    })
     await answer.fill('Synthetic lab response')
-    await page.getByRole('button', { name: 'Next page' }).click()
-    await expect(page.getByRole('group', { name: 'Question 2', exact: true })).toBeVisible()
+    await expect(
+      page.getByText('Moodle could not save your changes. MoodlePilot will retry.'),
+    ).toBeVisible()
     await page.getByRole('link', { name: 'Back to course' }).click()
     await exam.click()
     await page.getByRole('button', { name: 'Resume attempt' }).click()
-    await page.getByRole('button', { name: 'Previous page' }).click()
     await expect(answer).toHaveValue('Synthetic lab response')
+    await expect(page.getByText('All changes saved')).toBeVisible()
+    await page.getByRole('button', { name: 'Next page' }).click()
+    await expect(page.getByRole('group', { name: 'Question 2', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Next page' }).click()
+    const blank = page.getByRole('combobox', { name: 'Blank 1', exact: true })
+    await blank.selectOption({ index: 1 })
+    const choice = await blank.inputValue()
+    await expect(page.getByText('All changes saved')).toBeVisible()
+    await page.getByRole('button', { name: 'Previous page' }).click()
+    await page.getByRole('button', { name: 'Next page' }).click()
+    await expect(blank).toHaveValue(choice)
+    await page.getByRole('button', { name: 'Finish attempt…' }).click()
+    await page.getByRole('button', { name: 'Submit attempt…' }).click()
+    await page.getByRole('button', { name: 'Confirm quiz submission' }).click()
+    await expect(page.getByText('Moodle confirmed submission of attempt 1.')).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
+test('recognizes Moodle Safe Exam Browser requirements and leaves native start unavailable', async ({}, testInfo) => {
+  if (!fixture) return
+  const app = await electron.launch({
+    args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
+  })
+  try {
+    const page = await app.firstWindow()
+    await signIn(page, fixture)
+    await page.getByRole('link', { name: 'Open Fixture Safe Exam Browser Quiz' }).click()
+    await expect(
+      page.locator('.quiz-detail').getByText(/This quiz requires Safe Exam Browser/),
+    ).toBeVisible()
+    await expect(
+      page.locator('[data-sonner-toast]').getByText(/This quiz requires Safe Exam Browser/),
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Start attempt' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Open in Moodle' })).toBeVisible()
+    await expect(page.getByText('No attempts yet.')).toBeVisible()
   } finally {
     await app.close()
   }
@@ -391,10 +476,19 @@ test('takes a Moodle secure-window quiz entirely inside the fullscreen workspace
       return window.moodlePilot.runQuiz(accounts.data.activeId, target, { kind: 'start' })
     }, target)
     expect(outsideFullscreen).toEqual({ ok: false, error: 'quiz_fullscreen' })
-    await page.getByRole('button', { name: 'Start attempt' }).click()
+    const start = page.getByRole('button', { name: 'Start attempt' })
+    await expect(start).toBeDisabled()
+    await page.getByLabel('Quiz password').fill('fixture-exam-password')
+    await start.click()
+    await page.getByRole('button', { name: 'Confirm start' }).click()
     const question = page.getByRole('group', { name: 'Question 1', exact: true })
     await expect(question).toBeVisible()
     await expect(page.locator('.quiz-screen:fullscreen')).toBeVisible()
+    const timer = page.getByLabel('Time remaining')
+    const beforeExit = await timer.innerText()
+    await question.getByRole('radio').first().check()
+    await question.getByRole('button', { name: 'Flag for review' }).click()
+    await expect(page.getByText('All changes saved')).toBeVisible()
     expect(
       await question.evaluate((node) =>
         node.dispatchEvent(new Event('paste', { bubbles: true, cancelable: true })),
@@ -405,6 +499,12 @@ test('takes a Moodle secure-window quiz entirely inside the fullscreen workspace
     await page.getByRole('button', { name: 'Return to fullscreen exam' }).click()
     await expect(question).toBeVisible()
     await expect(page.locator('.quiz-screen:fullscreen')).toBeVisible()
+    await expect(timer).not.toHaveText(beforeExit)
+    await expect(question.getByRole('radio').first()).toBeChecked()
+    await expect(question.getByRole('button', { name: 'Flag for review' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     const viewState = await page.evaluate(async (target) => {
       const accounts = await window.moodlePilot.getAccounts()
       if (!accounts.ok || !accounts.data.activeId) throw new Error('Fixture account is missing')
@@ -414,6 +514,7 @@ test('takes a Moodle secure-window quiz entirely inside the fullscreen workspace
       const result = await window.moodlePilot.runQuiz(activeId, target, {
         kind: 'summary',
         attemptId: details.data.attempts[0].id,
+        password: 'fixture-exam-password',
       })
       return result.ok ? 'ok' : result.error
     }, target)

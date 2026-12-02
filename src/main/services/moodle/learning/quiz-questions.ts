@@ -42,6 +42,7 @@ const supported = new Set([
   'essay',
   'numerical',
   'match',
+  'gapselect',
   'description',
 ])
 
@@ -77,7 +78,8 @@ export function quizQuestion(
   )
   const render = (html: string) =>
     educationalHtml(html, context.account.server, files, context.token)
-  const html = render($('.qtext').first().html() ?? $('.formulation').first().html() ?? '')
+  const prompt = $('.qtext').first()
+  const html = render(prompt.html() ?? $('.formulation').first().html() ?? '')
   const question: NativeQuestion = {
     slot: raw.slot,
     number: raw.questionnumber,
@@ -240,7 +242,7 @@ export function quizQuestion(
         .toArray()
         .map((option) => ({
           value: $(option).attr('value') ?? $(option).text(),
-          html: render($(option).text()),
+          html: $(option).text(),
         }))
       const chosen = field.find('option[selected]').first()
       question.values[name] = chosen.length
@@ -270,6 +272,18 @@ export function quizQuestion(
     }
   }
   question.controls = [...controls.values()]
+  if (raw.type === 'gapselect') {
+    const blanks = prompt.find('select[name]').toArray()
+    for (const [index, select] of blanks.entries()) {
+      const control = controls.get($(select).attr('name') ?? '')
+      const label = `Blank ${index + 1}`
+      if (control?.kind === 'select') control.label = label
+      const container = $(select).closest('.control')
+      const placeholder = container.length ? container : $(select)
+      placeholder.replaceWith(`[${label}]`)
+    }
+    question.html = render(prompt.html() ?? '')
+  }
   if (question.controls.length === 0 && !question.attachments)
     question.unsupported = 'Moodle did not expose editable answers for this question.'
   return result

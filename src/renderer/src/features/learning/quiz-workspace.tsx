@@ -7,8 +7,15 @@ import {
   Spinner,
 } from '../../components/loading'
 import { ArrowRight, CircleCheck, Clock3, Flag } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { MoodleErrorCode } from '../../../../shared/accounts'
 import { moodleMessages } from '../accounts/accounts'
@@ -34,6 +41,7 @@ import { fileSize } from './files'
 
 type Answer = Extract<QuizCommand, { kind: 'save' }>['answers'][number]
 type DraftAnswer = Omit<Answer, 'files'> & { files?: File[] }
+const emptyDraft: Record<number, DraftAnswer> = {}
 type RunQuiz = <T extends QuizCommand>(command: T) => Promise<QuizResponses[T['kind']]>
 
 class QuizRequestError extends Error {
@@ -53,6 +61,7 @@ function answered(question: NativeQuestion, answer?: DraftAnswer) {
     const value = values[control.name]
     if (control.kind === 'checkbox') return value === control.value
     if (control.kind === 'radio') return control.options.some((option) => option.value === value)
+    if (control.kind === 'select') return Boolean(value && value !== '0')
     if (control.kind === 'essay' && control.format === '1')
       return Boolean(
         new DOMParser().parseFromString(value ?? '', 'text/html').body.textContent?.trim(),
@@ -188,6 +197,12 @@ function QuizWorkspaceContent({
     gcTime: 0,
     refetchOnWindowFocus: false,
   })
+  const security = details.data?.security.browser
+  const securityIssue =
+    security === 'seb' || security === 'unsupported' ? details.data?.attemptIssue : undefined
+  useEffect(() => {
+    if (securityIssue) notify('warning', securityIssue)
+  }, [securityIssue])
   const [attempt, setAttempt] = useState<NativeAttempt>()
   const [password, setPassword] = useState('')
   const [review, setReview] = useState<QuizReview>()
@@ -226,14 +241,16 @@ function QuizWorkspaceContent({
   const unfinished = info.attempts.find(
     ({ state }) => state === 'inprogress' || state === 'overdue',
   )
-  const preflight = info.password ? password : undefined
+  const secureWindow = info.security.browser === 'secure-window'
+  const needsPassword = info.security.passwordRequired
+  const preflight = needsPassword ? password : undefined
   function start(confirmedTimeLimit?: number) {
     void perform('start', async () => {
-      if (info.secureWindow) await enterExam()
+      if (secureWindow) await enterExam()
       try {
         setAttempt(await run({ kind: 'start', password: preflight, confirmedTimeLimit }))
       } catch (error) {
-        if (info.secureWindow) exitExam()
+        if (secureWindow) exitExam()
         throw error
       }
       setConfirmStart(undefined)
@@ -241,15 +258,15 @@ function QuizWorkspaceContent({
   }
   const currentAttempt =
     attempt ??
-    (!info.secureWindow &&
+    (!secureWindow &&
     search.get('resume') === '1' &&
     !deadlineResumeDismissed &&
     info.canResume &&
-    !info.password
+    !needsPassword
       ? unfinished
       : undefined)
   if (currentAttempt) {
-    const paused = info.secureWindow && !examFullscreen
+    const paused = secureWindow && !examFullscreen
     return (
       <>
         {paused && (
@@ -272,13 +289,13 @@ function QuizWorkspaceContent({
           info={info}
           account={account}
           location={{ courseId, moduleId }}
-          openFile={info.secureWindow ? undefined : openFile}
+          openFile={secureWindow ? undefined : openFile}
           run={run}
           attempt={currentAttempt}
           password={preflight}
           paused={paused}
           close={(final) => {
-            if (info.secureWindow) exitExam()
+            if (secureWindow) exitExam()
             setDeadlineResumeDismissed(true)
             setAttempt(undefined)
             setPassword('')
@@ -370,7 +387,7 @@ function QuizWorkspaceContent({
           ],
         ]}
       />
-      {info.secureWindow && (info.canStart || info.canResume) && (
+      {secureWindow && (info.canStart || info.canResume) && (
         <p className="muted">This exam opens fullscreen and restricts copying and pasting.</p>
       )}
       {(info.attemptIssue ||
@@ -477,7 +494,7 @@ function QuizWorkspaceContent({
       </section>
       {(info.canStart || info.canResume) && (
         <div className="learning-toolbar">
-          {info.password && (
+          {needsPassword && (
             <label>
               Quiz password{' '}
               <input
@@ -493,7 +510,7 @@ function QuizWorkspaceContent({
             <Button
               type="button"
               loading={action === 'start'}
-              disabled={busy || (info.password && !password)}
+              disabled={busy || (needsPassword && !password)}
               onClick={() =>
                 info.confirmTimeLimit ? setConfirmStart(info.confirmTimeLimit) : start()
               }
@@ -504,10 +521,10 @@ function QuizWorkspaceContent({
           {info.canResume && unfinished && (
             <Button
               type="button"
-              disabled={busy || (info.password && !password)}
+              disabled={busy || (needsPassword && !password)}
               onClick={() =>
                 void perform('start', async () => {
-                  if (info.secureWindow) await enterExam()
+                  if (secureWindow) await enterExam()
                   setAttempt(unfinished)
                 })
               }
@@ -534,7 +551,7 @@ function QuizWorkspaceContent({
             <Button
               type="button"
               loading={action === 'start'}
-              disabled={busy || (info.password && !password)}
+              disabled={busy || (needsPassword && !password)}
               onClick={() => start(confirmStart)}
             >
               Confirm start
@@ -557,7 +574,7 @@ function QuizWorkspaceContent({
         >
           Refresh quiz status
         </Button>
-        {!info.canStart && !info.canResume && (!info.secureWindow || info.attemptIssue) && (
+        {!info.canStart && !info.canResume && (!secureWindow || info.attemptIssue) && (
           <Button
             type="button"
             variant="outline"
@@ -598,7 +615,22 @@ function AttemptWorkspace({
 }) {
   const credentials = { attemptId: attempt.id, password }
   const [page, setPage] = useState<QuizPage>()
-  const [dirty, setDirty] = useState<Record<number, DraftAnswer>>({})
+  const queryClient = useQueryClient()
+  const draftKey = ['native-quiz-draft', account, location.courseId, location.moduleId, attempt.id]
+  useQuery({
+    queryKey: draftKey,
+    queryFn: () => emptyDraft,
+    initialData: emptyDraft,
+    enabled: false,
+    structuralSharing: false,
+    gcTime: 30 * 60_000,
+    notifyOnChangeProps: [],
+  })
+  const subscribeDraft = useCallback(
+    (notify: () => void) => queryClient.getQueryCache().subscribe(notify),
+    [queryClient],
+  )
+  const dirty = useSyncExternalStore(subscribeDraft, currentEdits)
   const [save, setSave] = useState<'idle' | 'saving' | 'retrying' | 'blocked' | 'reconcile'>('idle')
   const [error, setError] = useState('')
   const [display, setDisplay] = useState<'questions' | 'summary'>('questions')
@@ -609,9 +641,9 @@ function AttemptWorkspace({
   const [initialRequest, setInitialRequest] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [seconds, setSeconds] = useState<number>()
+  const [timing, setTiming] = useState<{ end: number; deadline: number }>()
   const [online, setOnline] = useState(navigator.onLine)
   const [summaryOnly, setSummaryOnly] = useState(attempt.state === 'overdue')
-  const edits = useRef<Record<number, DraftAnswer>>({})
   const saving = useRef<Promise<boolean> | undefined>(undefined)
   const navigation = useRef(false)
   const workspace = useRef<HTMLElement>(null)
@@ -635,18 +667,29 @@ function AttemptWorkspace({
   }, [confirm, paused])
   const expired = seconds === 0
 
+  function observeTiming({ end, serverNow }: Pick<QuizPage, 'end' | 'serverNow'>) {
+    if (end === undefined) return
+    const deadline = performance.now() + (end - serverNow) * 1000
+    setTiming((previous) => {
+      if (previous?.end === end && previous.deadline <= deadline) return previous
+      return { end, deadline }
+    })
+  }
+
   useEffect(() => {
     let cancelled = false
     const initial =
       attempt.state === 'overdue'
         ? run({ kind: 'summary', attemptId: attempt.id, password }).then((result) => {
             if (!cancelled) {
+              observeTiming(result)
               setSummary(result)
               setDisplay('summary')
             }
           })
         : run({ kind: 'page', attemptId: attempt.id, password }).then(async (result) => {
             if (cancelled) return
+            observeTiming(result)
             setPage(result)
             if (info.navigation === 'free' && result.totalPages > 1) {
               const index = await run({ kind: 'summary', attemptId: attempt.id, password }).catch(
@@ -668,11 +711,9 @@ function AttemptWorkspace({
   }, [run, attempt.id, attempt.state, password, info.navigation, initialRequest])
 
   useEffect(() => {
-    const time = page ?? summary
-    if (!time?.end) return
-    const observedAt = Date.now()
-    const deadline = observedAt + (time.end - time.serverNow) * 1000
-    const tick = () => setSeconds(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)))
+    if (!timing) return
+    const tick = () =>
+      setSeconds(Math.max(0, Math.ceil((timing.deadline - performance.now()) / 1000)))
     const timer = window.setInterval(tick, 250)
     window.addEventListener('focus', tick)
     tick()
@@ -680,26 +721,36 @@ function AttemptWorkspace({
       window.clearInterval(timer)
       window.removeEventListener('focus', tick)
     }
-  }, [page, summary])
+  }, [timing])
 
   useEffect(() => {
     const sync = () => setOnline(navigator.onLine)
+    const offline = () => {
+      sync()
+      notify(
+        'warning',
+        'Connection lost. Unsaved quiz answers will be retried when Moodle is reachable.',
+      )
+    }
     window.addEventListener('online', sync)
-    window.addEventListener('offline', sync)
+    window.addEventListener('offline', offline)
     return () => {
       window.removeEventListener('online', sync)
-      window.removeEventListener('offline', sync)
+      window.removeEventListener('offline', offline)
     }
   }, [])
 
+  function currentEdits() {
+    return queryClient.getQueryData<Record<number, DraftAnswer>>(draftKey) ?? emptyDraft
+  }
+
   function replaceEdits(next: Record<number, DraftAnswer>) {
-    edits.current = next
-    setDirty(next)
+    queryClient.setQueryData(draftKey, next)
   }
 
   function flush(): Promise<boolean> {
     if (saving.current) return saving.current
-    const batch = Object.values(edits.current).slice(0, 100)
+    const batch = Object.values(currentEdits()).slice(0, 100)
     if (!batch.length) return Promise.resolve(true)
     if (paused || !page || expired || !online || save === 'reconcile' || save === 'blocked')
       return Promise.resolve(false)
@@ -727,7 +778,7 @@ function AttemptWorkspace({
             })),
           ),
         })
-        const outstanding = { ...edits.current }
+        const outstanding = { ...currentEdits() }
         for (const sent of batch) {
           const latest = outstanding[sent.slot]
           if (!latest) continue
@@ -747,6 +798,7 @@ function AttemptWorkspace({
           else outstanding[sent.slot] = { slot: sent.slot, revision, values, flagged, files }
         }
         replaceEdits(outstanding)
+        observeTiming(next)
         setPage(next)
         setQuestionIndex((index) =>
           index.map((item) => {
@@ -764,11 +816,14 @@ function AttemptWorkspace({
           (transientSaveErrors.has(failure.code) || failure.code === 'quiz_fullscreen')
         ) {
           setSave('retrying')
+          if (failure.code !== 'quiz_fullscreen')
+            notify('warning', 'Moodle could not save your changes. MoodlePilot will retry.')
         } else if (failure instanceof QuizRequestError && failure.code === 'conflict') {
           const latest = await run({ kind: 'page', ...credentials, page: page.page }).catch(
             () => undefined,
           )
           if (latest) {
+            observeTiming(latest)
             setPage(latest)
             setSave('reconcile')
           } else {
@@ -788,7 +843,7 @@ function AttemptWorkspace({
   }
 
   async function flushAll() {
-    while (Object.keys(edits.current).length) {
+    while (Object.keys(currentEdits()).length) {
       if (!(await flush())) return false
     }
     return true
@@ -840,7 +895,7 @@ function AttemptWorkspace({
     question: NativeQuestion,
     control: { name: string; value: string } | boolean | File[],
   ) {
-    const before = edits.current[question.slot] ?? {
+    const before = currentEdits()[question.slot] ?? {
       slot: question.slot,
       revision: question.revision,
       values: {},
@@ -851,14 +906,16 @@ function AttemptWorkspace({
         : Array.isArray(control)
           ? { ...before, files: control }
           : { ...before, values: { ...before.values, [control.name]: control.value } }
-    replaceEdits({ ...edits.current, [question.slot]: edit })
+    replaceEdits({ ...currentEdits(), [question.slot]: edit })
     if (save === 'blocked') setSave('idle')
   }
 
   function goTo(next: number, slot?: number) {
     void interact(async () => {
       if (!(await flushAll())) return
-      setPage(await run({ kind: 'page', ...credentials, page: next }))
+      const result = await run({ kind: 'page', ...credentials, page: next })
+      observeTiming(result)
+      setPage(result)
       setFocusSlot(slot)
       setDisplay('questions')
     })
@@ -867,7 +924,9 @@ function AttemptWorkspace({
   function finish() {
     void interact(async () => {
       if (!expired && !(await flushAll())) return
-      setSummary(await run({ kind: 'summary', ...credentials }))
+      const result = await run({ kind: 'summary', ...credentials })
+      observeTiming(result)
+      setSummary(result)
       if (expired) setSummaryOnly(true)
       setDisplay('summary')
     })
@@ -877,7 +936,12 @@ function AttemptWorkspace({
   const pageControlsDisabled =
     busy || save === 'reconcile' || save === 'saving' || expired || !online
   return (
-    <section className="quiz-workspace learning-reader" ref={workspace} hidden={paused}>
+    <section
+      className="quiz-workspace learning-reader"
+      data-quiz-editing={info.security.browser === 'standard' ? '' : undefined}
+      ref={workspace}
+      hidden={paused}
+    >
       <header className="learning-toolbar quiz-session-heading">
         <strong>{info.name}</strong>
         <span className="learning-status">Attempt {attempt.number}</span>
@@ -913,6 +977,11 @@ function AttemptWorkspace({
         )}
       </header>
       {error && <ErrorToast message={error} />}
+      {pending && save === 'blocked' && !expired && (
+        <Button type="button" variant="outline" disabled={!online} onClick={() => setSave('idle')}>
+          Retry saving answers
+        </Button>
+      )}
       {!page && !summary && busy && <QuizQuestionSkeleton summary={summaryOnly} />}
       {!page && !summary && !busy && error && (
         <div className="learning-toolbar">
@@ -1130,7 +1199,9 @@ function AttemptWorkspace({
                   void interact(async () => {
                     setSubmitting(true)
                     try {
-                      close(await run({ kind: 'submit', ...credentials }))
+                      const submitted = await run({ kind: 'submit', ...credentials })
+                      replaceEdits(emptyDraft)
+                      close(submitted)
                     } catch (error) {
                       setConfirm(false)
                       throw error
@@ -1198,7 +1269,7 @@ function AttemptWorkspace({
               onClick={() => {
                 replaceEdits(
                   Object.fromEntries(
-                    Object.entries(edits.current).map(([slot, edit]) => [
+                    Object.entries(currentEdits()).map(([slot, edit]) => [
                       slot,
                       {
                         ...edit,
