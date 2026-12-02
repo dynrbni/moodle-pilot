@@ -45,7 +45,7 @@ export default function Settings() {
             onChange={(event) => setReduceMotion(event.target.checked)}
           />
         </label>
-        <label className="setting-row">
+        <label className="setting-row sidebar-width-setting">
           Collapse sidebar
           <input
             className="toggle"

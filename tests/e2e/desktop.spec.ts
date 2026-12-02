@@ -40,7 +40,7 @@ test('animates the sidebar with the workspace and respects reduced motion', asyn
             const rail = sidebar.getBoundingClientRect()
             transition?.play()
             resolve({
-              intermediate: rail.width > 0 && rail.width < before,
+              intermediate: rail.width > 60 && rail.width < before,
               aligned: rail.right === main.getBoundingClientRect().left,
               stableIcon: iconX === icon.getBoundingClientRect().x,
             })
@@ -50,10 +50,18 @@ test('animates the sidebar with the workspace and respects reduced motion', asyn
       )
     })
     expect(result).toEqual({ intermediate: true, aligned: true, stableIcon: true })
-    await expect(page.getByRole('navigation', { name: 'Workspace' })).toHaveCount(0)
-    await page.getByRole('button', { name: 'Expand sidebar' }).click()
-    await page.getByRole('link', { name: 'Settings' }).click()
+    const navigation = page.getByRole('navigation', { name: 'Workspace' })
+    await expect(page.locator('.sidebar-slot')).toHaveCSS('width', '60px')
+    await expect(navigation.locator('.nav-label').first()).toBeHidden()
+    const settings = navigation.getByRole('link', { name: 'Settings' })
+    await expect(settings).toBeVisible()
+    await expect(settings).toHaveAttribute('title', 'Settings')
+    await settings.focus()
+    await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+    await expect(settings).toHaveAttribute('aria-current', 'page')
+    await page.getByRole('button', { name: 'Expand sidebar' }).click()
+    await expect(navigation.locator('.nav-label').first()).toBeVisible()
     const sections = page.locator('.page-view > form > .settings-section')
     await expect(sections).toHaveCount(2)
     const delayed = await sections.evaluateAll(([first, second]) => {
@@ -122,6 +130,10 @@ test('opens the workspace with a functioning preload bridge', async ({}, testInf
     await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
     await page.setViewportSize({ width: 375, height: 600 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+    await expect(page.locator('.sidebar-slot')).toHaveCSS('width', '60px')
+    await expect(
+      page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: 'Courses' }),
+    ).toBeVisible()
   } finally {
     await app.close()
   }
@@ -158,6 +170,13 @@ test('matches the window layout at both widths and uses native navigation and fu
     await window.evaluate((nativeWindow) => nativeWindow.setSize(1100, 760))
     await expect(cards).toHaveCount(3)
     await expect(toolbar).toHaveCSS('height', '52px')
+    await toolbar.getByRole('button', { name: 'Collapse sidebar' }).click()
+    await expect(page.locator('.sidebar-slot')).toHaveCSS('width', '60px')
+    await page.getByRole('button', { name: /Switch Moodle account/ }).click()
+    await expect(page.getByRole('group', { name: 'Moodle accounts' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await toolbar.getByRole('button', { name: 'Expand sidebar' }).click()
+    await expect(page.locator('.sidebar-slot')).toHaveCSS('width', '252px')
     await page.screenshot({ path: testInfo.outputPath('window.png') })
     await window.evaluate((nativeWindow) => nativeWindow.setSize(1250, 800))
     await expect(cards).toHaveCount(4)

@@ -125,7 +125,7 @@ export function App() {
       >
         <WindowToolbar state={windowState} collapsed={collapsed} toggleSidebar={toggleSidebar} />
         <div className="workspace-frame" data-sidebar-collapsed={collapsed}>
-          <div className="sidebar-slot" inert={collapsed}>
+          <div className="sidebar-slot">
             <aside className="sidebar">
               <div className="sidebar-title">
                 <img

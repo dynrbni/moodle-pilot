@@ -27,10 +27,6 @@
   transition: grid-template-columns var(--motion-layout) var(--motion-ease);
 }
 
-.sidebar-slot {
-  transition: visibility var(--motion-layout);
-}
-
 .sidebar
   :is(
     .sidebar-title span,
@@ -42,7 +38,8 @@
   transition: opacity var(--motion-quick) var(--motion-ease);
 }
 
-.sidebar-slot[inert]
+.workspace-frame[data-sidebar-collapsed='true']
+  .sidebar
   :is(
     .sidebar-title span,
     .nav-label,
