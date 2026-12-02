@@ -81,6 +81,7 @@ export interface QuizDetails {
   maxGrade?: number
   navigation: string
   password: boolean
+  secureWindow: boolean
   attemptIssue?: string
   accessReasons: string[]
   startReasons: string[]

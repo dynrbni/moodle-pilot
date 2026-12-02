@@ -180,7 +180,12 @@ export class NativeQuizzes {
     private readonly onChanged: (account: string) => void,
   ) {}
 
-  async execute(account: string, location: ActivityLocation, command: QuizCommand) {
+  async execute(
+    account: string,
+    location: ActivityLocation,
+    command: QuizCommand,
+    isFullscreen: () => Promise<boolean>,
+  ) {
     const lock = `${account}:${location.courseId}:${location.moduleId}`
     const exclusive = command.kind !== 'details' && command.kind !== 'review'
     if (exclusive && this.busy.has(lock)) throw new MoodleError('conflict')
@@ -191,7 +196,7 @@ export class NativeQuizzes {
     try {
       return await this.session.run(
         account,
-        (context) => this.run(context, location, command),
+        (context) => this.run(context, location, command, isFullscreen),
         deadline,
       )
     } catch (error) {
@@ -206,8 +211,14 @@ export class NativeQuizzes {
     context: LearningContext,
     location: ActivityLocation,
     command: QuizCommand,
+    isFullscreen: () => Promise<boolean>,
   ): Promise<QuizResponses[keyof QuizResponses]> {
-    const { call, account } = context
+    const { account } = context
+    let requireFullscreen = false
+    const call: LearningContext['call'] = async (method, fields, schema) => {
+      if (requireFullscreen && !(await isFullscreen())) throw new MoodleError('quiz_fullscreen')
+      return context.call(method, fields, schema)
+    }
     const { quizzes } = await call(
       'mod_quiz_get_quizzes_by_courses',
       { 'courseids[0]': String(location.courseId) },
@@ -225,7 +236,12 @@ export class NativeQuizzes {
     const timed = access.activerulenames.includes('quizaccess_timelimit')
     const confirmTimeLimit =
       timed && quiz.timelimit && quiz.timelimit > 0 ? quiz.timelimit : undefined
-    const knownRules = access.activerulenames.every((rule) => coreRules.has(rule))
+    const secureWindow =
+      access.activerulenames.includes('quizaccess_securewindow') &&
+      (!quiz.browsersecurity || quiz.browsersecurity === 'securewindow')
+    const knownRules = access.activerulenames.every(
+      (rule) => coreRules.has(rule) || (secureWindow && rule === 'quizaccess_securewindow'),
+    )
     const available = participation.every((method) => account.capabilities.includes(method))
     const navigation =
       quiz.navmethod === 'free' || quiz.navmethod === 'seq'
@@ -234,7 +250,7 @@ export class NativeQuizzes {
           ? 'seq'
           : undefined
     const attemptIssue =
-      !knownRules || (quiz.browsersecurity && quiz.browsersecurity !== '-')
+      !knownRules || (!secureWindow && quiz.browsersecurity && quiz.browsersecurity !== '-')
         ? 'Open this quiz in Moodle to use its required exam environment.'
         : !navigation
           ? 'Open this quiz in Moodle to use its configured navigation.'
@@ -287,6 +303,7 @@ export class NativeQuizzes {
         maxGrade: quiz.grade,
         navigation: navigation ?? 'unknown',
         password: needsPassword,
+        secureWindow,
         attemptIssue: access.preventaccessreasons.length === 0 ? issue : undefined,
         accessReasons: access.preventaccessreasons.map(moodleText),
         startReasons: limits?.preventnewattemptreasons.map(moodleText) ?? [],
@@ -372,6 +389,8 @@ export class NativeQuizzes {
 
     if (attemptIssue) throw new MoodleError('unsupported')
     if (!access.canattempt) throw new MoodleError('denied')
+    requireFullscreen = secureWindow
+    if (requireFullscreen && !(await isFullscreen())) throw new MoodleError('quiz_fullscreen')
     if (
       needsPassword &&
       !command.password &&

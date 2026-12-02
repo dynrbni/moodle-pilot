@@ -25,7 +25,7 @@ Native manual participation requires the account's official quiz access, attempt
 
 The application transmits responses entered or explicitly attached by the learner. The quiz tracks unsaved changes, serializes writes, and checks Moodle's response revision before retrying a conflict. Confirmed saves can be resumed from Moodle after restart. Submission requires confirmation and refreshes the authoritative attempt state. Free navigation exposes page controls. Sequential navigation advances through Moodle's view-attempt function. The deadline comes from the attempt access API and is evaluated against the server's response time.
 
-Quiz passwords are sent to Moodle during the required preflight. Secure browsers, unsupported access-rule plugins, and required controls the app cannot perform leave participation unavailable. Attempt review shows only the feedback and marks Moodle releases. The application keeps pending timed-quiz edits in memory until Moodle acknowledges them. AI learning assistance remains a planned integration.
+Quiz passwords are sent to Moodle during the required preflight. Moodle's fullscreen pop-up rule (`securewindow`) uses a fullscreen native quiz workspace with clipboard restrictions. Exiting fullscreen hides the questions until the learner returns and leaves Moodle's timer running. Separate secure browsers and unsupported access-rule plugins still require Moodle's prescribed environment. Attempt review shows only the feedback and marks Moodle releases. The application keeps pending timed-quiz edits in memory until Moodle acknowledges them. AI learning assistance remains a planned integration.
 
 ## Assignments
 

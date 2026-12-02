@@ -43,6 +43,7 @@ class QuizRequestError extends Error {
 }
 
 const transientSaveErrors = new Set(['network', 'timeout', 'server', 'rate_limit'])
+const examShortcuts = new Set(['c', 'v', 'x', 'p', '[', ']'])
 
 function answered(question: NativeQuestion, answer?: DraftAnswer) {
   if (!answer && question.answered !== undefined) return question.answered
@@ -62,7 +63,7 @@ function answered(question: NativeQuestion, answer?: DraftAnswer) {
 
 function jumpToQuestion(slot: number) {
   const question = document.getElementById(`quiz-slot-${slot}`)
-  const pane = question?.closest('.page-view')
+  const pane = question?.closest('.quiz-screen:fullscreen, .page-view')
   if (!question || !pane) return
   question.focus({ preventScroll: true })
   pane.scrollTop += question.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12
@@ -79,12 +80,98 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : 'Moodle could not complete this operation.'
 }
 
-export default function QuizWorkspace({
+type QuizWorkspaceProps = ActivityLocation & {
+  account: string
+  openFile: (file: LearningFile) => void
+}
+
+export default function QuizWorkspace(props: QuizWorkspaceProps) {
+  const screen = useRef<HTMLDivElement>(null)
+  const prepared = useRef(false)
+  const [examFullscreen, setExamFullscreen] = useState(false)
+
+  useEffect(() => {
+    const update = () => setExamFullscreen(document.fullscreenElement === screen.current)
+    document.addEventListener('fullscreenchange', update)
+    return () => {
+      document.removeEventListener('fullscreenchange', update)
+      if (prepared.current) void window.moodlePilot.runWindowCommand('restore-exam').catch(() => {})
+    }
+  }, [])
+
+  async function enterExam() {
+    const element = screen.current
+    if (!element) throw new QuizRequestError('quiz_fullscreen')
+    if (document.fullscreenElement !== element) {
+      try {
+        if (!prepared.current) {
+          await window.moodlePilot.runWindowCommand('prepare-exam')
+          prepared.current = true
+        }
+        await element.requestFullscreen()
+      } catch {
+        exitExam()
+        throw new QuizRequestError('quiz_fullscreen')
+      }
+    }
+    setExamFullscreen(true)
+  }
+
+  function exitExam() {
+    const change =
+      document.fullscreenElement && document.fullscreenElement === screen.current
+        ? document.exitFullscreen()
+        : Promise.resolve()
+    void change
+      .then(async () => {
+        if (prepared.current) {
+          await window.moodlePilot.runWindowCommand('restore-exam')
+          prepared.current = false
+        }
+      })
+      .catch(() => notify('error', 'Could not exit fullscreen.'))
+  }
+
+  return (
+    <div
+      className="quiz-screen"
+      data-quiz-exam=""
+      ref={screen}
+      onCopyCapture={(event) => examFullscreen && event.preventDefault()}
+      onCutCapture={(event) => examFullscreen && event.preventDefault()}
+      onPasteCapture={(event) => examFullscreen && event.preventDefault()}
+      onContextMenuCapture={(event) => examFullscreen && event.preventDefault()}
+      onDragStartCapture={(event) => examFullscreen && event.preventDefault()}
+      onDropCapture={(event) => examFullscreen && event.preventDefault()}
+      onKeyDownCapture={(event) => {
+        if (!examFullscreen) return
+        if (
+          ((event.metaKey || event.ctrlKey) && examShortcuts.has(event.key.toLowerCase())) ||
+          (event.altKey && ['ArrowLeft', 'ArrowRight'].includes(event.key))
+        ) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      }}
+    >
+      <QuizWorkspaceContent {...props} {...{ enterExam, exitExam, examFullscreen }} />
+    </div>
+  )
+}
+
+function QuizWorkspaceContent({
   account,
   courseId,
   moduleId,
   openFile,
-}: ActivityLocation & { account: string; openFile: (file: LearningFile) => void }) {
+  enterExam,
+  exitExam,
+  examFullscreen,
+}: QuizWorkspaceProps & {
+  enterExam: () => Promise<void>
+  exitExam: () => void
+  examFullscreen: boolean
+}) {
   const run: RunQuiz = useCallback(
     async (command) => {
       const result = await window.moodlePilot.runQuiz(account, { courseId, moduleId }, command)
@@ -142,35 +229,66 @@ export default function QuizWorkspace({
   const preflight = info.password ? password : undefined
   function start(confirmedTimeLimit?: number) {
     void perform('start', async () => {
-      setAttempt(await run({ kind: 'start', password: preflight, confirmedTimeLimit }))
+      if (info.secureWindow) await enterExam()
+      try {
+        setAttempt(await run({ kind: 'start', password: preflight, confirmedTimeLimit }))
+      } catch (error) {
+        if (info.secureWindow) exitExam()
+        throw error
+      }
       setConfirmStart(undefined)
     })
   }
   const currentAttempt =
     attempt ??
-    (search.get('resume') === '1' && !deadlineResumeDismissed && info.canResume && !info.password
+    (!info.secureWindow &&
+    search.get('resume') === '1' &&
+    !deadlineResumeDismissed &&
+    info.canResume &&
+    !info.password
       ? unfinished
       : undefined)
-  if (currentAttempt)
+  if (currentAttempt) {
+    const paused = info.secureWindow && !examFullscreen
     return (
-      <AttemptWorkspace
-        key={currentAttempt.id}
-        info={info}
-        account={account}
-        location={{ courseId, moduleId }}
-        openFile={openFile}
-        run={run}
-        attempt={currentAttempt}
-        password={preflight}
-        close={(final) => {
-          setDeadlineResumeDismissed(true)
-          setAttempt(undefined)
-          setPassword('')
-          if (final) notify('success', `Moodle confirmed submission of attempt ${final.number}.`)
-          void details.refetch()
-        }}
-      />
+      <>
+        {paused && (
+          <div className="learning-toolbar">
+            <p className="muted">
+              Return to fullscreen to continue. Any Moodle time limit still applies.
+            </p>
+            <Button
+              type="button"
+              onClick={() =>
+                void enterExam().catch((error: unknown) => notify('error', message(error)))
+              }
+            >
+              Return to fullscreen exam
+            </Button>
+          </div>
+        )}
+        <AttemptWorkspace
+          key={currentAttempt.id}
+          info={info}
+          account={account}
+          location={{ courseId, moduleId }}
+          openFile={info.secureWindow ? undefined : openFile}
+          run={run}
+          attempt={currentAttempt}
+          password={preflight}
+          paused={paused}
+          close={(final) => {
+            if (info.secureWindow) exitExam()
+            setDeadlineResumeDismissed(true)
+            setAttempt(undefined)
+            setPassword('')
+            if (final) notify('success', `Moodle confirmed submission of attempt ${final.number}.`)
+            void details.refetch()
+          }}
+        />
+      </>
     )
+  }
   if (review)
     return (
       <section className="quiz-review learning-reader">
@@ -252,6 +370,9 @@ export default function QuizWorkspace({
           ],
         ]}
       />
+      {info.secureWindow && (info.canStart || info.canResume) && (
+        <p className="muted">This exam opens fullscreen and restricts copying and pasting.</p>
+      )}
       {(info.attemptIssue ||
         info.accessReasons.length > 0 ||
         (!unfinished && info.startReasons.length > 0)) && (
@@ -384,7 +505,12 @@ export default function QuizWorkspace({
             <Button
               type="button"
               disabled={busy || (info.password && !password)}
-              onClick={() => setAttempt(unfinished)}
+              onClick={() =>
+                void perform('start', async () => {
+                  if (info.secureWindow) await enterExam()
+                  setAttempt(unfinished)
+                })
+              }
             >
               {unfinished.state === 'overdue' ? 'Open overdue attempt' : 'Resume attempt'}
             </Button>
@@ -431,7 +557,7 @@ export default function QuizWorkspace({
         >
           Refresh quiz status
         </Button>
-        {!info.canStart && !info.canResume && (
+        {!info.canStart && !info.canResume && (!info.secureWindow || info.attemptIssue) && (
           <Button
             type="button"
             variant="outline"
@@ -458,15 +584,17 @@ function AttemptWorkspace({
   account,
   location,
   openFile,
+  paused,
 }: {
   account: string
   location: ActivityLocation
-  openFile: (file: LearningFile) => void
+  openFile?: (file: LearningFile) => void
   run: RunQuiz
   attempt: NativeAttempt
   password?: string
   info: QuizDetails
   close: (submitted?: NativeAttempt) => void
+  paused: boolean
 }) {
   const credentials = { attemptId: attempt.id, password }
   const [page, setPage] = useState<QuizPage>()
@@ -495,16 +623,16 @@ function AttemptWorkspace({
   useEffect(() => {
     if (display === 'questions' && focusSlot !== undefined) jumpToQuestion(focusSlot)
     else if (display === 'summary' || pageNumber !== undefined) {
-      const pane = workspace.current?.closest('.page-view')
+      const pane = workspace.current?.closest('.quiz-screen:fullscreen, .page-view')
       if (pane) pane.scrollTop = 0
     }
-  }, [display, focusSlot, pageNumber])
+  }, [display, focusSlot, pageNumber, paused])
 
   useEffect(() => {
     const modal = dialog.current
-    if (confirm && !modal?.open) modal?.showModal()
-    else if (!confirm && modal?.open) modal.close()
-  }, [confirm])
+    if (confirm && !paused && !modal?.open) modal?.showModal()
+    else if ((!confirm || paused) && modal?.open) modal.close()
+  }, [confirm, paused])
   const expired = seconds === 0
 
   useEffect(() => {
@@ -573,7 +701,7 @@ function AttemptWorkspace({
     if (saving.current) return saving.current
     const batch = Object.values(edits.current).slice(0, 100)
     if (!batch.length) return Promise.resolve(true)
-    if (!page || expired || !online || save === 'reconcile' || save === 'blocked')
+    if (paused || !page || expired || !online || save === 'reconcile' || save === 'blocked')
       return Promise.resolve(false)
 
     setSave('saving')
@@ -631,7 +759,10 @@ function AttemptWorkspace({
         setSave('idle')
         return true
       } catch (failure) {
-        if (failure instanceof QuizRequestError && transientSaveErrors.has(failure.code)) {
+        if (
+          failure instanceof QuizRequestError &&
+          (transientSaveErrors.has(failure.code) || failure.code === 'quiz_fullscreen')
+        ) {
           setSave('retrying')
         } else if (failure instanceof QuizRequestError && failure.code === 'conflict') {
           const latest = await run({ kind: 'page', ...credentials, page: page.page }).catch(
@@ -669,13 +800,14 @@ function AttemptWorkspace({
   const hasPendingEdits = Object.keys(dirty).length > 0
 
   useEffect(() => {
-    if (save !== 'idle' || !hasPendingEdits || expired || !online) return
+    if (paused || save !== 'idle' || !hasPendingEdits || expired || !online) return
     const period = window.setInterval(() => autosave(), 5000)
     return () => window.clearInterval(period)
-  }, [expired, hasPendingEdits, online, save])
+  }, [expired, hasPendingEdits, online, paused, save])
 
   useEffect(() => {
     if (
+      paused ||
       busy ||
       !['idle', 'retrying'].includes(save) ||
       expired ||
@@ -687,7 +819,7 @@ function AttemptWorkspace({
       save === 'retrying' ? 4000 : Math.min(5000, Math.max(750, (info.autosaveSeconds || 2) * 1000))
     const timer = window.setTimeout(() => autosave(), delay)
     return () => window.clearTimeout(timer)
-  }, [busy, dirty, expired, info.autosaveSeconds, online, save])
+  }, [busy, dirty, expired, info.autosaveSeconds, online, paused, save])
 
   async function interact(action: () => Promise<void>) {
     if (navigation.current || !online) return
@@ -745,7 +877,7 @@ function AttemptWorkspace({
   const pageControlsDisabled =
     busy || save === 'reconcile' || save === 'saving' || expired || !online
   return (
-    <section className="quiz-workspace learning-reader" ref={workspace}>
+    <section className="quiz-workspace learning-reader" ref={workspace} hidden={paused}>
       <header className="learning-toolbar quiz-session-heading">
         <strong>{info.name}</strong>
         <span className="learning-status">Attempt {attempt.number}</span>
@@ -1167,7 +1299,7 @@ function Question({
 }: {
   account: string
   location: ActivityLocation
-  openFile: (file: LearningFile) => void
+  openFile?: (file: LearningFile) => void
   question: NativeQuestion
   answer?: DraftAnswer
   comparison?: boolean
@@ -1185,11 +1317,11 @@ function Question({
   const openMedia = useCallback(
     (id: string) => {
       const file = question.files?.find((item) => item.id === id)
-      if (file) openFile(file)
+      if (file) openFile?.(file)
     },
     [openFile, question.files],
   )
-  const educational = { account, location, files: question.files, openFile: openMedia }
+  const educational = { account, location, files: question.files, openFile: openFile && openMedia }
   return (
     <fieldset
       id={comparison ? undefined : `quiz-slot-${question.slot}`}
@@ -1320,7 +1452,13 @@ function Question({
         })}
         {fileLimits && !question.unsupported && (
           <div className="learning-reader">
-            <FileList title="Saved essay attachments" files={fileLimits.existing} open={openFile} />
+            {openFile && (
+              <FileList
+                title="Saved essay attachments"
+                files={fileLimits.existing}
+                open={openFile}
+              />
+            )}
             <label>
               Essay attachments{' '}
               <input

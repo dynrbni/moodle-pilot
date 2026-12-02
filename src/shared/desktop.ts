@@ -15,7 +15,14 @@ export const windowChannels = {
 } as const
 
 export const repositoryUrl = 'https://github.com/dynrbni/moodle-pilot'
-export const windowCommands = ['back', 'forward', 'repository', 'releases'] as const
+export const windowCommands = [
+  'back',
+  'forward',
+  'repository',
+  'releases',
+  'prepare-exam',
+  'restore-exam',
+] as const
 export type WindowCommand = (typeof windowCommands)[number]
 
 export interface WindowState {

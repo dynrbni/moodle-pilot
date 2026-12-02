@@ -40,6 +40,7 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
     synchronization.background(true),
   )
   const diagnostics = new MoodleDiagnostics(accounts, synchronization)
+  const simpleExamWindows = new WeakSet<BrowserWindow>()
 
   function register<T, R>(
     channel: string,
@@ -91,6 +92,25 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
         return shell.openExternal(repositoryUrl)
       case 'releases':
         return shell.openExternal(`${repositoryUrl}/releases`)
+      case 'prepare-exam': {
+        const window = BrowserWindow.fromWebContents(sender)
+        if (
+          process.platform === 'darwin' &&
+          window &&
+          !window.isFullScreen() &&
+          !window.isSimpleFullScreen()
+        ) {
+          // Keep HTML fullscreen transitions independent of the macOS Spaces animation.
+          window.setSimpleFullScreen(true)
+          simpleExamWindows.add(window)
+        }
+        return
+      }
+      case 'restore-exam': {
+        const window = BrowserWindow.fromWebContents(sender)
+        if (window && simpleExamWindows.delete(window)) window.setSimpleFullScreen(false)
+        return
+      }
     }
   })
   account(accountChannels.list, noArgs, () => accounts.list())
@@ -212,7 +232,16 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   learning(
     learningChannels.quiz,
     z.tuple([accountIdSchema, location, quizCommand]),
-    ([id, target, command]) => quizzes.execute(id, target, command),
+    ([id, target, command], { sender }) =>
+      quizzes.execute(id, target, command, async () => {
+        if (sender.isDestroyed()) return false
+        const fullscreen = await sender
+          .executeJavaScriptInIsolatedWorld(1004, [
+            { code: 'document.fullscreenElement?.matches("[data-quiz-exam]") === true' },
+          ])
+          .catch(() => false)
+        return fullscreen === true
+      }),
   )
   learning(
     learningChannels.assignment,

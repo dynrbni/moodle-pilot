@@ -329,7 +329,7 @@ test('previews protected Word, spreadsheet, and PowerPoint files', async ({}, te
   }
 })
 
-test('follows Moodle sequential navigation and refuses secure browser requirements', async ({}, testInfo) => {
+test('takes a Moodle secure-window quiz entirely inside the fullscreen workspace', async ({}, testInfo) => {
   if (!fixture) return
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
@@ -337,9 +337,11 @@ test('follows Moodle sequential navigation and refuses secure browser requiremen
   try {
     const page = await app.firstWindow()
     await signIn(page, fixture)
-    await page.getByRole('link', { name: 'Open Fixture Restricted Quiz' }).click()
-    await expect(page.getByText(/required exam environment/)).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Start attempt' })).toHaveCount(0)
+    const exam = page.getByRole('link', { name: 'Open Fixture Restricted Quiz' })
+    const [, moduleId] = (await exam.getAttribute('href'))?.match(/\/activity\/(\d+)/) ?? []
+    if (!moduleId) throw new Error('Fixture exam route is missing')
+    const target = { courseId: Number(fixture.course), moduleId: Number(moduleId) }
+    await exam.click()
     await app.evaluate(({ shell }) => {
       Object.assign(shell, {
         openExternal: async (url: string) => {
@@ -347,10 +349,64 @@ test('follows Moodle sequential navigation and refuses secure browser requiremen
         },
       })
     })
-    await page.getByRole('button', { name: 'Open in Moodle' }).click()
-    await expect
-      .poll(() => app.evaluate(({ shell }) => Reflect.get(shell, 'fixtureQuizUrl')))
-      .toMatch(/^http:\/\/localhost:8000\/mod\/quiz\/view\.php\?id=\d+$/)
+    await expect(page.getByText('No attempts yet.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open in Moodle' })).toHaveCount(0)
+    const outsideFullscreen = await page.evaluate(async (target) => {
+      const accounts = await window.moodlePilot.getAccounts()
+      if (!accounts.ok || !accounts.data.activeId) throw new Error('Fixture account is missing')
+      return window.moodlePilot.runQuiz(accounts.data.activeId, target, { kind: 'start' })
+    }, target)
+    expect(outsideFullscreen).toEqual({ ok: false, error: 'quiz_fullscreen' })
+    await page.getByRole('button', { name: 'Start attempt' }).click()
+    const question = page.getByRole('group', { name: 'Question 1', exact: true })
+    await expect(question).toBeVisible()
+    await expect(page.locator('.quiz-screen:fullscreen')).toBeVisible()
+    expect(
+      await question.evaluate((node) =>
+        node.dispatchEvent(new Event('paste', { bubbles: true, cancelable: true })),
+      ),
+    ).toBe(false)
+    await page.evaluate(() => document.exitFullscreen())
+    await expect(question).toBeHidden()
+    await page.getByRole('button', { name: 'Return to fullscreen exam' }).click()
+    await expect(question).toBeVisible()
+    await expect(page.locator('.quiz-screen:fullscreen')).toBeVisible()
+    const viewState = await page.evaluate(async (target) => {
+      const accounts = await window.moodlePilot.getAccounts()
+      if (!accounts.ok || !accounts.data.activeId) throw new Error('Fixture account is missing')
+      const { activeId } = accounts.data
+      const details = await window.moodlePilot.runQuiz(activeId, target, { kind: 'details' })
+      if (!details.ok || !details.data.attempts[0]) throw new Error('Attempt not found')
+      const result = await window.moodlePilot.runQuiz(activeId, target, {
+        kind: 'summary',
+        attemptId: details.data.attempts[0].id,
+      })
+      return result.ok ? 'ok' : result.error
+    }, target)
+    expect(viewState).toBe('ok')
+    await page.getByRole('button', { name: 'Finish attempt…' }).click()
+    await expect(page.getByRole('heading', { name: 'Submission summary' })).toBeVisible()
+    await page.getByRole('button', { name: 'Submit attempt…' }).click()
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Confirm quiz submission' })
+      .click()
+    await expect(page.getByText('Moodle confirmed submission of attempt 1.')).toBeVisible()
+    await expect(page.locator('.quiz-screen:fullscreen')).toHaveCount(0)
+    expect(await app.evaluate(({ shell }) => Reflect.get(shell, 'fixtureQuizUrl'))).toBeUndefined()
+  } finally {
+    await app.close()
+  }
+})
+
+test('follows Moodle sequential navigation when a compatible server omits its method', async ({}, testInfo) => {
+  if (!fixture) return
+  const app = await electron.launch({
+    args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
+  })
+  try {
+    const page = await app.firstWindow()
+    await signIn(page, fixture)
     await app.evaluate(() => {
       const fetchFromMoodle = globalThis.fetch
       globalThis.fetch = async (input, init) => {
@@ -372,7 +428,6 @@ test('follows Moodle sequential navigation and refuses secure browser requiremen
         })
       }
     })
-    await page.getByRole('link', { name: fixture.courseName }).click()
     await page.getByRole('link', { name: 'Open Fixture Sequential Quiz' }).click()
     await page.getByRole('button', { name: 'Start attempt' }).click()
     await expect(page.getByRole('group', { name: 'Question 1', exact: true })).toBeVisible()

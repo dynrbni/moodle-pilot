@@ -1016,6 +1016,25 @@ a.course-chip:hover {
   z-index: 1;
 }
 
+.quiz-screen:fullscreen {
+  position: relative;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 24px clamp(16px, 4vw, 48px);
+  background: var(--background);
+  user-select: none;
+}
+
+.quiz-screen [hidden] {
+  display: none;
+}
+
+@media print {
+  .quiz-screen:fullscreen {
+    visibility: hidden;
+  }
+}
+
 .quiz-workspace {
   user-select: none;
 }
