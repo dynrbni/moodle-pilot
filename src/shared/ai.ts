@@ -26,7 +26,7 @@ export const aiSettingsInput = aiSettingsSchema.extend({
 
 export type AiSettings = z.infer<typeof aiSettingsSchema>
 export type AiSettingsInput = z.infer<typeof aiSettingsInput>
-export type AiConfiguration = AiSettings & { hasKey: boolean }
+export type AiConfiguration = AiSettings & { hasKey: boolean; savedAt?: number }
 export const defaultAiSettings: AiSettings = {
   provider: '9router',
   baseUrl: 'http://localhost:20128/v1',

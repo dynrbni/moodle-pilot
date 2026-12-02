@@ -819,6 +819,7 @@ test('configures 9Router and answers only approved local practice questions', as
     await page.getByRole('button', { name: 'Refresh models' }).click()
     const selector = page.locator('#router-model')
     await expect(selector.locator('optgroup')).toHaveCount(2)
+    await page.getByRole('button', { name: 'Show model search' }).click()
     await page.getByRole('searchbox', { name: 'Search models' }).fill('fixture')
     await expect(selector.locator('option[value="other/secondary"]')).toHaveCount(0)
     await selector.selectOption('fixture/model')
@@ -827,6 +828,9 @@ test('configures 9Router and answers only approved local practice questions', as
     await expect(selector.locator('option[value="other/hidden"]')).toHaveCount(0)
     await page.getByRole('button', { name: 'Test connection' }).click()
     await expect(page.getByText('Selected model verified.')).toBeVisible()
+    await expect(page.getByText('9Router connected', { exact: true })).toBeVisible()
+    await page.getByRole('radio', { name: 'fast', exact: true }).check()
+    await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Save configuration' }).click()
     await expect(page.getByText('AI configuration saved.')).toBeVisible()
     await expect(page.locator('#router-key')).toHaveValue('')
@@ -834,11 +838,15 @@ test('configures 9Router and answers only approved local practice questions', as
     expect(stored).not.toContain('fixture-router-key')
     const saved = JSON.parse(stored)
     expect(saved.encryptedKey).toBeTruthy()
+    expect(saved.reasoning).toBe('fast')
+    expect(saved.savedAt).toBeGreaterThan(0)
     writeFileSync(
       `${profile}/ai-configuration.json`,
       JSON.stringify({ ...saved, practiceEnabled: false }),
     )
     await page.reload()
+    await expect(page.getByRole('radio', { name: 'fast', exact: true })).toBeChecked()
+    await expect(page.getByText('All settings saved')).toBeVisible()
     await expect(selector).toHaveValue('fixture/model')
     await expect(page.getByText(/2 discovered/)).toBeVisible()
     const beforeRefresh = catalogCalls

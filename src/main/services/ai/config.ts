@@ -7,7 +7,9 @@ import type { AiCatalog, AiSettingsInput } from '../../../shared/ai'
 import { readLocalFile, writeLocalFile } from '../../local-file'
 import { AiError, providerUrl, RouterProvider } from './provider'
 
-const storedSchema = aiSettingsSchema.extend({ encryptedKey: z.string().optional() }).strip()
+const storedSchema = aiSettingsSchema
+  .extend({ encryptedKey: z.string().optional(), savedAt: z.int().positive().optional() })
+  .strip()
 const catalogMaxAge = 300_000
 
 export class AiConfigurationStore {
@@ -55,14 +57,14 @@ export class AiConfigurationStore {
       this.requireStorage()
       encryptedKey = safeStorage.encryptString(key).toString('base64')
     }
-    writeLocalFile(this.file, { ...settings, baseUrl, encryptedKey })
+    writeLocalFile(this.file, { ...settings, baseUrl, encryptedKey, savedAt: Date.now() })
     this.configurationRevision++
     if (baseUrl !== previous.baseUrl || key !== undefined) this.clearCatalog()
     return this.get()
   }
 
   reset() {
-    writeLocalFile(this.file, defaultAiSettings)
+    writeLocalFile(this.file, { ...defaultAiSettings, savedAt: Date.now() })
     this.configurationRevision++
     this.clearCatalog()
     return this.get()

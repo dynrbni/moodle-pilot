@@ -1,6 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Eye, EyeOff } from 'lucide-react'
+import {
+  Eye,
+  EyeOff,
+  Info,
+  LockKeyhole,
+  Search,
+  Server,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { AiCatalog, AiConfiguration, AiModel, AiSettings } from '../../../shared/ai'
 import { aiSettingsInput, aiSettingsSchema } from '../../../shared/ai'
 import { ErrorToast } from '../components/error-toast'
@@ -12,11 +22,10 @@ import { notify } from '../notifications'
 
 export default function AiConfigurationPage() {
   const configuration = useAiConfiguration()
+  if (configuration.data) return <ProviderForm initial={configuration.data} />
   return (
     <Page title="AI Configuration">
-      {configuration.data ? (
-        <ProviderForm initial={configuration.data} />
-      ) : configuration.isError ? (
+      {configuration.isError ? (
         <>
           <ErrorToast message={configuration.error.message} />
           <Button variant="outline" onClick={() => void configuration.refetch()}>
@@ -33,12 +42,12 @@ export default function AiConfigurationPage() {
 function ProviderForm({ initial }: { initial: AiConfiguration }) {
   const cache = useQueryClient()
   const [draft, setDraft] = useState(() => aiSettingsSchema.strip().parse(initial))
-  const [hasKey, setHasKey] = useState(initial.hasKey)
+  const [saved, setSaved] = useState(initial)
   const [key, setKey] = useState('')
   const [revealed, reveal] = useState(false)
-  const [savedUrl, setSavedUrl] = useState(initial.baseUrl)
   const [catalog, setCatalog] = useState<AiCatalog>()
   const [search, setSearch] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const refreshId = useRef(0)
   const [modelIssue, setModelIssue] = useState<string>()
@@ -49,10 +58,8 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
   }
 
   function accept(configuration: AiConfiguration) {
-    const { hasKey, ...settings } = configuration
-    setDraft(settings)
-    setHasKey(hasKey)
-    setSavedUrl(settings.baseUrl)
+    setDraft(aiSettingsSchema.strip().parse(configuration))
+    setSaved(configuration)
     setKey('')
     reveal(false)
     cache.setQueryData(aiConfigurationKey, configuration)
@@ -101,7 +108,7 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
     },
     [],
   )
-  const savedCredential = hasKey && draft.baseUrl.trim() === savedUrl
+  const savedCredential = saved.hasKey && draft.baseUrl.trim() === saved.baseUrl
   const canDiscover = Boolean(key.trim() || savedCredential)
   useEffect(() => {
     if (!canDiscover) return
@@ -176,257 +183,400 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
     models.some(({ id }) => id === draft.model),
   )
   const selection = catalog?.models.find(({ id }) => id === draft.model)
+  const connected = Boolean(!modelIssue && selection && catalog?.verifiedModel === selection.id)
+  const connectionStatus =
+    action === 'test'
+      ? 'Testing 9Router…'
+      : connected
+        ? '9Router connected'
+        : modelIssue
+          ? '9Router check failed'
+          : canDiscover
+            ? 'Connection not verified'
+            : 'Set up 9Router'
+  const { hasKey, savedAt, ...savedSettings } = saved
+  const dirty = Boolean(key) || JSON.stringify(draft) !== JSON.stringify(savedSettings)
+  const lastSaved = savedAt
+    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
+        savedAt,
+      )
+    : undefined
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        void run('save')
-      }}
+    <Page
+      title="AI Configuration"
+      actions={
+        <span
+          className="ai-config-status"
+          role="status"
+          data-tone={connected ? 'success' : modelIssue ? 'error' : 'neutral'}
+        >
+          {connectionStatus}
+        </span>
+      }
     >
-      <section className="settings-section settings-primary" aria-label="9Router provider">
-        <label className="setting-row">
-          Provider
-          <select className="learning-field" value="9router" disabled>
-            <option value="9router">9Router</option>
-          </select>
-        </label>
-        <label className="setting-row">
-          Base URL
-          <input
-            className="learning-field"
-            type="url"
-            required
-            value={draft.baseUrl}
-            disabled={Boolean(action)}
-            onChange={(event) => {
-              update('baseUrl', event.target.value)
-              clearModels()
-            }}
-          />
-        </label>
-        <div className="setting-row">
-          <label htmlFor="router-key">
-            API key<small>{savedCredential ? 'Configured' : 'Unconfigured'}</small>
-          </label>
-          <div className="ai-config-actions">
-            <input
-              id="router-key"
-              className="learning-field"
-              type={revealed ? 'text' : 'password'}
-              autoComplete="off"
-              placeholder={hasKey ? 'Enter replacement key' : 'Enter API key'}
-              value={key}
-              disabled={Boolean(action)}
-              onChange={(event) => {
-                clearModels()
-                setKey(event.target.value)
-              }}
+      <form
+        className="ai-config-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void run('save')
+        }}
+      >
+        <div className="ai-config-panels">
+          <section className="ai-config-panel" aria-labelledby="ai-gateway-title">
+            <PanelHeading
+              id="ai-gateway-title"
+              title="Gateway"
+              detail="Where MoodlePilot sends AI Answer questions."
+              icon={<Server size={17} />}
             />
-            <Button
-              variant="outline"
-              size="icon"
-              type="button"
-              disabled={!key}
-              aria-label={revealed ? 'Hide API key' : 'Show API key'}
-              onClick={() => reveal(!revealed)}
-            >
-              {revealed ? <EyeOff size={15} /> : <Eye size={15} />}
-            </Button>
-            {hasKey && (
-              <Button
-                variant="outline"
-                type="button"
-                disabled={Boolean(action)}
-                loading={action === 'remove'}
-                onClick={() => void run('remove')}
-              >
-                Remove key
-              </Button>
-            )}
-          </div>
-        </div>
-        <div className="setting-row">
-          <label htmlFor="router-model">
-            Model
-            {catalog && (
-              <small aria-live="polite">
-                {catalog.models.length} discovered ·{' '}
-                {catalog.cached || modelIssue ? 'Cached' : 'Refreshed'}
-              </small>
-            )}
-            {unavailable && <small>Selected model unavailable. Choose another model.</small>}
-            {modelIssue && <small>{modelIssue}</small>}
-          </label>
-          <div className="ai-model-controls">
-            {refreshing && !catalog ? (
-              <Skeleton width="100%" size="control" />
-            ) : (
-              <>
+            <div className="ai-config-fields">
+              <label className="ai-config-field">
+                <span className="ai-config-label">Provider</span>
+                <input className="learning-field" value="9Router" readOnly />
+              </label>
+              <label className="ai-config-field">
+                <span className="ai-config-label">Base URL</span>
                 <input
                   className="learning-field"
-                  type="search"
-                  aria-label="Search models"
-                  placeholder="Search models"
-                  value={search}
-                  disabled={!catalog?.models.length}
-                  onChange={(event) => setSearch(event.target.value)}
+                  type="url"
+                  required
+                  value={draft.baseUrl}
+                  disabled={Boolean(action)}
+                  onChange={(event) => {
+                    update('baseUrl', event.target.value)
+                    clearModels()
+                  }}
                 />
-                <select
-                  className="learning-field"
-                  id="router-model"
-                  value={draft.model}
-                  disabled={Boolean(action) || !catalog?.models.length}
-                  onChange={(event) => update('model', event.target.value)}
-                >
-                  <option value="" disabled>
-                    Select a model
-                  </option>
-                  {draft.model && !matchingSelection && (
-                    <option value={draft.model} disabled={unavailable}>
-                      {selection?.name ?? draft.model}
-                    </option>
+              </label>
+              <div className="ai-config-field">
+                <div className="ai-config-label">
+                  <label htmlFor="router-key">API key</label>
+                  {savedCredential && <small>Encrypted on this device</small>}
+                </div>
+                <div className="ai-config-control-row">
+                  <input
+                    id="router-key"
+                    className="learning-field"
+                    type={revealed ? 'text' : 'password'}
+                    autoComplete="off"
+                    placeholder={savedCredential ? 'Saved API key' : 'Enter API key'}
+                    value={key}
+                    disabled={Boolean(action)}
+                    onChange={(event) => {
+                      clearModels()
+                      setKey(event.target.value)
+                    }}
+                  />
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    type="button"
+                    disabled={!key || Boolean(action)}
+                    aria-label={revealed ? 'Hide API key' : 'Show API key'}
+                    title={revealed ? 'Hide API key' : 'Show API key'}
+                    onClick={() => reveal(!revealed)}
+                  >
+                    {revealed ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </Button>
+                  {hasKey && (
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      type="button"
+                      aria-label="Remove key"
+                      title="Remove key"
+                      disabled={Boolean(action)}
+                      loading={action === 'remove'}
+                      onClick={() => void run('remove')}
+                    >
+                      <Trash2 size={16} />
+                    </Button>
                   )}
-                  {[...modelGroups].map(([group, models]) => (
-                    <optgroup key={group} label={group}>
-                      {models.map((model) => (
-                        <option key={model.id} value={model.id}>
-                          {model.name === model.id ? model.id : model.name + ' · ' + model.id}
+                </div>
+              </div>
+              <div className="ai-config-field">
+                <div className="ai-config-label">
+                  <label htmlFor="router-model">Model</label>
+                  {catalog && (
+                    <small>
+                      {catalog.models.length} discovered{catalog.cached ? ' · Cached' : ''}
+                    </small>
+                  )}
+                </div>
+                <div className="ai-config-control-row">
+                  {refreshing && !catalog ? (
+                    <Skeleton width="100%" size="control" />
+                  ) : (
+                    <select
+                      className="learning-field"
+                      id="router-model"
+                      value={draft.model}
+                      disabled={Boolean(action) || !catalog?.models.length}
+                      onChange={(event) => update('model', event.target.value)}
+                    >
+                      <option value="" disabled>
+                        Select a model
+                      </option>
+                      {draft.model && !matchingSelection && (
+                        <option value={draft.model} disabled={unavailable}>
+                          {selection?.name ?? draft.model}
                         </option>
+                      )}
+                      {[...modelGroups].map(([group, models]) => (
+                        <optgroup key={group} label={group}>
+                          {models.map((model) => (
+                            <option key={model.id} value={model.id}>
+                              {model.name === model.id ? model.id : model.name + ' · ' + model.id}
+                            </option>
+                          ))}
+                        </optgroup>
                       ))}
-                    </optgroup>
+                    </select>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    type="button"
+                    aria-label={searchOpen ? 'Hide model search' : 'Show model search'}
+                    title={searchOpen ? 'Hide model search' : 'Show model search'}
+                    aria-expanded={searchOpen}
+                    aria-controls={searchOpen ? 'router-model-search' : undefined}
+                    disabled={!catalog?.models.length}
+                    onClick={() => {
+                      setSearchOpen(!searchOpen)
+                      if (searchOpen) setSearch('')
+                    }}
+                  >
+                    <Search size={16} />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    type="button"
+                    aria-label="Refresh models"
+                    disabled={!canDiscover || Boolean(action) || refreshing}
+                    loading={refreshing}
+                    onClick={() => void refresh(true)}
+                  >
+                    Refresh
+                  </Button>
+                </div>
+                {searchOpen && (
+                  <input
+                    id="router-model-search"
+                    className="learning-field"
+                    type="search"
+                    aria-label="Search models"
+                    placeholder="Search models"
+                    value={search}
+                    disabled={!catalog?.models.length}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                )}
+                {unavailable && <small>Selected model unavailable. Choose another model.</small>}
+                {modelIssue && <small className="ai-config-error">{modelIssue}</small>}
+                {catalog && catalog.models.length === 0 && (
+                  <small>
+                    No models available. Enable providers or models in 9Router, then refresh.
+                  </small>
+                )}
+                {filter && catalog?.models.length && !modelGroups.size ? (
+                  <small>No matching models.</small>
+                ) : null}
+              </div>
+            </div>
+          </section>
+
+          <section className="ai-config-panel" aria-labelledby="ai-generation-title">
+            <PanelHeading
+              id="ai-generation-title"
+              title="Generation"
+              detail="Limits applied to every AI Answer run."
+              icon={<SlidersHorizontal size={17} />}
+            />
+            <div className="ai-config-fields">
+              <fieldset className="ai-config-field" disabled={Boolean(action)}>
+                <legend className="ai-config-label">
+                  <span>Reasoning mode</span>
+                  {draft.reasoning === 'deep' && <small>May take longer</small>}
+                </legend>
+                <div className="ai-reasoning-options">
+                  {(['fast', 'balanced', 'deep'] as const).map((mode) => (
+                    <label key={mode}>
+                      <input
+                        type="radio"
+                        name="reasoning"
+                        checked={draft.reasoning === mode}
+                        onChange={() => update('reasoning', mode)}
+                      />
+                      <span>{mode}</span>
+                    </label>
                   ))}
-                </select>
-              </>
-            )}
-            {catalog && catalog.models.length === 0 && (
-              <small>
-                No models available. Enable providers or models in 9Router, then refresh.
-              </small>
-            )}
-            {filter && catalog?.models.length && !modelGroups.size ? (
-              <small>No matching models.</small>
-            ) : null}
-            {selection && (
-              <small>
-                {catalog?.verifiedModel === selection.id
-                  ? 'Connection test passed for this model.'
-                  : 'Advertised by 9Router. Run a connection test to verify this model.'}
-              </small>
-            )}
+                </div>
+              </fieldset>
+              <div className="ai-config-limits">
+                <LimitField
+                  label="Request timeout"
+                  unit="seconds"
+                  min={5}
+                  max={180}
+                  value={draft.timeoutSeconds}
+                  disabled={Boolean(action)}
+                  change={(value) => update('timeoutSeconds', Number(value))}
+                />
+                <LimitField
+                  label="Max concurrency"
+                  unit="requests"
+                  min={1}
+                  max={5}
+                  value={draft.concurrency}
+                  disabled={Boolean(action)}
+                  change={(value) => update('concurrency', Number(value))}
+                />
+                <LimitField
+                  label="Questions per run"
+                  unit="items"
+                  min={1}
+                  max={100}
+                  value={draft.questionLimit}
+                  disabled={Boolean(action)}
+                  change={(value) => update('questionLimit', Number(value))}
+                />
+                <LimitField
+                  label="Output tokens"
+                  unit="tokens"
+                  optional
+                  min={64}
+                  max={4096}
+                  value={draft.outputTokens}
+                  disabled={Boolean(action)}
+                  change={(value) => update('outputTokens', value ? Number(value) : undefined)}
+                />
+              </div>
+              <p className="ai-config-note">
+                <LockKeyhole size={14} aria-hidden /> Saved changes apply to the next AI Answer run.
+              </p>
+            </div>
+          </section>
+        </div>
+
+        <aside className="ai-config-panel ai-config-privacy" aria-labelledby="ai-privacy-title">
+          <PanelHeading
+            id="ai-privacy-title"
+            title="How AI Answer uses this gateway"
+            detail="AI Answer sends question text from approved Moodle activities to the gateway above. Answers stay with the Moodle attempt. The API key is encrypted on this device and is never synced."
+            icon={<Info size={16} />}
+          />
+        </aside>
+
+        <footer className="ai-config-panel ai-config-footer">
+          <div
+            className="ai-config-status"
+            role="status"
+            data-tone={dirty ? 'warning' : hasKey || savedAt ? 'success' : 'neutral'}
+          >
+            <span>
+              {dirty
+                ? 'Unsaved changes'
+                : hasKey || savedAt
+                  ? 'All settings saved'
+                  : 'No saved configuration'}
+              {!dirty && lastSaved && <small> · {lastSaved}</small>}
+            </span>
+          </div>
+          <div className="ai-config-actions">
             <Button
-              variant="outline"
               type="button"
-              disabled={!canDiscover || Boolean(action) || refreshing}
-              loading={refreshing}
-              onClick={() => void refresh(true)}
+              variant="outline"
+              aria-label="Reset configuration"
+              disabled={Boolean(action)}
+              loading={action === 'reset'}
+              onClick={() => void run('reset')}
             >
-              Refresh models
+              Reset
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!canDiscover || Boolean(action)}
+              loading={action === 'test'}
+              onClick={() => void run('test')}
+            >
+              Test connection
+            </Button>
+            <Button
+              type="submit"
+              disabled={Boolean(action) || (unavailable && !key)}
+              loading={action === 'save'}
+            >
+              Save configuration
             </Button>
           </div>
-        </div>
-        <label className="setting-row">
-          Reasoning mode
-          <select
-            className="learning-field"
-            value={draft.reasoning}
-            onChange={(event) => {
-              const value = event.target.value
-              if (value === 'fast' || value === 'balanced' || value === 'deep')
-                update('reasoning', value)
-            }}
-          >
-            <option value="fast">Fast</option>
-            <option value="balanced">Balanced</option>
-            <option value="deep">Deep</option>
-          </select>
-        </label>
-        <label className="setting-row">
-          Request timeout (seconds)
-          <input
-            className="learning-field"
-            type="number"
-            required
-            min={5}
-            max={180}
-            value={draft.timeoutSeconds}
-            onChange={(event) => update('timeoutSeconds', Number(event.target.value))}
-          />
-        </label>
-        <label className="setting-row">
-          Maximum concurrency
-          <input
-            className="learning-field"
-            type="number"
-            required
-            min={1}
-            max={5}
-            value={draft.concurrency}
-            onChange={(event) => update('concurrency', Number(event.target.value))}
-          />
-        </label>
-        <label className="setting-row">
-          Maximum questions per run
-          <input
-            className="learning-field"
-            type="number"
-            required
-            min={1}
-            max={100}
-            value={draft.questionLimit}
-            onChange={(event) => update('questionLimit', Number(event.target.value))}
-          />
-        </label>
-        <label className="setting-row">
-          Output token limit
-          <input
-            className="learning-field"
-            type="number"
-            min={64}
-            max={4096}
-            placeholder="Provider default"
-            value={draft.outputTokens ?? ''}
-            onChange={(event) =>
-              update('outputTokens', event.target.value ? Number(event.target.value) : undefined)
-            }
-          />
-        </label>
-        <div className="setting-row">
-          <span>
-            AI Answer
-            <small>
-              Save an API key and model to use AI Answer in approved Moodle practice. Using AI
-              Answer sends question text to the configured gateway.
-            </small>
-          </span>
-        </div>
-      </section>
-      <div className="ai-config-actions ai-config-footer">
-        <Button
-          type="submit"
-          disabled={Boolean(action) || (unavailable && !key)}
-          loading={action === 'save'}
-        >
-          Save configuration
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!canDiscover || Boolean(action)}
-          loading={action === 'test'}
-          onClick={() => void run('test')}
-        >
-          Test connection
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={Boolean(action)}
-          loading={action === 'reset'}
-          onClick={() => void run('reset')}
-        >
-          Reset configuration
-        </Button>
+        </footer>
+      </form>
+    </Page>
+  )
+}
+
+function PanelHeading({
+  id,
+  title,
+  detail,
+  icon,
+}: {
+  id: string
+  title: string
+  detail: string
+  icon: ReactNode
+}) {
+  return (
+    <header className="ai-config-panel-heading">
+      <span className="ai-config-panel-icon" aria-hidden>
+        {icon}
+      </span>
+      <div>
+        <h2 id={id}>{title}</h2>
+        <p>{detail}</p>
       </div>
-    </form>
+    </header>
+  )
+}
+
+function LimitField({
+  label,
+  unit,
+  min,
+  max,
+  value,
+  disabled,
+  optional = false,
+  change,
+}: {
+  label: string
+  unit: string
+  min: number
+  max: number
+  value: number | undefined
+  disabled: boolean
+  optional?: boolean
+  change: (value: string) => void
+}) {
+  return (
+    <label className="ai-config-field">
+      <span className="ai-config-label">{label}</span>
+      <span className="ai-config-unit-field">
+        <input
+          className="learning-field"
+          type="number"
+          required={!optional}
+          min={min}
+          max={max}
+          value={value || ''}
+          placeholder={optional ? 'Default' : undefined}
+          disabled={disabled}
+          onChange={(event) => change(event.target.value)}
+        />
+        <span aria-hidden>{unit}</span>
+      </span>
+    </label>
   )
 }
