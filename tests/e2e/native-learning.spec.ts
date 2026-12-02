@@ -637,6 +637,8 @@ test('follows Moodle sequential navigation when a compatible server omits its me
 test('configures 9Router and answers only approved local practice questions', async ({}, testInfo) => {
   if (!fixture) return
   let calls = 0
+  let catalogCalls = 0
+  let advertised = true
   let delay = 0
   let answerBody = ''
   const provider = createServer(async (request, response) => {
@@ -646,7 +648,23 @@ test('configures 9Router and answers only approved local practice questions', as
     }
     if (request.url === '/v1/models') {
       response.setHeader('content-type', 'application/json')
-      response.end(JSON.stringify({ data: [{ id: 'fixture/model', reasoning: true }] }))
+      catalogCalls++
+      response.end(
+        JSON.stringify({
+          data: advertised
+            ? [
+                {
+                  id: 'fixture/model',
+                  display_name: 'Fixture model',
+                  owned_by: 'Lab',
+                  reasoning: true,
+                },
+                { id: 'other/secondary', display_name: 'Secondary', owned_by: 'Other Provider' },
+                { id: 'other/hidden', enabled: false },
+              ]
+            : [],
+        }),
+      )
       return
     }
     if (request.url !== '/v1/chat/completions') {
@@ -705,10 +723,16 @@ test('configures 9Router and answers only approved local practice questions', as
     await page.getByLabel('Base URL').fill(`http://127.0.0.1:${address.port}/v1/v1`)
     await page.locator('#router-key').fill('fixture-router-key')
     await page.getByRole('button', { name: 'Refresh models' }).click()
-    await expect(page.locator('#router-models option')).toHaveAttribute('value', 'fixture/model')
-    await page.locator('#router-model').fill('fixture/model')
+    const selector = page.locator('#router-model')
+    await expect(selector.locator('optgroup')).toHaveCount(2)
+    await page.getByRole('searchbox', { name: 'Search models' }).fill('fixture')
+    await expect(selector.locator('option[value="other/secondary"]')).toHaveCount(0)
+    await selector.selectOption('fixture/model')
+    await page.getByRole('searchbox', { name: 'Search models' }).clear()
+    await expect(selector.locator('option[value="other/secondary"]')).toHaveCount(1)
+    await expect(selector.locator('option[value="other/hidden"]')).toHaveCount(0)
     await page.getByRole('button', { name: 'Test connection' }).click()
-    await expect(page.getByText('9Router connection verified.')).toBeVisible()
+    await expect(page.getByText('Selected model verified.')).toBeVisible()
     await page.getByLabel('Enable authorized practice automation').check()
     await page.getByRole('button', { name: 'Save configuration' }).click()
     await expect(page.getByText('AI configuration saved.')).toBeVisible()
@@ -717,10 +741,34 @@ test('configures 9Router and answers only approved local practice questions', as
     expect(stored).not.toContain('fixture-router-key')
     expect(JSON.parse(stored).encryptedKey).toBeTruthy()
     await page.reload()
-    await expect(page.locator('#router-model')).toHaveValue('fixture/model')
+    await expect(selector).toHaveValue('fixture/model')
+    await expect(page.getByText(/2 discovered/)).toBeVisible()
+    const beforeRefresh = catalogCalls
+    advertised = false
+    await page.getByRole('button', { name: 'Refresh models' }).click()
+    await expect(page.getByText('Selected model unavailable. Choose another model.')).toBeVisible()
+    await expect(page.getByText(/No models available/)).toBeVisible()
+    expect(catalogCalls).toBe(beforeRefresh + 1)
+    advertised = true
+    await page.getByRole('button', { name: 'Refresh models' }).click()
+    await expect(selector).toHaveValue('fixture/model')
     await page.getByRole('link', { name: 'Courses', exact: true }).click()
     await page.getByRole('link', { name: fixture.courseName }).click()
     await practice.click()
+    expect(
+      await page.evaluate(
+        async (location) => {
+          const accounts = await window.moodlePilot.getAccounts()
+          if (!accounts.ok || !accounts.data.activeId) throw new Error('No active fixture account.')
+          const details = await window.moodlePilot.runQuiz(accounts.data.activeId, location, {
+            kind: 'details',
+          })
+          if (!details.ok) throw new Error(details.error)
+          return details.data.practiceEligible
+        },
+        { courseId: Number(fixture.course), moduleId: Number(practiceModule) },
+      ),
+    ).toBe(true)
     await page.getByRole('button', { name: 'Start attempt' }).click()
     const first = page.getByRole('group', { name: 'Question 1', exact: true })
     const second = page.getByRole('group', { name: 'Question 2', exact: true })
@@ -749,7 +797,7 @@ test('configures 9Router and answers only approved local practice questions', as
             skipSlots: [],
           },
         )
-        return !denied.ok && denied.message.includes('only in approved local practice')
+        return !denied.ok && denied.message.includes('only in approved Moodle practice')
       },
       {
         courseId: Number(fixture.course),

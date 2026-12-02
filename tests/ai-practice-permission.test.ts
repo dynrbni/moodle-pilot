@@ -1,0 +1,55 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { permitsPractice } from '../src/main/services/moodle/learning/practice-permission'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const target = { courseId: 2, moduleId: 3 }
+const quiz = { id: 4, name: 'MoodlePilot AI Practice: Fixture' }
+const remote = 'https://moodle.example.test/campus'
+const signal = new AbortController().signal
+
+it('accepts only marked loopback fixtures regardless of port and Moodle path', async () => {
+  const fetcher = vi.fn()
+  vi.stubGlobal('fetch', fetcher)
+  await expect(permitsPractice('http://[::1]:9180/moodle', target, quiz, signal)).resolves.toBe(
+    true,
+  )
+  await expect(
+    permitsPractice('http://localhost:3000', target, { ...quiz, name: 'Regular quiz' }, signal),
+  ).resolves.toBe(false)
+  await expect(permitsPractice('http://moodle.example.test', target, quiz, signal)).resolves.toBe(
+    false,
+  )
+  expect(fetcher).not.toHaveBeenCalled()
+})
+
+it('requires an explicit administrator policy matching the exact remote site and activity', async () => {
+  const grant = { ...target, quizId: quiz.id, allowAiAutomation: true }
+  const site = { moodle: remote, activities: [grant] }
+  const policy = { version: 1, sites: [site] }
+  const fetcher = vi
+    .fn()
+    .mockImplementationOnce(() => Response.json(policy))
+    .mockImplementationOnce(() =>
+      Response.json({ ...policy, sites: [{ ...site, moodle: remote + '-other' }] }),
+    )
+    .mockImplementationOnce(() => Response.json(policy))
+    .mockImplementationOnce(() =>
+      Response.json({ ...policy, sites: [{ ...site, activities: [] }] }),
+    )
+    .mockImplementationOnce(() => new Response(null, { status: 404 }))
+  vi.stubGlobal('fetch', fetcher)
+  await expect(permitsPractice(remote, target, { ...quiz, name: 'Lab' }, signal)).resolves.toBe(
+    true,
+  )
+  await expect(permitsPractice(remote, target, quiz, signal)).resolves.toBe(false)
+  await expect(permitsPractice(remote, { ...target, moduleId: 9 }, quiz, signal)).resolves.toBe(
+    false,
+  )
+  await expect(permitsPractice(remote, target, quiz, signal)).resolves.toBe(false)
+  await expect(permitsPractice(remote, target, quiz, signal)).resolves.toBe(false)
+  const [url, options] = fetcher.mock.calls[0]!
+  expect(String(url)).toBe('https://moodle.example.test/.well-known/moodlepilot-ai-practice.json')
+  expect(options).toMatchObject({ redirect: 'error', credentials: 'omit', cache: 'no-store' })
+  expect(options).not.toHaveProperty('headers')
+})
