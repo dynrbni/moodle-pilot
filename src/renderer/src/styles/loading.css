@@ -1,0 +1,210 @@
+.skeleton-layout {
+  display: grid;
+  gap: 12px;
+  animation: loading-reveal var(--motion-enter) var(--motion-ease) 120ms backwards;
+}
+
+.skeleton {
+  display: block;
+  max-inline-size: 100%;
+  block-size: 10px;
+  border-radius: 4px;
+  background: var(--control);
+  animation: skeleton-pulse 1s ease-in-out 240ms 3 alternate;
+}
+
+.skeleton[data-size='title'] {
+  block-size: 16px;
+}
+.skeleton[data-size='control'] {
+  block-size: 34px;
+  border-radius: 8px;
+}
+.skeleton[data-size='area'] {
+  block-size: 84px;
+}
+.skeleton[data-size='circle'] {
+  flex: none;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 50%;
+}
+.skeleton[data-size='tile'] {
+  block-size: auto;
+  aspect-ratio: 1;
+}
+
+.skeleton-lines,
+.skeleton-panel,
+.skeleton-course {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+}
+
+.skeleton-panel {
+  padding: 14px 20px;
+}
+.skeleton-panel > .details-grid {
+  margin-block: 4px;
+}
+.skeleton-course {
+  min-height: 144px;
+}
+.skeleton-metrics > li {
+  padding: 19px 17px;
+}
+.skeleton-toolbar {
+  display: flex;
+  gap: 12px;
+}
+
+.skeleton-rows > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px 16px;
+}
+.skeleton-rows > li + li {
+  border-top: 1px solid var(--border);
+}
+.skeleton-rows > li > .skeleton-lines {
+  flex: 1;
+}
+.skeleton-rows[data-kind='account'] > li {
+  min-height: 85px;
+}
+.skeleton-rows[data-kind='grade'] > li {
+  min-height: 68px;
+}
+
+.quiz-loading .skeleton-answer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding-inline: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.quiz-loading .quiz-question-body {
+  padding: 16px 20px;
+}
+.quiz-loading .skeleton-answer .skeleton[data-size='circle'] {
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+.document-loading {
+  min-width: 0;
+}
+.skeleton-document {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-height: 210px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+}
+.skeleton-document[data-kind='pdf'] {
+  width: min(100%, 500px);
+  min-height: min(52dvh, 440px);
+  margin-inline: auto;
+  border-radius: 0;
+}
+.skeleton-document[data-kind='slides'],
+.skeleton-document[data-kind='image'] {
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+}
+.pdf-stage > .document-loading {
+  width: 100%;
+}
+.pdf-sheet > .document-loading {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pdf-sheet .skeleton-document {
+  min-height: 100%;
+  width: 100%;
+  border: 0;
+}
+.pdf-sheet > .document-loading > .skeleton-layout {
+  height: 100%;
+}
+
+.inline-loading,
+.loading-button-content,
+.loading-button-spinner {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+}
+.inline-loading {
+  gap: 6px;
+}
+.loading-spinner {
+  flex: none;
+  animation: sync-spin 850ms linear infinite;
+}
+.loading-button {
+  position: relative;
+}
+.loading-button-spinner {
+  position: absolute;
+  inset: 0;
+  justify-content: center;
+  animation: loading-reveal var(--motion-quick) ease 120ms backwards;
+}
+.loading-button[aria-busy='true'] .loading-button-content {
+  animation: loading-hide 0s 120ms forwards;
+}
+.loading-progress {
+  display: grid;
+  gap: 5px;
+  min-width: 14ch;
+  color: var(--muted-foreground);
+}
+.loading-progress progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+
+@keyframes loading-reveal {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes loading-hide {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes skeleton-pulse {
+  to {
+    opacity: 0.55;
+  }
+}
+
+[data-reduced-motion='true']
+  :is(.skeleton, .loading-spinner, .skeleton-layout, .loading-button-spinner) {
+  animation: none;
+}
+[data-reduced-motion='true'] .loading-button[aria-busy='true'] .loading-button-content {
+  animation: none;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.skeleton, .loading-spinner, .skeleton-layout, .loading-button-spinner) {
+    animation: none;
+  }
+  .loading-button[aria-busy='true'] .loading-button-content {
+    animation: none;
+    opacity: 0;
+  }
+}

@@ -2,6 +2,7 @@
 @import './styles/academic.css';
 @import './styles/workspace.css';
 @import './styles/motion.css';
+@import './styles/loading.css';
 
 @theme inline {
   --color-primary: var(--primary);

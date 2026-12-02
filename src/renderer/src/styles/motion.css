@@ -248,23 +248,3 @@
   animation: none;
   transition: none;
 }
-
-.workspace:not([data-reduced-motion='true']) .loading-status::after {
-  @media (prefers-reduced-motion: no-preference) {
-    display: inline-block;
-    width: 32px;
-    height: 3px;
-    margin-inline-start: 8px;
-    border-radius: 2px;
-    background: var(--control);
-    vertical-align: middle;
-    animation: loading-pulse 900ms var(--motion-ease) 150ms 4 alternate backwards;
-    content: '';
-  }
-}
-
-@keyframes loading-pulse {
-  from {
-    opacity: 0.25;
-  }
-}
