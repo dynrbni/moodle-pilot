@@ -520,20 +520,54 @@ a.course-chip:hover {
   margin-bottom: 14px;
 }
 
-.quiz-session-heading {
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
+.page-actions:has(> .quiz-header-slot:empty),
+.page-view:has(.quiz-workspace) > .learning-breadcrumbs {
+  display: none;
 }
 
-.quiz-session-heading strong {
-  font-size: 15px;
+.page:has(.quiz-screen:fullscreen) > .page-heading {
+  visibility: hidden;
+}
+
+.page-heading:has(.quiz-attempt-status) .page-title h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quiz-attempt-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  margin-inline-start: auto;
+}
+
+.quiz-attempt-status > * {
+  white-space: nowrap;
+}
+
+.quiz-attempt-status .learning-status[data-success='true']::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.quiz-fullscreen-heading {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding-inline: 0;
+  background: var(--background);
 }
 
 .quiz-save-status {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-inline-start: auto;
   color: var(--muted-foreground);
   font-size: 12.5px;
 }

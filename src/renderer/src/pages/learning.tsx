@@ -2,7 +2,7 @@ import { ErrorToast } from '../components/error-toast'
 import { PageSkeleton } from '../components/loading'
 import { ArrowLeft } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import { lazy, Suspense, useCallback } from 'react'
+import { lazy, Suspense, useCallback, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { ActivityLocation, LearningActivity } from '../../../shared/learning'
 import { Button } from '../components/ui/button'
@@ -37,6 +37,7 @@ export default function Learning() {
       ? 'assign'
       : undefined)
   const valid = [courseId, moduleId].every((id) => Number.isSafeInteger(id) && id > 0)
+  const [quizHeader, setQuizHeader] = useState<HTMLDivElement | null>(null)
   return (
     <Page
       layout="learning"
@@ -52,6 +53,7 @@ export default function Learning() {
           </Link>
         </Button>
       }
+      actions={<div className="quiz-header-slot" ref={setQuizHeader} />}
     >
       {account && valid ? (
         <ActivityWorkspace
@@ -60,6 +62,7 @@ export default function Learning() {
           location={{ courseId, moduleId }}
           knownType={type}
           courseName={course?.name}
+          quizHeader={quizHeader}
         />
       ) : (
         <p className="notice">
@@ -75,11 +78,13 @@ function ActivityWorkspace({
   location,
   knownType,
   courseName,
+  quizHeader,
 }: {
   account: string
   location: ActivityLocation
   knownType?: string
   courseName?: string
+  quizHeader: HTMLDivElement | null
 }) {
   const query = useQuery({
     queryKey: ['learning', account, location.courseId, location.moduleId],
@@ -111,17 +116,26 @@ function ActivityWorkspace({
       </div>
     )
 
-  return <ActivityContents account={account} activity={query.data} courseName={courseName} />
+  return (
+    <ActivityContents
+      account={account}
+      activity={query.data}
+      courseName={courseName}
+      quizHeader={quizHeader}
+    />
+  )
 }
 
 function ActivityContents({
   account,
   activity,
   courseName,
+  quizHeader,
 }: {
   account: string
   activity: LearningActivity
   courseName?: string
+  quizHeader: HTMLDivElement | null
 }) {
   const navigate = useNavigate()
   const { preview, open: setSelected, close, onExit } = useResourcePreview()
@@ -179,6 +193,7 @@ function ActivityContents({
               courseId={activity.courseId}
               moduleId={activity.moduleId}
               openFile={setSelected}
+              headerActions={showingFile ? null : quizHeader}
             />
           </Suspense>
         ) : activity.type === 'assign' ? (

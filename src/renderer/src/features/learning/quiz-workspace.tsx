@@ -1,12 +1,7 @@
 import { ErrorToast } from '../../components/error-toast'
 import { notify } from '../../notifications'
-import {
-  LoadingStatus,
-  PageSkeleton,
-  QuizQuestionSkeleton,
-  Spinner,
-} from '../../components/loading'
-import { ArrowRight, CircleCheck, Clock3, Flag } from 'lucide-react'
+import { PageSkeleton, QuizQuestionSkeleton, Spinner } from '../../components/loading'
+import { ArrowLeft, ArrowRight, CircleCheck, Clock3, Flag } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   useCallback,
@@ -16,6 +11,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router-dom'
 import type { MoodleErrorCode } from '../../../../shared/accounts'
 import { moodleMessages } from '../accounts/accounts'
@@ -75,7 +71,10 @@ function jumpToQuestion(slot: number) {
   const pane = question?.closest('.quiz-screen:fullscreen, .page-view')
   if (!question || !pane) return
   question.focus({ preventScroll: true })
-  pane.scrollTop += question.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12
+  const header = pane.querySelector('.quiz-fullscreen-heading')
+  const inset = header?.getBoundingClientRect().height ?? 0
+  pane.scrollTop +=
+    question.getBoundingClientRect().top - pane.getBoundingClientRect().top - inset - 12
 }
 
 function choiceLetter(index: number): string {
@@ -92,6 +91,7 @@ function message(error: unknown) {
 type QuizWorkspaceProps = ActivityLocation & {
   account: string
   openFile: (file: LearningFile) => void
+  headerActions: HTMLElement | null
 }
 
 export default function QuizWorkspace(props: QuizWorkspaceProps) {
@@ -173,6 +173,7 @@ function QuizWorkspaceContent({
   courseId,
   moduleId,
   openFile,
+  headerActions,
   enterExam,
   exitExam,
   examFullscreen,
@@ -290,6 +291,8 @@ function QuizWorkspaceContent({
           account={account}
           location={{ courseId, moduleId }}
           openFile={secureWindow ? undefined : openFile}
+          headerActions={headerActions}
+          fullscreen={examFullscreen}
           run={run}
           attempt={currentAttempt}
           password={preflight}
@@ -605,6 +608,8 @@ function AttemptWorkspace({
   location,
   openFile,
   paused,
+  headerActions,
+  fullscreen,
 }: {
   account: string
   location: ActivityLocation
@@ -615,6 +620,8 @@ function AttemptWorkspace({
   info: QuizDetails
   close: (submitted?: NativeAttempt) => void
   paused: boolean
+  headerActions: HTMLElement | null
+  fullscreen: boolean
 }) {
   const credentials = { attemptId: attempt.id, password }
   const [page, setPage] = useState<QuizPage>()
@@ -642,7 +649,9 @@ function AttemptWorkspace({
   const [summaryFilter, setSummaryFilter] = useState('All')
   const [busy, setBusy] = useState(true)
   const [initialRequest, setInitialRequest] = useState(0)
-  const [submitting, setSubmitting] = useState(false)
+  const [pendingAction, setPendingAction] = useState<
+    'finish' | 'submit' | 'leave' | 'next' | 'previous'
+  >()
   const [seconds, setSeconds] = useState<number>()
   const [timing, setTiming] = useState<{ end: number; deadline: number }>()
   const [online, setOnline] = useState(navigator.onLine)
@@ -879,10 +888,11 @@ function AttemptWorkspace({
     return () => window.clearTimeout(timer)
   }, [busy, dirty, expired, info.autosaveSeconds, online, paused, save])
 
-  async function interact(action: () => Promise<void>) {
+  async function interact(action: () => Promise<void>, pending?: typeof pendingAction) {
     if (navigation.current || !online) return
     navigation.current = true
     setBusy(true)
+    setPendingAction(pending)
     setError('')
     try {
       await action()
@@ -891,6 +901,7 @@ function AttemptWorkspace({
     } finally {
       navigation.current = false
       setBusy(false)
+      setPendingAction(undefined)
     }
   }
 
@@ -913,7 +924,7 @@ function AttemptWorkspace({
     if (save === 'blocked') setSave('idle')
   }
 
-  function goTo(next: number, slot?: number) {
+  function goTo(next: number, slot?: number, button?: 'next' | 'previous') {
     void interact(async () => {
       if (!(await flushAll())) return
       const result = await run({ kind: 'page', ...credentials, page: next })
@@ -921,7 +932,7 @@ function AttemptWorkspace({
       setPage(result)
       setFocusSlot(slot)
       setDisplay('questions')
-    })
+    }, button)
   }
 
   function finish() {
@@ -932,12 +943,55 @@ function AttemptWorkspace({
       setSummary(result)
       if (expired) setSummaryOnly(true)
       setDisplay('summary')
-    })
+    }, 'finish')
   }
 
   const pending = Object.keys(dirty).length > 0
   const pageControlsDisabled =
     busy || save === 'reconcile' || save === 'saving' || expired || !online
+  function leave() {
+    if (!pending) close()
+    else
+      void interact(async () => {
+        if (await flushAll()) close()
+      }, 'leave')
+  }
+
+  const status = (
+    <div className="quiz-attempt-status" role="group" aria-label="Quiz attempt status">
+      <span className="learning-status">Attempt {attempt.number}</span>
+      <span className="learning-status" data-success={!summaryOnly}>
+        {summaryOnly ? 'Overdue' : 'In progress'}
+      </span>
+      {seconds !== undefined && (
+        <output className="quiz-timer" aria-label="Time remaining">
+          <Clock3 size={14} aria-hidden /> {Math.floor(seconds / 60)}:
+          {String(seconds % 60).padStart(2, '0')}
+        </output>
+      )}
+      {page && (
+        <span className="quiz-save-status" role="status">
+          {online && save === 'idle' && !pending && <CircleCheck size={14} aria-hidden />}
+          {!online ? (
+            'Connection lost'
+          ) : save === 'saving' ? (
+            <>
+              <Spinner />
+              Saving changes…
+            </>
+          ) : save === 'retrying' ? (
+            'Waiting to retry autosave'
+          ) : save === 'reconcile' ? (
+            'Review changed responses'
+          ) : pending ? (
+            'Unsaved changes'
+          ) : (
+            'All changes saved'
+          )}
+        </span>
+      )}
+    </div>
+  )
   return (
     <section
       className="quiz-workspace learning-reader"
@@ -945,40 +999,27 @@ function AttemptWorkspace({
       ref={workspace}
       hidden={paused}
     >
-      <header className="learning-toolbar quiz-session-heading">
-        <strong>{info.name}</strong>
-        <span className="learning-status">Attempt {attempt.number}</span>
-        <span className="learning-status" data-success={!summaryOnly}>
-          {summaryOnly ? 'Overdue' : 'In progress'}
-        </span>
-        {seconds !== undefined && (
-          <output className="quiz-timer" aria-label="Time remaining">
-            <Clock3 size={14} aria-hidden /> {Math.floor(seconds / 60)}:
-            {String(seconds % 60).padStart(2, '0')}
-          </output>
-        )}
-        {page && (
-          <span className="quiz-save-status" role="status">
-            {online && save === 'idle' && !pending && <CircleCheck size={14} aria-hidden />}
-            {!online ? (
-              'Connection lost'
-            ) : save === 'saving' ? (
-              <>
-                <Spinner />
-                Saving changes…
-              </>
-            ) : save === 'retrying' ? (
-              'Waiting to retry autosave'
-            ) : save === 'reconcile' ? (
-              'Review changed responses'
-            ) : pending ? (
-              'Unsaved changes'
-            ) : (
-              'All changes saved'
-            )}
-          </span>
-        )}
-      </header>
+      {fullscreen ? (
+        <header className="page-heading quiz-fullscreen-heading">
+          <div className="page-title">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Back to quiz"
+              loading={pendingAction === 'leave'}
+              disabled={busy || save === 'saving'}
+              onClick={leave}
+            >
+              <ArrowLeft size={15} aria-hidden />
+            </Button>
+            <h1>{info.name}</h1>
+          </div>
+          {status}
+        </header>
+      ) : headerActions ? (
+        createPortal(status, headerActions)
+      ) : null}
       {error && <ErrorToast message={error} />}
       {pending && save === 'blocked' && !expired && (
         <Button type="button" variant="outline" disabled={!online} onClick={() => setSave('idle')}>
@@ -1001,7 +1042,6 @@ function AttemptWorkspace({
           </Button>
         </div>
       )}
-      {busy && (page || summary) && !submitting && <LoadingStatus>Updating quiz…</LoadingStatus>}
       {expired && (
         <p className="notice">Time is up. Moodle will determine the final attempt status.</p>
       )}
@@ -1026,7 +1066,8 @@ function AttemptWorkspace({
                   type="button"
                   variant="outline"
                   disabled={pageControlsDisabled || page.page === 0}
-                  onClick={() => goTo(page.page - 1)}
+                  loading={pendingAction === 'previous'}
+                  onClick={() => goTo(page.page - 1, undefined, 'previous')}
                 >
                   Previous page
                 </Button>
@@ -1035,7 +1076,8 @@ function AttemptWorkspace({
                 <Button
                   type="button"
                   disabled={pageControlsDisabled}
-                  onClick={() => goTo(page.next)}
+                  loading={pendingAction === 'next'}
+                  onClick={() => goTo(page.next, undefined, 'next')}
                 >
                   Next page <ArrowRight size={14} aria-hidden />
                 </Button>
@@ -1062,6 +1104,7 @@ function AttemptWorkspace({
                 <Button
                   type="button"
                   disabled={busy || save === 'saving' || !online}
+                  loading={pendingAction === 'finish'}
                   onClick={finish}
                 >
                   Finish attempt… <ArrowRight size={14} aria-hidden />
@@ -1197,10 +1240,9 @@ function AttemptWorkspace({
               <Button
                 type="button"
                 disabled={busy || !online}
-                loading={submitting}
+                loading={pendingAction === 'submit'}
                 onClick={() =>
                   void interact(async () => {
-                    setSubmitting(true)
                     try {
                       const submitted = await run({ kind: 'submit', ...credentials })
                       replaceEdits(emptyDraft)
@@ -1208,10 +1250,8 @@ function AttemptWorkspace({
                     } catch (error) {
                       setConfirm(false)
                       throw error
-                    } finally {
-                      setSubmitting(false)
                     }
-                  })
+                  }, 'submit')
                 }
               >
                 Confirm quiz submission
@@ -1220,22 +1260,19 @@ function AttemptWorkspace({
           </dialog>
         </section>
       )}
-      <div className="learning-toolbar">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy || save === 'saving'}
-          onClick={() => {
-            if (!pending) close()
-            else
-              void interact(async () => {
-                if (await flushAll()) close()
-              })
-          }}
-        >
-          Back to quiz
-        </Button>
-      </div>
+      {!fullscreen && (
+        <div className="learning-toolbar">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy || save === 'saving'}
+            loading={pendingAction === 'leave'}
+            onClick={leave}
+          >
+            Back to quiz
+          </Button>
+        </div>
+      )}
       {save === 'reconcile' && (
         <section className="notice" aria-label="Resolve changed responses">
           <p>Review the latest Moodle responses before replacing them with your unsaved answers.</p>

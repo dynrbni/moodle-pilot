@@ -125,6 +125,14 @@ test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, t
     await page.getByRole('button', { name: 'Retry loading attempt' }).click()
     const first = page.getByRole('group', { name: 'Question 1', exact: true })
     await expect(first.getByRole('radio').first()).toBeVisible()
+    const header = page.locator('.page > .page-heading')
+    const status = header.getByRole('group', { name: 'Quiz attempt status' })
+    await expect(status.getByText('Attempt 1', { exact: true })).toBeVisible()
+    await expect(status.getByText('In progress', { exact: true })).toBeVisible()
+    await expect(status.getByLabel('Time remaining')).toBeVisible()
+    await expect(status.getByText('All changes saved')).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Course location' })).toBeHidden()
+    await expect(page.getByRole('heading', { name: 'Fixture Manual Quiz' })).toHaveCount(1)
     await expect(first.getByRole('img', { name: 'Synthetic diagram' })).toBeVisible()
     await expect(first.getByRole('img', { name: 'Synthetic diagram' })).toHaveAttribute(
       'src',
@@ -226,7 +234,22 @@ test('navigates questions and keeps the shell fixed in a single-page Moodle quiz
       })),
     ).toEqual({ shell: 0, window: 0 })
     await expect(lastPrompt).toHaveCSS('user-select', 'text')
-    await page.getByRole('button', { name: 'Finish attempt…' }).click()
+    await app.evaluate(() => {
+      const fetchFromMoodle = globalThis.fetch
+      globalThis.fetch = async (input, init) => {
+        if (
+          init?.body instanceof URLSearchParams &&
+          init.body.get('wsfunction') === 'mod_quiz_get_attempt_summary'
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 900))
+        }
+        return fetchFromMoodle(input, init)
+      }
+    })
+    const finish = page.getByRole('button', { name: 'Finish attempt…' })
+    await finish.click()
+    await expect(finish).toHaveAttribute('aria-busy', 'true')
+    await expect(page.getByText('Updating quiz…')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Submission summary' })).toBeVisible()
     await page.getByRole('button', { name: 'Submit attempt…' }).click()
     await page
@@ -487,7 +510,8 @@ test('takes a Moodle secure-window quiz entirely inside the fullscreen workspace
     const question = page.getByRole('group', { name: 'Question 1', exact: true })
     await expect(question).toBeVisible()
     await expect(page.locator('.quiz-screen:fullscreen')).toBeVisible()
-    const timer = page.getByLabel('Time remaining')
+    await expect(page.getByRole('heading', { name: 'Fixture Restricted Quiz' })).toHaveCount(1)
+    const timer = page.locator('.quiz-screen:fullscreen .page-heading').getByLabel('Time remaining')
     const beforeExit = await timer.innerText()
     await question.getByRole('radio').first().check()
     await question.getByRole('button', { name: 'Flag for review' }).click()
