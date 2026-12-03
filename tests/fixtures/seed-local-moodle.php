@@ -170,7 +170,7 @@ foreach (array_slice($questions, 0, 4) as $question) {
 $DB->set_field('quiz', 'reviewattempt', 0x10000, ['id' => $single->id]);
 $sequential = $generator->create_module('quiz', [
     'course' => $course->id, 'name' => 'Fixture Sequential Quiz', 'navmethod' => 'seq',
-    'questionsperpage' => 1, 'attempts' => 1,
+    'questionsperpage' => 1, 'attempts' => 1, 'grade' => 0,
 ]);
 foreach (array_slice($questions, 2, 3) as $index => $question) {
     quiz_add_quiz_question($question->id, $sequential, $index + 1);
@@ -210,7 +210,19 @@ $securepractice = $generator->create_module('quiz', [
     'course' => $course->id, 'name' => 'Fixture Secure AI Practice', 'browsersecurity' => 'securewindow',
     'navmethod' => 'free', 'grade' => 0, 'attempts' => 0,
 ]);
-quiz_add_quiz_question($questions[0]->id, $securepractice, 1);
+$imagequestion = $questiongenerator->create_question('multichoice', 'one_of_four', [
+    'category' => $category->id, 'name' => 'Synthetic color recognition', 'shuffleanswers' => 0,
+    'questiontext' => [
+        'text' => '<p>Which color is the square in the image?</p><img src="@@PLUGINFILE@@/square.png" alt="Colored square">',
+        'format' => FORMAT_HTML,
+    ],
+    'answer' => array_map(fn($color) => ['text' => $color, 'format' => FORMAT_PLAIN], ['Red', 'Blue', 'Green', 'Yellow', '']),
+]);
+get_file_storage()->create_file_from_string([
+    'contextid' => $category->contextid, 'component' => 'question', 'filearea' => 'questiontext',
+    'itemid' => $imagequestion->id, 'filepath' => '/', 'filename' => 'square.png',
+], base64_decode('iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAAL0lEQVR4nO3NMQ0AAAgDsEmZf1VIwQQJT5P+zbQvIhaLxWKxWCwWi8VisVgsFt9ZSGgIamd/CvwAAAAASUVORK5CYII=', true));
+quiz_add_quiz_question($imagequestion->id, $securepractice, 1);
 quiz_add_quiz_question($questions[2]->id, $securepractice, 1);
 \mod_quiz\quiz_settings::create($securepractice->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 
@@ -237,8 +249,10 @@ $assignment = $generator->create_module('assign', [
 ]);
 
 echo json_encode([
-    'username' => $user->username, 'password' => $password, 'course' => $course->id, 'courseName' => $course->fullname,
+    'username' => $user->username, 'password' => $password, 'course' => (int) $course->id, 'courseName' => $course->fullname,
     'pdf' => $resource->cmid, 'page' => $page->cmid, 'book' => $book->cmid, 'quiz' => $quiz->cmid,
-    'secureAiModule' => $securepractice->cmid, 'secureAiQuiz' => $securepractice->id,
+    'secureAiModule' => $securepractice->cmid, 'secureAiQuiz' => (int) $securepractice->id,
+    'practiceModule' => $practice->cmid, 'practiceQuiz' => (int) $practice->id,
+    'sequentialModule' => $sequential->cmid, 'sequentialQuiz' => (int) $sequential->id,
     'assignment' => $assignment->cmid, 'windowedQuiz' => $windowed->cmid
 ], JSON_THROW_ON_ERROR) . "\n";

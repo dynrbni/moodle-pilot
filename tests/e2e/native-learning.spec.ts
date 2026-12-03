@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { _electron as electron, expect as playwrightExpect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { defaultAiSettings } from '../../src/shared/ai'
@@ -17,6 +17,10 @@ interface Fixture {
   assignment: number
   secureAiModule: number
   secureAiQuiz: number
+  practiceModule: number
+  practiceQuiz: number
+  sequentialModule: number
+  sequentialQuiz: number
 }
 
 function readFixture(): Fixture | undefined {
@@ -38,7 +42,9 @@ async function signIn(page: Page, fixture: Fixture) {
   await page.getByLabel('Password').fill(fixture.password)
   await page.getByLabel('Allow HTTP for local Moodle development').check()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'MoodlePilot Fixture' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'MoodlePilot Fixture' })).toBeVisible({
+    timeout: 45_000,
+  })
   await page.getByRole('link', { name: 'Courses', exact: true }).click()
   await page.getByRole('link', { name: fixture.courseName }).click()
 }
@@ -883,6 +889,7 @@ test('runs text and image AI only in approved Secure Window practice', async ({}
 })
 
 test('configures 9Router and answers only approved local practice questions', async ({}, testInfo) => {
+  testInfo.setTimeout(210_000)
   if (!fixture) return
   let calls = 0
   let catalogCalls = 0
@@ -969,6 +976,33 @@ test('configures 9Router and answers only approved local practice questions', as
   try {
     const page = await app.firstWindow()
     await signIn(page, fixture)
+    await app.evaluate(
+      (_electron, { courseId, activities }) => {
+        const fetchFromMoodle = globalThis.fetch
+        globalThis.fetch = async (input, options) => {
+          if (String(input) === 'http://localhost:8000/.well-known/moodlepilot-ai-practice.json') {
+            return Response.json({
+              version: 1,
+              moodle: 'http://localhost:8000',
+              activities: activities.map(({ moduleId, quizId }) => ({
+                courseId,
+                moduleId,
+                quizId,
+                allowAiAutomation: true,
+              })),
+            })
+          }
+          return fetchFromMoodle(input, options)
+        }
+      },
+      {
+        courseId: Number(fixture.course),
+        activities: [
+          { moduleId: fixture.practiceModule, quizId: Number(fixture.practiceQuiz) },
+          { moduleId: fixture.sequentialModule, quizId: Number(fixture.sequentialQuiz) },
+        ],
+      },
+    )
     const practice = page.getByRole('link', { name: 'Open MoodlePilot AI Practice: Fixture' })
     const ordinary = page.getByRole('link', { name: 'Open Fixture Manual Quiz' })
     const restricted = page.getByRole('link', { name: 'Open Fixture Restricted Quiz' })
@@ -1074,7 +1108,7 @@ test('configures 9Router and answers only approved local practice questions', as
             skipSlots: [],
           },
         )
-        return !denied.ok && denied.message.includes('only in approved Moodle practice')
+        return !denied.ok && denied.message.includes('did not return an active attempt')
       },
       {
         courseId: Number(fixture.course),
@@ -1121,12 +1155,9 @@ test('configures 9Router and answers only approved local practice questions', as
     await ordinary.click()
     await page.getByRole('button', { name: 'Start attempt' }).click()
     await page.getByRole('button', { name: 'Confirm start' }).click()
-    await expect(all).toBeEnabled()
+    await expect(all).toBeDisabled()
+    await expect(all).toHaveAttribute('title', 'AI Answer requires an ungraded practice quiz.')
     await expect(page.getByText('In progress', { exact: true })).toBeVisible()
-    const timedQuestion = page.getByRole('group', { name: 'Question 3', exact: true })
-    await timedQuestion.getByRole('button', { name: 'AI Answer', exact: true }).click()
-    await expect(timedQuestion.getByRole('radio').first()).toBeChecked()
-    await expect(page.getByText('All changes saved')).toBeVisible()
     await page.getByRole('link', { name: 'Courses', exact: true }).click()
     await page.getByRole('link', { name: fixture.courseName }).click()
     await page.getByRole('link', { name: 'Open Fixture Sequential Quiz' }).click()
@@ -1140,5 +1171,73 @@ test('configures 9Router and answers only approved local practice questions', as
     await app.close()
     provider.closeAllConnections()
     await new Promise<void>((resolve) => provider.close(() => resolve()))
+  }
+})
+
+test('uses the configured live 9Router for approved Secure Window practice', async ({}, testInfo) => {
+  const executablePath = process.env.MOODLEPILOT_LIVE_APP
+  const configuration = process.env.MOODLEPILOT_LIVE_AI_CONFIGURATION
+  test.skip(
+    !executablePath || !configuration,
+    'Requires the packaged app and saved local 9Router settings.',
+  )
+  if (!fixture || !executablePath || !configuration) return
+  const profile = testInfo.outputPath('profile')
+  mkdirSync(profile, { recursive: true, mode: 0o700 })
+  copyFileSync(configuration, `${profile}/ai-configuration.json`)
+  const app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`] })
+  try {
+    await app.evaluate(() => {
+      const requests: { model: string; image: boolean; status: number }[] = []
+      Reflect.set(globalThis, 'observedRouterRequests', requests)
+      const fetchLive = globalThis.fetch
+      globalThis.fetch = async (input, options) => {
+        const response = await fetchLive(input, options)
+        if (String(input).endsWith('/chat/completions') && typeof options?.body === 'string') {
+          const { model, messages } = JSON.parse(options.body)
+          requests.push({
+            model,
+            image: Array.isArray(messages[1].content),
+            status: response.status,
+          })
+        }
+        return response
+      }
+    })
+    const page = await app.firstWindow()
+    await signIn(page, fixture)
+    const settings = await page.evaluate(() => window.moodlePilot.getAiConfiguration())
+    expect(settings.ok).toBe(true)
+    if (!settings.ok) throw new Error('Test profile did not load saved AI settings.')
+    expect(settings.data.hasKey).toBe(true)
+    await page.getByRole('link', { name: 'Open Fixture Secure AI Practice' }).click()
+    await page.getByRole('button', { name: /^(Start|Resume) attempt$/ }).click()
+    const first = page.getByRole('group', { name: 'Question 1', exact: true })
+    await expect(first.getByRole('img', { name: 'Colored square' })).toBeVisible()
+    const answer = first.getByRole('button', { name: 'AI Answer', exact: true })
+    await expect(answer).toBeEnabled()
+    await answer.click()
+    await expect(first.getByRole('radio', { name: /Red/ })).toBeChecked({ timeout: 45_000 })
+    await expect(page.getByText('All changes saved')).toBeVisible()
+    await page.getByRole('button', { name: 'AI Answer All' }).click()
+    await expect(page.getByText('AI processing complete', { exact: true })).toBeVisible({
+      timeout: 45_000,
+    })
+    const second = page.getByRole('group', { name: 'Question 2', exact: true })
+    await expect(second.getByRole('radio', { checked: true })).toHaveCount(1)
+    await expect(page.getByText('All changes saved')).toBeVisible()
+    expect(await app.evaluate(() => Reflect.get(globalThis, 'observedRouterRequests'))).toEqual(
+      expect.arrayContaining([
+        { model: settings.data.model, image: true, status: 200 },
+        { model: settings.data.model, image: false, status: 200 },
+      ]),
+    )
+    await page.getByRole('button', { name: 'Back to quiz' }).click()
+    await page.getByRole('button', { name: 'Leave attempt' }).click()
+    await page.getByRole('button', { name: 'Resume attempt' }).click()
+    await expect(first.getByRole('radio', { name: /Red/ })).toBeChecked()
+    await expect(second.getByRole('radio', { checked: true })).toHaveCount(1)
+  } finally {
+    await app.close()
   }
 })

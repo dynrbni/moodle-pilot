@@ -209,13 +209,13 @@ export function AiAnswerButton({
   all = false,
   currentPage = false,
   running,
-  disabled,
+  unavailable,
   onClick,
 }: {
   all?: boolean
   currentPage?: boolean
   running: boolean
-  disabled?: boolean
+  unavailable?: string
   onClick: () => void
 }) {
   return (
@@ -223,7 +223,9 @@ export function AiAnswerButton({
       className="quiz-ai-button"
       variant="outline"
       type="button"
-      disabled={disabled || running}
+      disabled={Boolean(unavailable) || running}
+      title={unavailable}
+      aria-description={unavailable}
       aria-busy={running || undefined}
       onClick={onClick}
     >

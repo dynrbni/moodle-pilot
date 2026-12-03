@@ -823,6 +823,13 @@ function AttemptWorkspace({
   const configuration = useAiConfiguration()
   const showAiControls = isAiConfigured(configuration.data) && !paused && !summaryOnly && !expired
   const practiceEnabled = showAiControls && info.practiceEligible
+  const practiceUnavailable =
+    info.practiceIssue ??
+    (!online
+      ? 'Connect to the internet to use AI Answer.'
+      : busy
+        ? 'Wait for the current quiz action to finish.'
+        : undefined)
   const finishAvailable = page && (info.navigation === 'free' || page.next < 0 || expired)
   const touchedDuringAi = useRef(new Set<number>())
   const ai = usePracticeAi(account, location, attempt.id, practiceEnabled, (answer) => {
@@ -848,7 +855,7 @@ function AttemptWorkspace({
     return true
   })
   function startAi(target?: { page: number; slot: number }) {
-    if (ai.running || busy) return
+    if (!practiceEnabled || practiceUnavailable || ai.running) return
     touchedDuringAi.current.clear()
     void ai.start(Object.keys(currentEdits()).map(Number), target)
   }
@@ -1172,10 +1179,15 @@ function AttemptWorkspace({
                   !/<(?:video|audio|svg)\b/i.test(question.html) ? (
                     <AiAnswerButton
                       running={ai.running?.slot === question.slot}
-                      disabled={
-                        !practiceEnabled ||
-                        Boolean(ai.running) ||
-                        answered(question, dirty[question.slot])
+                      unavailable={
+                        practiceUnavailable ??
+                        (ai.running
+                          ? 'AI is already processing this attempt.'
+                          : answered(question, dirty[question.slot])
+                            ? 'This question already has an answer.'
+                            : info.practiceImageInput === false && /<img\b/i.test(question.html)
+                              ? 'The Moodle administrator did not approve AI image input for this quiz.'
+                              : undefined)
                       }
                       onClick={() => startAi({ page: page.page, slot: question.slot })}
                     />
@@ -1242,7 +1254,10 @@ function AttemptWorkspace({
                       all
                       currentPage={info.navigation === 'seq'}
                       running={Boolean(ai.running && ai.running.slot === undefined)}
-                      disabled={!practiceEnabled || Boolean(ai.running) || busy || !online}
+                      unavailable={
+                        practiceUnavailable ??
+                        (ai.running ? 'AI is already processing this attempt.' : undefined)
+                      }
                       onClick={() => startAi()}
                     />
                     {!practiceEnabled && info.practiceIssue && <p>{info.practiceIssue}</p>}

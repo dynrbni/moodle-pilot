@@ -30,7 +30,8 @@ import {
   quizQuestion,
   rawQuestion,
 } from './quiz-questions'
-import { permitsPractice, PracticePermissionError } from './practice-permission'
+import { PracticePermissionError, readPracticeGrant } from './practice-permission'
+import type { PracticeAccess } from './practice-permission'
 import { acceptedUploadType, uploadMoodleFile } from './moodle-upload'
 import type { LearningResources } from './resources'
 import type { LearningContext, LearningSession } from './session'
@@ -114,7 +115,7 @@ function quizSecurity(browserSecurity: string | undefined, rules: string[]): Qui
     return { browser: 'seb', passwordRequired }
   }
   const secureRule = rules.includes('quizaccess_securewindow')
-  const secureWindow = secureRule && (!browserSecurity || browserSecurity === 'securewindow')
+  const secureWindow = browserSecurity === 'securewindow' || (secureRule && !browserSecurity)
   const knownRules = rules.every(
     (rule) => coreRules.has(rule) || (secureWindow && rule === 'quizaccess_securewindow'),
   )
@@ -178,8 +179,19 @@ async function ownAttempts(context: LearningContext, quizId: number) {
 type QuizMetadata = z.infer<typeof quizSchema>['quizzes'][number]
 type QuizAccess = z.infer<typeof accessSchema>
 
-type PracticeAccess = { allowed: true; imageInput: boolean } | { allowed: false; issue: string }
 type PracticeQuestion = { page: number; question: NativeQuestion; files: StoredFile[] }
+
+function practiceAttemptIssue(
+  limits: z.infer<typeof attemptAccessSchema> | undefined,
+  now: number,
+  active = true,
+) {
+  if (!limits || (active && limits.ispreflightcheckrequired === undefined))
+    return 'Moodle did not expose the attempt access check.'
+  if (active && limits.ispreflightcheckrequired)
+    return 'Moodle requires an additional attempt access check.'
+  if (limits.endtime && limits.endtime <= now) return 'The Moodle attempt has expired.'
+}
 
 async function practiceAccess(
   context: LearningContext,
@@ -187,11 +199,17 @@ async function practiceAccess(
   quiz: QuizMetadata,
   access?: QuizAccess,
 ): Promise<PracticeAccess> {
-  if (!access?.canattempt || access.preventaccessreasons.length)
-    return { allowed: false, issue: 'Moodle has not allowed participation in this quiz.' }
+  if (!access) return { allowed: false, issue: 'Moodle did not return quiz access rules.' }
   const security = quizSecurity(quiz.browsersecurity, access.activerulenames)
   if (security.browser === 'seb')
     return { allowed: false, issue: 'This quiz requires Safe Exam Browser.' }
+  if (!access.canattempt || access.preventaccessreasons.length)
+    return {
+      allowed: false,
+      issue:
+        access.preventaccessreasons.map(moodleText).filter(Boolean).join(' ') ||
+        'Moodle has not allowed participation in this quiz.',
+    }
   if (
     security.browser === 'unsupported' ||
     (security.browser === 'standard' && quiz.browsersecurity !== '-' && quiz.browsersecurity !== '')
@@ -215,22 +233,13 @@ async function practiceAccess(
   )
     return { allowed: false, issue: 'Moodle did not grant the required attempt API capabilities.' }
 
-  const secureWindow = security.browser === 'secure-window'
-  const grant = await permitsPractice(
+  return readPracticeGrant(
     context.account.server,
     location,
     quiz,
     context.signal,
-    secureWindow,
+    security.browser === 'secure-window',
   )
-  return grant
-    ? { allowed: true, ...grant }
-    : {
-        allowed: false,
-        issue: secureWindow
-          ? 'Secure Window AI Answer requires an ungraded test quiz explicitly approved by its Moodle administrator.'
-          : 'AI Answer requires an ungraded practice quiz approved by its Moodle administrator.',
-      }
 }
 
 export class NativeQuizzes {
@@ -289,12 +298,10 @@ export class NativeQuizzes {
             ownAttempts(context, quiz.id),
           ])
           const attempt = attempts.find(({ id }) => id === request.attemptId)
-          if (
-            attempt?.userid !== context.account.userId ||
-            attempt.quiz !== quiz.id ||
-            attempt.state !== 'inprogress'
-          )
-            throw new MoodleError('denied')
+          if (attempt?.state !== 'inprogress')
+            throw new PracticePermissionError(
+              'Moodle did not return an active attempt for this quiz.',
+            )
           const grant = await practiceAccess(context, location, quiz, access)
           if (!grant.allowed) throw new PracticePermissionError(grant.issue)
           secureWindow =
@@ -305,11 +312,8 @@ export class NativeQuizzes {
             { quizid, attemptid },
             attemptAccessSchema,
           )
-          if (
-            preflight.ispreflightcheckrequired !== false ||
-            (preflight.endtime && preflight.endtime <= context.now())
-          )
-            throw new MoodleError('denied')
+          const issue = practiceAttemptIssue(preflight, context.now())
+          if (issue) throw new PracticePermissionError(issue)
           if (quiz.navmethod === 'seq') {
             if (
               attempt.currentpage === undefined ||
@@ -338,6 +342,9 @@ export class NativeQuizzes {
           if (
             data.attempt.id !== request.attemptId ||
             data.attempt.state !== 'inprogress' ||
+            data.attempt.preview ||
+            (data.attempt.userid !== undefined && data.attempt.userid !== context.account.userId) ||
+            (data.attempt.quiz !== undefined && data.attempt.quiz !== expected.id) ||
             data.messages?.length
           )
             throw new MoodleError('denied')
@@ -495,20 +502,16 @@ export class NativeQuizzes {
         !securityIssue && account.capabilities.includes('mod_quiz_get_attempt_access_information')
           ? checkAccess(unfinished?.id)
           : undefined,
-        practiceAccess(context, location, quiz, access),
+        securityIssue ? undefined : practiceAccess(context, location, quiz, access),
       ])
       const issue =
         attemptIssue ?? (!limits ? 'Moodle did not expose the attempt access check.' : undefined)
       const allowed = access?.canattempt === true && !issue && accessReasons.length === 0
-      const practiceIssue = !practice.allowed
-        ? practice.issue
-        : !limits
-          ? 'Moodle did not expose the attempt access check.'
-          : unfinished && limits.ispreflightcheckrequired === true
-            ? 'Moodle requires an additional attempt access check.'
-            : limits.endtime && limits.endtime <= context.now()
-              ? 'The Moodle attempt has expired.'
-              : undefined
+      const practiceIssue =
+        securityIssue ??
+        (practice?.allowed
+          ? practiceAttemptIssue(limits, context.now(), Boolean(unfinished))
+          : practice?.issue)
       return {
         name: moodleText(quiz.name),
         html: quizHtml(context, quiz.intro ?? ''),
@@ -525,6 +528,7 @@ export class NativeQuizzes {
         startReasons: limits?.preventnewattemptreasons.map(moodleText) ?? [],
         practiceEligible: !practiceIssue,
         practiceIssue,
+        practiceImageInput: practice?.allowed && practice.imageInput,
         canStart:
           allowed &&
           !unfinished &&
