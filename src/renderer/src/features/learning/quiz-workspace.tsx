@@ -174,6 +174,8 @@ export default function QuizWorkspace(props: QuizWorkspaceProps) {
     <div
       className="quiz-screen"
       data-quiz-exam=""
+      data-course={props.courseId}
+      data-module={props.moduleId}
       ref={screen}
       onCopyCapture={(event) => examFullscreen && event.preventDefault()}
       onCutCapture={(event) => examFullscreen && event.preventDefault()}
@@ -821,7 +823,6 @@ function AttemptWorkspace({
   const configuration = useAiConfiguration()
   const showAiControls = isAiConfigured(configuration.data) && !paused && !summaryOnly && !expired
   const practiceEnabled = showAiControls && info.practiceEligible
-  const practiceUnavailable = 'AI Answer requires an eligible quiz and Moodle authorization.'
   const finishAvailable = page && (info.navigation === 'free' || page.next < 0 || expired)
   const touchedDuringAi = useRef(new Set<number>())
   const ai = usePracticeAi(account, location, attempt.id, practiceEnabled, (answer) => {
@@ -1173,7 +1174,7 @@ function AttemptWorkspace({
                   aiQuestionTypes.has(question.type) &&
                   !question.unsupported &&
                   question.controls.length > 0 &&
-                  !/<(?:img|video|audio|svg)\b/i.test(question.html) ? (
+                  !/<(?:video|audio|svg)\b/i.test(question.html) ? (
                     <AiAnswerButton
                       running={ai.running?.slot === question.slot}
                       disabled={
@@ -1249,7 +1250,7 @@ function AttemptWorkspace({
                       disabled={!practiceEnabled || Boolean(ai.running) || busy || !online}
                       onClick={() => startAi()}
                     />
-                    {!practiceEnabled && <p>{practiceUnavailable}</p>}
+                    {!practiceEnabled && info.practiceIssue && <p>{info.practiceIssue}</p>}
                     {ai.progress && (
                       <PracticeProgressPanel progress={ai.progress} cancel={ai.cancel} />
                     )}

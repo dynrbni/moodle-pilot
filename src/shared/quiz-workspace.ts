@@ -94,6 +94,7 @@ export interface QuizDetails {
   startReasons: string[]
   canStart: boolean
   practiceEligible: boolean
+  practiceIssue?: string
   canResume: boolean
   autosaveSeconds: number
   attempts: (NativeAttempt & { reviewStatus: QuizReviewStatus | 'pending' })[]

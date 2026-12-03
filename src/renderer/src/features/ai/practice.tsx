@@ -57,7 +57,8 @@ export function usePracticeAi(
         if (result?.status === 'answered') notify('success', 'Practice answer added.')
         else if (result?.status === 'failed')
           notify('error', result.message ?? 'AI could not answer this question.')
-        else if (result?.status === 'skipped') notify('info', 'This question was skipped.')
+        else if (result?.status === 'skipped')
+          notify('info', result.message ?? 'This question was skipped.')
         return
       }
       setProgress((previous) => ({
@@ -147,6 +148,7 @@ export function PracticeProgressPanel({
     (sum, outcome) => sum + (outcome.status === 'answered' ? (outcome.answer.tokens ?? 0) : 0),
     0,
   )
+  const issue = outcomes.find((outcome) => 'message' in outcome && outcome.message)
   const processing = progress.phase === 'processing'
   const percent = progress.total ? Math.round((outcomes.length / progress.total) * 100) : 0
   const title = {
@@ -185,6 +187,7 @@ export function PracticeProgressPanel({
       ) : processing ? (
         <p>Checking practice access…</p>
       ) : null}
+      {!processing && issue && 'message' in issue && <p>{issue.message}</p>}
       {processing ? (
         <Button type="button" variant="outline" onClick={cancel}>
           Cancel AI processing

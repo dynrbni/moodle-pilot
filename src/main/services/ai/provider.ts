@@ -27,7 +27,14 @@ const catalog = z.object({
         enabled: z.boolean().optional().catch(undefined),
         available: z.boolean().optional().catch(undefined),
         reasoning: z.boolean().optional().catch(undefined),
-        capabilities: z.object({ reasoning: z.boolean().optional() }).nullish().catch(undefined),
+        capabilities: z
+          .union([
+            z.object({ reasoning: z.boolean().optional(), vision: z.boolean().optional() }),
+            z.array(z.string()),
+          ])
+          .nullish()
+          .catch(undefined),
+        input_modalities: z.array(z.string()).optional().catch(undefined),
       }),
     )
     .max(10000),
@@ -57,11 +64,14 @@ export function providerUrl(value: string) {
   return url.origin + root + '/v1'
 }
 
+export type AiPrompt =
+  string | ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[]
+
 export interface AiProvider {
   models(signal?: AbortSignal): Promise<AiModel[]>
   answer(
     instructions: string,
-    input: string,
+    input: AiPrompt,
     signal?: AbortSignal,
   ): Promise<{ content: string; tokens?: number }>
 }
@@ -90,13 +100,21 @@ export class RouterProvider implements AiProvider {
           model.provider ??
           model.owned_by ??
           (separator > 0 ? model.id.slice(0, separator) : undefined),
-        reasoning: model.capabilities?.reasoning ?? model.reasoning ?? false,
+        reasoning: Array.isArray(model.capabilities)
+          ? model.capabilities.includes('reasoning')
+          : (model.capabilities?.reasoning ?? model.reasoning ?? false),
+        vision:
+          (Array.isArray(model.capabilities)
+            ? model.capabilities.includes('vision')
+            : model.capabilities?.vision) ??
+          model.input_modalities?.includes('image') ??
+          false,
       })
     }
     return [...models.values()].filter(({ id }) => !disabled.has(id))
   }
 
-  async answer(instructions: string, input: string, signal?: AbortSignal) {
+  async answer(instructions: string, input: AiPrompt, signal?: AbortSignal) {
     if (!this.settings.model) throw new AiError('Select a 9Router model in AI Configuration.')
     const style = {
       fast: 'Return the shortest valid answer.',

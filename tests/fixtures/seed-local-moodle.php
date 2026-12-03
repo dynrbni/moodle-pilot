@@ -206,6 +206,14 @@ quiz_add_quiz_question($richessay->id, $essayquiz, 1);
 \mod_quiz\quiz_settings::create($essayquiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 $DB->set_field('quiz', 'reviewattempt', 0x11110, ['id' => $essayquiz->id]);
 
+$securepractice = $generator->create_module('quiz', [
+    'course' => $course->id, 'name' => 'Fixture Secure AI Practice', 'browsersecurity' => 'securewindow',
+    'navmethod' => 'free', 'grade' => 0, 'attempts' => 0,
+]);
+quiz_add_quiz_question($questions[0]->id, $securepractice, 1);
+quiz_add_quiz_question($questions[2]->id, $securepractice, 1);
+\mod_quiz\quiz_settings::create($securepractice->id)->get_grade_calculator()->recompute_quiz_sumgrades();
+
 $restricted = $generator->create_module('quiz', [
     'course' => $course->id, 'name' => 'Fixture Restricted Quiz', 'browsersecurity' => 'securewindow',
     'timelimit' => 900, 'quizpassword' => 'fixture-exam-password',
@@ -231,5 +239,6 @@ $assignment = $generator->create_module('assign', [
 echo json_encode([
     'username' => $user->username, 'password' => $password, 'course' => $course->id, 'courseName' => $course->fullname,
     'pdf' => $resource->cmid, 'page' => $page->cmid, 'book' => $book->cmid, 'quiz' => $quiz->cmid,
+    'secureAiModule' => $securepractice->cmid, 'secureAiQuiz' => $securepractice->id,
     'assignment' => $assignment->cmid, 'windowedQuiz' => $windowed->cmid
 ], JSON_THROW_ON_ERROR) . "\n";

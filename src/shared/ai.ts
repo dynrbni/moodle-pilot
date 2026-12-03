@@ -54,7 +54,13 @@ export const practiceRequestSchema = z
   .strict()
 
 export type PracticeRequest = z.infer<typeof practiceRequestSchema>
-export type AiModel = { id: string; name: string; provider?: string; reasoning: boolean }
+export type AiModel = {
+  id: string
+  name: string
+  provider?: string
+  reasoning: boolean
+  vision: boolean
+}
 export type AiCatalog = {
   models: AiModel[]
   verifiedModel?: string

@@ -50,6 +50,29 @@ describe('9Router', () => {
     await expect(expiringProvider.models()).rejects.toThrow('timed out')
     await expect(provider.models(AbortSignal.abort())).rejects.toThrow('cancelled')
   })
+
+  it('recognizes advertised image input without guessing model capabilities', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json({
+          data: [
+            { id: 'vision', capabilities: { vision: true } },
+            { id: 'multimodal', input_modalities: ['text', 'image'] },
+            { id: 'unknown' },
+            { id: 'disabled-vision', input_modalities: ['image'], capabilities: { vision: false } },
+          ],
+        }),
+      ),
+    )
+    const provider = new RouterProvider(defaultAiSettings, 'fixture-key')
+    await expect(provider.models()).resolves.toMatchObject([
+      { id: 'vision', vision: true },
+      { id: 'multimodal', vision: true },
+      { id: 'unknown', vision: false },
+      { id: 'disabled-vision', vision: false },
+    ])
+  })
 })
 
 describe('validated practice answers', () => {

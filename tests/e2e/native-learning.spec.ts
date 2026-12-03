@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { _electron as electron, expect as playwrightExpect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { defaultAiSettings } from '../../src/shared/ai'
 
 interface Fixture {
   username: string
@@ -14,6 +15,8 @@ interface Fixture {
   book: number
   quiz: number
   assignment: number
+  secureAiModule: number
+  secureAiQuiz: number
 }
 
 function readFixture(): Fixture | undefined {
@@ -708,6 +711,152 @@ test('follows Moodle sequential navigation when a compatible server omits its me
     await expect(page.getByRole('button', { name: 'Finish attempt…' })).toBeVisible()
   } finally {
     await app.close()
+  }
+})
+
+test('runs text and image AI only in approved Secure Window practice', async ({}, testInfo) => {
+  if (!fixture) return
+  const prompts: unknown[] = []
+  const provider = createServer(async (request, response) => {
+    response.setHeader('content-type', 'application/json')
+    if (request.url === '/v1/models') {
+      response.end(
+        JSON.stringify({ data: [{ id: 'fixture/vision', capabilities: { vision: true } }] }),
+      )
+      return
+    }
+    let body = ''
+    for await (const chunk of request) body += chunk
+    const content = JSON.parse(body).messages[1].content
+    prompts.push(content)
+    const question = JSON.parse(
+      (typeof content === 'string' ? content : content[0].text).split('\nImages follow')[0],
+    )
+    response.end(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                questionId: question.questionId,
+                type: question.type,
+                answer: [1],
+              }),
+            },
+          },
+        ],
+      }),
+    )
+  })
+  provider.listen(0, '127.0.0.1')
+  await once(provider, 'listening')
+  const address = provider.address()
+  if (!address || typeof address === 'string') throw new Error('Missing provider port.')
+  const target = { courseId: Number(fixture.course), moduleId: Number(fixture.secureAiModule) }
+  const app = await electron.launch({
+    args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
+  })
+  try {
+    const page = await app.firstWindow()
+    await signIn(page, fixture)
+    const settings = {
+      ...defaultAiSettings,
+      baseUrl: `http://127.0.0.1:${address.port}/v1`,
+      model: 'fixture/vision',
+      key: 'synthetic-vision-key',
+    }
+    expect(
+      await page.evaluate((input) => window.moodlePilot.saveAiConfiguration(input), settings),
+    ).toMatchObject({ ok: true })
+    await app.evaluate(
+      (_electron, { target, quizId }) => {
+        const fetchFromMoodle = globalThis.fetch
+        globalThis.fetch = async (input, options) => {
+          if (String(input) === 'http://localhost:8000/.well-known/moodlepilot-ai-practice.json') {
+            return Response.json({
+              version: 1,
+              sites: [
+                {
+                  moodle: 'http://localhost:8000',
+                  activities: [
+                    {
+                      ...target,
+                      quizId,
+                      allowAiAutomation: true,
+                      allowImageInput: true,
+                      ...(Reflect.get(globalThis, 'secureFixtureApproved')
+                        ? { allowSecureWindow: true }
+                        : {}),
+                    },
+                  ],
+                },
+              ],
+            })
+          }
+          return fetchFromMoodle(input, options)
+        }
+      },
+      { target, quizId: Number(fixture.secureAiQuiz) },
+    )
+    await page.getByRole('link', { name: 'Open Fixture Secure AI Practice' }).click()
+    await page.getByRole('button', { name: 'Start attempt' }).click()
+    const first = page.getByRole('group', { name: 'Question 1', exact: true })
+    const all = page.getByRole('button', { name: 'AI Answer All' })
+    await expect(page.getByText(/explicitly approved by its Moodle administrator/)).toBeVisible()
+    await expect(all).toBeDisabled()
+    expect(prompts).toHaveLength(0)
+    await page.getByRole('button', { name: 'Back to quiz' }).click()
+    await page.getByRole('button', { name: 'Leave attempt' }).click()
+    await expect(page.locator('.quiz-screen:fullscreen')).toHaveCount(0)
+    await app.evaluate(() => Reflect.set(globalThis, 'secureFixtureApproved', true))
+    await page.reload()
+    const outside = await page.evaluate(async (target) => {
+      const accounts = await window.moodlePilot.getAccounts()
+      if (!accounts.ok || !accounts.data.activeId) throw new Error('Fixture account missing.')
+      const id = accounts.data.activeId
+      const details = await window.moodlePilot.runQuiz(id, target, { kind: 'details' })
+      if (!details.ok || !details.data.attempts[0]) throw new Error('Fixture attempt missing.')
+      return window.moodlePilot.runPracticeAi(id, target, {
+        id: crypto.randomUUID(),
+        attemptId: details.data.attempts[0].id,
+        skipSlots: [],
+      })
+    }, target)
+    expect(outside).toMatchObject({ ok: false, message: expect.stringContaining('fullscreen') })
+    expect(prompts).toHaveLength(0)
+    await page.getByRole('button', { name: 'Resume attempt' }).click()
+    await expect(page.locator('.quiz-screen:fullscreen')).toBeVisible()
+    await first.getByRole('button', { name: 'AI Answer', exact: true }).click()
+    await expect(first.getByRole('radio').first()).toBeChecked({ timeout: 45_000 })
+    await expect(page.getByText('All changes saved')).toBeVisible()
+    expect(prompts[0]).toMatchObject([
+      { type: 'text', text: expect.stringContaining('[Image 1]') },
+      {
+        type: 'image_url',
+        image_url: { url: expect.stringMatching(/^data:image\/png;base64,iVBOR/) },
+      },
+    ])
+    expect(JSON.stringify(prompts[0])).not.toMatch(/pluginfile|wstoken|synthetic-vision-key/)
+    await all.click()
+    await expect(page.getByText('AI processing complete', { exact: true })).toBeVisible({
+      timeout: 45_000,
+    })
+    const second = page.getByRole('group', { name: 'Question 2', exact: true })
+    await expect(second.getByRole('radio').first()).toBeChecked()
+    await expect(page.getByText('All changes saved')).toBeVisible()
+    expect(typeof prompts[1]).toBe('string')
+    expect(
+      await first.evaluate((node) =>
+        node.dispatchEvent(new Event('paste', { bubbles: true, cancelable: true })),
+      ),
+    ).toBe(false)
+    await page.getByRole('button', { name: 'Back to quiz' }).click()
+    await page.getByRole('button', { name: 'Leave attempt' }).click()
+    await expect(page.locator('.quiz-screen:fullscreen')).toHaveCount(0)
+  } finally {
+    await app.close()
+    provider.closeAllConnections()
+    await new Promise<void>((resolve) => provider.close(() => resolve()))
   }
 })
 

@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import type { ActivityLocation } from '../../../../shared/learning'
 
+export class PracticePermissionError extends Error {}
+
 const practicePolicy = z.object({
   version: z.literal(1),
   sites: z
@@ -14,6 +16,8 @@ const practicePolicy = z.object({
               moduleId: z.int().positive(),
               quizId: z.int().positive(),
               allowAiAutomation: z.literal(true),
+              allowSecureWindow: z.literal(true).optional(),
+              allowImageInput: z.literal(true).optional(),
             }),
           )
           .max(500),
@@ -27,10 +31,12 @@ export async function permitsPractice(
   location: ActivityLocation,
   quiz: { id: number; grade?: number },
   signal: AbortSignal,
+  secureWindow = false,
 ) {
   const site = new URL(server)
-  if (['localhost', '127.0.0.1', '[::1]'].includes(site.hostname)) return true
-  if (site.protocol !== 'https:' || quiz.grade !== 0) return false
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(site.hostname)
+  if (!secureWindow && local) return { imageInput: true }
+  if ((!local && site.protocol !== 'https:') || quiz.grade !== 0) return
 
   try {
     const response = await fetch(new URL('/.well-known/moodlepilot-ai-practice.json', site), {
@@ -41,9 +47,9 @@ export async function permitsPractice(
     })
     if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')) {
       await response.body?.cancel()
-      return false
+      return
     }
-    if (!response.body) return false
+    if (!response.body) return
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
     let raw = ''
     try {
@@ -53,23 +59,25 @@ export async function permitsPractice(
         raw += chunk.value
         if (raw.length > 65_536) {
           await reader.cancel()
-          return false
+          return
         }
       }
     } finally {
       reader.releaseLock()
     }
     const parsed = practicePolicy.safeParse(JSON.parse(raw))
-    if (!parsed.success) return false
+    if (!parsed.success) return
     const grants = parsed.data.sites.filter(({ moodle }) => moodle === server)
-    return (
-      grants.length === 1 &&
-      grants[0]!.activities.some(
-        ({ courseId, moduleId, quizId }) =>
-          courseId === location.courseId && moduleId === location.moduleId && quizId === quiz.id,
-      )
+    if (grants.length !== 1) return
+    const grant = grants[0]?.activities.find(
+      ({ courseId, moduleId, quizId, allowSecureWindow }) =>
+        courseId === location.courseId &&
+        moduleId === location.moduleId &&
+        quizId === quiz.id &&
+        (!secureWindow || allowSecureWindow),
     )
+    if (grant) return { imageInput: grant.allowImageInput === true }
   } catch {
-    return false
+    return
   }
 }
