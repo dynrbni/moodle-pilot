@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/button'
 import { Spinner } from '../../components/loading'
 import { usePreferences } from '../../preferences'
 import { PlatformContext } from './context'
+import { GitHubLogo, GoogleLogo } from './provider-logos'
 
 function gateContent(access: Exclude<AccessSnapshot, { state: 'READY' }>): {
   title: string
@@ -108,9 +109,11 @@ function LockedWorkspace({ access }: { access: Exclude<AccessSnapshot, { state: 
           {login && (
             <>
               <Button
+                variant="outline"
                 disabled={working}
                 onClick={() => void run(() => api.signInPlatform('google'))}
               >
+                <GoogleLogo />
                 Continue with Google
               </Button>
               <Button
@@ -118,6 +121,7 @@ function LockedWorkspace({ access }: { access: Exclude<AccessSnapshot, { state: 
                 disabled={working}
                 onClick={() => void run(() => api.signInPlatform('github'))}
               >
+                <GitHubLogo />
                 Continue with GitHub
               </Button>
             </>

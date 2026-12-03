@@ -13,6 +13,11 @@ test('requires OAuth, invalidates access immediately, and recovers when eligible
     await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible({
       timeout: 15_000,
     })
+    for (const provider of ['Google', 'GitHub']) {
+      await expect(
+        page.getByRole('button', { name: 'Continue with ' + provider }).locator('svg'),
+      ).toBeVisible()
+    }
     expect(
       await page.evaluate(async () =>
         window.moodlePilot.getAccounts().then(
