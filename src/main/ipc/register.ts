@@ -333,8 +333,6 @@ export function registerDesktopIpc(rendererUrl: string, access: PlatformAccess, 
     ([id, target, request], { sender }) =>
       aiResult(async () => {
         enforcePersonalAi()
-        if (managedAi.preferences().provider !== '9router')
-          throw new Error('Select 9Router to use personal AI.')
         const senderId = sender.id
         const result: PracticeRunResult = { total: 0, outcomes: [] }
         const cancel = () => practiceAi.cancel(senderId, request.id)

@@ -1,4 +1,4 @@
-import { useAiConfiguration, useAiPreferences } from '../ai/configuration'
+import { useAiConfiguration } from '../ai/configuration'
 import { usePlatform } from '../platform/context'
 import { AiAnswerButton, PracticeProgressPanel, usePracticeAi } from '../ai/practice'
 import { ErrorToast } from '../../components/error-toast'
@@ -715,23 +715,28 @@ function AttemptWorkspace({
   }
 
   const configuration = useAiConfiguration()
-  const preferences = useAiPreferences()
   const { personalAi } = usePlatform()
-  const showAiControls =
-    personalAi &&
-    preferences.data?.provider === '9router' &&
-    isAiConfigured(configuration.data) &&
-    !paused &&
-    !summaryOnly &&
-    !expired
-  const practiceEnabled = showAiControls && info.practiceEligible
+  const showAiControls = !paused && !summaryOnly && !expired
+  const providerIssue = !personalAi
+    ? 'Personal 9Router is disabled for this workspace.'
+    : configuration.isPending
+      ? 'Checking your saved 9Router connection…'
+      : configuration.isError
+        ? 'Could not read your saved 9Router connection.'
+        : !isAiConfigured(configuration.data)
+          ? 'No 9Router connection is saved. Add a key and model in AI Configuration.'
+          : undefined
+  const practiceEnabled = showAiControls && info.practiceEligible && !providerIssue
   const practiceUnavailable =
     info.practiceIssue ??
-    (!online
-      ? 'Connect to the internet to use AI Answer.'
-      : busy
-        ? 'Wait for the current quiz action to finish.'
-        : undefined)
+    providerIssue ??
+    (!info.practiceEligible
+      ? 'Moodle did not authorize AI Answer for this attempt.'
+      : !online
+        ? 'Connect to the internet to use AI Answer.'
+        : busy
+          ? 'Wait for the current quiz action to finish.'
+          : undefined)
   const finishAvailable = page && (info.navigation === 'free' || page.next < 0 || expired)
   const touchedDuringAi = useRef(new Set<number>())
   const ai = usePracticeAi(
@@ -1179,7 +1184,11 @@ function AttemptWorkspace({
                       }
                       onClick={() => startAi()}
                     />
-                    {!practiceEnabled && info.practiceIssue && <p>{info.practiceIssue}</p>}
+                    {practiceEnabled ? (
+                      <p>Uses your saved 9Router connection.</p>
+                    ) : (
+                      <p>{practiceUnavailable}</p>
+                    )}
                     {ai.progress && (
                       <PracticeProgressPanel progress={ai.progress} cancel={ai.cancel} />
                     )}

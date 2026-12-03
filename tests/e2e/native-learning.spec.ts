@@ -802,11 +802,16 @@ test('runs text and image AI in a Secure Window quiz without fullscreen', async 
     expect(
       await page.evaluate((input) => window.moodlePilot.saveAiConfiguration(input), settings),
     ).toMatchObject({ ok: true })
+    await page.evaluate(() =>
+      window.moodlePilot.saveAiPreferences({ provider: 'moodlepilot', reasoning: 'balanced' }),
+    )
     await page.getByRole('link', { name: 'Open Fixture Secure AI Practice' }).click()
     await page.getByRole('button', { name: 'Start attempt' }).click()
     const first = page.getByRole('group', { name: 'Question 1', exact: true })
     const all = page.getByRole('button', { name: 'AI Answer All' })
     await expect(all).toBeEnabled()
+    await expect(first.getByRole('button', { name: 'AI Answer', exact: true })).toBeEnabled()
+    await expect(page.getByText('Uses your saved 9Router connection.')).toBeVisible()
     expect(prompts).toHaveLength(0)
     await expect(page.locator(':fullscreen')).toHaveCount(0)
     await expect(page.locator('.quiz-screen')).toBeVisible()
@@ -946,8 +951,9 @@ test('configures 9Router and answers only approved local practice questions', as
     const individual = second.getByRole('button', { name: 'AI Answer', exact: true })
     const all = page.getByRole('button', { name: 'AI Answer All' })
     await expect(second).toBeVisible()
-    await expect(individual).toHaveCount(0)
-    await expect(all).toHaveCount(0)
+    await expect(individual).toBeDisabled()
+    await expect(all).toBeDisabled()
+    await expect(page.getByText('No 9Router connection is saved.', { exact: false })).toBeVisible()
     await page.getByRole('link', { name: 'AI Configuration' }).click()
     await page.getByLabel('Provider', { exact: true }).selectOption('9router')
     await page.getByLabel('Base URL').fill(`http://127.0.0.1:${address.port}/v1/v1`)

@@ -795,7 +795,7 @@ function ManagedConfiguration({
           <PanelHeading
             id="managed-ai-info"
             title="How MoodlePilot AI uses practice content"
-            detail="MoodlePilot AI is a managed cloud service. No personal API key is required. Usage is subject to your account limits and service availability. Approved questions and images may be processed by an external AI provider."
+            detail="MoodlePilot AI is a managed cloud service. No personal API key is required. Usage is subject to your account limits and service availability. Approved questions and images may be processed by an external AI provider. AI Answer in Moodle quizzes uses your saved 9Router connection."
             icon={<Info size={16} />}
           />
           <Button variant="outline" asChild>
