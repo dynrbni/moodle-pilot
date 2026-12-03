@@ -7,6 +7,12 @@ export function useCloudCatalog(enabled = true) {
     enabled,
     staleTime: 25_000,
     retry: false,
+    refetchInterval: ({ state }) =>
+      state.status === 'error' ||
+      state.data?.status === 'CAPACITY' ||
+      state.data?.status === 'UNAVAILABLE'
+        ? 30_000
+        : false,
   })
 }
 
