@@ -602,7 +602,7 @@ test('recognizes Moodle Safe Exam Browser requirements and leaves native start u
   }
 })
 
-test('takes a Moodle secure-window quiz entirely inside the fullscreen workspace', async ({}, testInfo) => {
+test('runs a Moodle secure-window quiz in a normal window with copy and paste available', async ({}, testInfo) => {
   if (!fixture) return
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
@@ -614,6 +614,15 @@ test('takes a Moodle secure-window quiz entirely inside the fullscreen workspace
     const [, moduleId] = (await exam.getAttribute('href'))?.match(/\/activity\/(\d+)/) ?? []
     if (!moduleId) throw new Error('Fixture exam route is missing')
     const target = { courseId: Number(fixture.course), moduleId: Number(moduleId) }
+    const reported = await page.evaluate(async (target) => {
+      const accounts = await window.moodlePilot.getAccounts()
+      if (!accounts.ok || !accounts.data.activeId) throw new Error('Fixture account is missing')
+      return window.moodlePilot.runQuiz(accounts.data.activeId, target, { kind: 'details' })
+    }, target)
+    expect(reported).toMatchObject({
+      ok: true,
+      data: { security: { browser: 'secure-window' } },
+    })
     await exam.click()
     await app.evaluate(({ shell }) => {
       Object.assign(shell, {
@@ -624,12 +633,6 @@ test('takes a Moodle secure-window quiz entirely inside the fullscreen workspace
     })
     await expect(page.getByText('No attempts yet.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Open in Moodle' })).toHaveCount(0)
-    const outsideFullscreen = await page.evaluate(async (target) => {
-      const accounts = await window.moodlePilot.getAccounts()
-      if (!accounts.ok || !accounts.data.activeId) throw new Error('Fixture account is missing')
-      return window.moodlePilot.runQuiz(accounts.data.activeId, target, { kind: 'start' })
-    }, target)
-    expect(outsideFullscreen).toEqual({ ok: false, error: 'quiz_fullscreen' })
     const start = page.getByRole('button', { name: 'Start attempt' })
     await expect(start).toBeDisabled()
     await page.getByLabel('Quiz password').fill('fixture-exam-password')
@@ -637,14 +640,16 @@ test('takes a Moodle secure-window quiz entirely inside the fullscreen workspace
     await page.getByRole('button', { name: 'Confirm start' }).click()
     const question = page.getByRole('group', { name: 'Question 1', exact: true })
     await expect(question).toBeVisible()
-    await expect(page.locator('.quiz-screen:fullscreen')).toBeVisible()
+    await expect(page.locator(':fullscreen')).toHaveCount(0)
+    await expect(page.locator('.quiz-screen')).toBeVisible()
+    await expect(page.locator('.workspace')).toHaveAttribute('data-fullscreen', 'false')
     await expect(page.getByRole('heading', { name: 'Fixture Restricted Quiz' })).toHaveCount(1)
     await page.getByRole('button', { name: 'Back to quiz' }).click()
     const leaveDialog = page.getByRole('alertdialog', { name: 'Leave this quiz attempt?' })
     await expect(leaveDialog).toBeVisible()
     await leaveDialog.getByRole('button', { name: 'Keep working' }).click()
     await expect(leaveDialog).toBeHidden()
-    const timer = page.locator('.quiz-screen:fullscreen .page-heading').getByLabel('Time remaining')
+    const timer = page.getByLabel('Time remaining')
     const beforeExit = await timer.innerText()
     await question.getByRole('radio').first().check()
     await question.getByRole('button', { name: 'Flag for review' }).click()
@@ -653,12 +658,12 @@ test('takes a Moodle secure-window quiz entirely inside the fullscreen workspace
       await question.evaluate((node) =>
         node.dispatchEvent(new Event('paste', { bubbles: true, cancelable: true })),
       ),
-    ).toBe(false)
-    await page.evaluate(() => document.exitFullscreen())
-    await expect(question).toBeHidden()
-    await page.getByRole('button', { name: 'Return to fullscreen exam' }).click()
-    await expect(question).toBeVisible()
-    await expect(page.locator('.quiz-screen:fullscreen')).toBeVisible()
+    ).toBe(true)
+    expect(
+      await question.evaluate((node) =>
+        node.dispatchEvent(new Event('copy', { bubbles: true, cancelable: true })),
+      ),
+    ).toBe(true)
     await expect(timer).not.toHaveText(beforeExit)
     await expect(question.getByRole('radio').first()).toBeChecked()
     await expect(question.getByRole('button', { name: 'Flag for review' })).toHaveAttribute(
@@ -687,7 +692,7 @@ test('takes a Moodle secure-window quiz entirely inside the fullscreen workspace
       .getByRole('button', { name: 'Confirm quiz submission' })
       .click()
     await expect(page.getByText('Moodle confirmed submission of attempt 1.')).toBeVisible()
-    await expect(page.locator('.quiz-screen:fullscreen')).toHaveCount(0)
+    await expect(page.locator(':fullscreen')).toHaveCount(0)
     expect(await app.evaluate(({ shell }) => Reflect.get(shell, 'fixtureQuizUrl'))).toBeUndefined()
   } finally {
     await app.close()
@@ -742,7 +747,7 @@ test('follows Moodle sequential navigation when a compatible server omits its me
   }
 })
 
-test('runs text and image AI only in approved Secure Window practice', async ({}, testInfo) => {
+test('runs text and image AI in a Secure Window quiz without fullscreen', async ({}, testInfo) => {
   if (!fixture) return
   const prompts: unknown[] = []
   const provider = createServer(async (request, response) => {
@@ -780,7 +785,6 @@ test('runs text and image AI only in approved Secure Window practice', async ({}
   await once(provider, 'listening')
   const address = provider.address()
   if (!address || typeof address === 'string') throw new Error('Missing provider port.')
-  const target = { courseId: Number(fixture.course), moduleId: Number(fixture.secureAiModule) }
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
@@ -796,62 +800,15 @@ test('runs text and image AI only in approved Secure Window practice', async ({}
     expect(
       await page.evaluate((input) => window.moodlePilot.saveAiConfiguration(input), settings),
     ).toMatchObject({ ok: true })
-    await app.evaluate(
-      (_electron, { target, quizId }) => {
-        const fetchFromMoodle = globalThis.fetch
-        globalThis.fetch = async (input, options) => {
-          if (String(input) === 'http://localhost:8000/.well-known/moodlepilot-ai-practice.json') {
-            return Response.json({
-              version: 1,
-              sites: [
-                {
-                  moodle: 'http://localhost:8000',
-                  activities: [
-                    {
-                      ...target,
-                      quizId,
-                      allowAiAutomation: true,
-                      allowImageInput: true,
-                      ...(Reflect.get(globalThis, 'secureFixtureApproved')
-                        ? { allowSecureWindow: true }
-                        : {}),
-                    },
-                  ],
-                },
-              ],
-            })
-          }
-          return fetchFromMoodle(input, options)
-        }
-      },
-      { target, quizId: Number(fixture.secureAiQuiz) },
-    )
     await page.getByRole('link', { name: 'Open Fixture Secure AI Practice' }).click()
     await page.getByRole('button', { name: 'Start attempt' }).click()
     const first = page.getByRole('group', { name: 'Question 1', exact: true })
     const all = page.getByRole('button', { name: 'AI Answer All' })
     await expect(all).toBeEnabled()
     expect(prompts).toHaveLength(0)
-    await page.getByRole('button', { name: 'Back to quiz' }).click()
-    await page.getByRole('button', { name: 'Leave attempt' }).click()
-    await expect(page.locator('.quiz-screen:fullscreen')).toHaveCount(0)
-    await page.reload()
-    const outside = await page.evaluate(async (target) => {
-      const accounts = await window.moodlePilot.getAccounts()
-      if (!accounts.ok || !accounts.data.activeId) throw new Error('Fixture account missing.')
-      const id = accounts.data.activeId
-      const details = await window.moodlePilot.runQuiz(id, target, { kind: 'details' })
-      if (!details.ok || !details.data.attempts[0]) throw new Error('Fixture attempt missing.')
-      return window.moodlePilot.runPracticeAi(id, target, {
-        id: crypto.randomUUID(),
-        attemptId: details.data.attempts[0].id,
-        skipSlots: [],
-      })
-    }, target)
-    expect(outside).toMatchObject({ ok: false, message: expect.stringContaining('fullscreen') })
-    expect(prompts).toHaveLength(0)
-    await page.getByRole('button', { name: 'Resume attempt' }).click()
-    await expect(page.locator('.quiz-screen:fullscreen')).toBeVisible()
+    await expect(page.locator(':fullscreen')).toHaveCount(0)
+    await expect(page.locator('.quiz-screen')).toBeVisible()
+    await expect(page.locator('.workspace')).toHaveAttribute('data-fullscreen', 'false')
     await first.getByRole('button', { name: 'AI Answer', exact: true }).click()
     await expect(first.getByRole('radio').first()).toBeChecked({ timeout: 45_000 })
     await expect(page.getByText('All changes saved')).toBeVisible()
@@ -875,10 +832,10 @@ test('runs text and image AI only in approved Secure Window practice', async ({}
       await first.evaluate((node) =>
         node.dispatchEvent(new Event('paste', { bubbles: true, cancelable: true })),
       ),
-    ).toBe(false)
+    ).toBe(true)
     await page.getByRole('button', { name: 'Back to quiz' }).click()
     await page.getByRole('button', { name: 'Leave attempt' }).click()
-    await expect(page.locator('.quiz-screen:fullscreen')).toHaveCount(0)
+    await expect(page.locator(':fullscreen')).toHaveCount(0)
   } finally {
     await app.close()
     provider.closeAllConnections()
@@ -974,33 +931,6 @@ test('configures 9Router and answers only approved local practice questions', as
   try {
     const page = await app.firstWindow()
     await signIn(page, fixture)
-    await app.evaluate(
-      (_electron, { courseId, activities }) => {
-        const fetchFromMoodle = globalThis.fetch
-        globalThis.fetch = async (input, options) => {
-          if (String(input) === 'http://localhost:8000/.well-known/moodlepilot-ai-practice.json') {
-            return Response.json({
-              version: 1,
-              moodle: 'http://localhost:8000',
-              activities: activities.map(({ moduleId, quizId }) => ({
-                courseId,
-                moduleId,
-                quizId,
-                allowAiAutomation: true,
-              })),
-            })
-          }
-          return fetchFromMoodle(input, options)
-        }
-      },
-      {
-        courseId: Number(fixture.course),
-        activities: [
-          { moduleId: fixture.practiceModule, quizId: Number(fixture.practiceQuiz) },
-          { moduleId: fixture.sequentialModule, quizId: Number(fixture.sequentialQuiz) },
-        ],
-      },
-    )
     const practice = page.getByRole('link', { name: 'Open MoodlePilot AI Practice: Fixture' })
     const ordinary = page.getByRole('link', { name: 'Open Fixture Manual Quiz' })
     const restricted = page.getByRole('link', { name: 'Open Fixture Restricted Quiz' })
@@ -1171,7 +1101,7 @@ test('configures 9Router and answers only approved local practice questions', as
   }
 })
 
-test('uses the configured live 9Router for approved Secure Window practice', async ({}, testInfo) => {
+test('uses the configured live 9Router for a Secure Window practice', async ({}, testInfo) => {
   const executablePath = process.env.MOODLEPILOT_LIVE_APP
   const configuration = process.env.MOODLEPILOT_LIVE_AI_CONFIGURATION
   test.skip(

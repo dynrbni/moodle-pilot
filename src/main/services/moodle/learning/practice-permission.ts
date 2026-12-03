@@ -14,12 +14,10 @@ export async function readPracticeGrant(
   _location: ActivityLocation,
   _quiz: { id: number; grade?: number },
   signal: AbortSignal,
-  _secureWindow: boolean,
 ): Promise<PracticeAccess> {
   void _server
   void _location
   void _quiz
-  void _secureWindow
   signal.throwIfAborted()
   return { allowed: true, imageInput: true }
 }

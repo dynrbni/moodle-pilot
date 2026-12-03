@@ -29,7 +29,6 @@ export const moodleMessages: Record<MoodleErrorCode, string> = {
   quiz_password: 'Moodle requires the correct quiz password.',
   quiz_confirmation: 'Confirm the current time limit before starting this quiz.',
   quiz_preflight: 'Moodle requires an additional check before this quiz can be taken in the app.',
-  quiz_fullscreen: 'Return to the fullscreen exam to continue.',
   quiz_seb_required: 'This quiz requires Safe Exam Browser.',
   conflict: 'Moodle has a newer version of this response. Review it before saving again.',
   file_size: 'This file exceeds the maximum allowed size.',

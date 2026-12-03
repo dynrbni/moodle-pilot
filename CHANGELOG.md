@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Run Secure Window quizzes in a normal window with copy, paste, cut, text selection, drag and drop, and context menus available. Secure Window is still reported as the quiz browser mode without local restrictions.
 - Save all AI answers immediately when AI processing finishes, with faster in-progress autosave so Finish/Submit is available without waiting.
 - Enable AI Answer on every accessible Moodle quiz attempt, including graded quizzes and Secure Window quizzes, without an administrator policy file.
 - Initialize the Electron desktop application with React, Vite, strict TypeScript, and Tailwind CSS.

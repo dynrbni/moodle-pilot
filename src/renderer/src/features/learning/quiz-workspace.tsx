@@ -60,7 +60,6 @@ class QuizRequestError extends Error {
 }
 
 const transientSaveErrors = new Set(['network', 'timeout', 'server', 'rate_limit'])
-const examShortcuts = new Set(['c', 'v', 'x', 'p', '[', ']'])
 
 function answered(question: NativeQuestion, answer?: DraftAnswer) {
   if (!answer && question.answered !== undefined) return question.answered
@@ -124,77 +123,9 @@ function QuizBackButton({ onClick, disabled }: { onClick: () => void; disabled?:
 }
 
 export default function QuizWorkspace(props: QuizWorkspaceProps) {
-  const screen = useRef<HTMLDivElement>(null)
-  const prepared = useRef(false)
-  const [examFullscreen, setExamFullscreen] = useState(false)
-
-  useEffect(() => {
-    const update = () => setExamFullscreen(document.fullscreenElement === screen.current)
-    document.addEventListener('fullscreenchange', update)
-    return () => {
-      document.removeEventListener('fullscreenchange', update)
-      if (prepared.current) void window.moodlePilot.runWindowCommand('restore-exam').catch(() => {})
-    }
-  }, [])
-
-  async function enterExam() {
-    const element = screen.current
-    if (!element) throw new QuizRequestError('quiz_fullscreen')
-    if (document.fullscreenElement !== element) {
-      try {
-        if (!prepared.current) {
-          await window.moodlePilot.runWindowCommand('prepare-exam')
-          prepared.current = true
-        }
-        await element.requestFullscreen()
-      } catch {
-        exitExam()
-        throw new QuizRequestError('quiz_fullscreen')
-      }
-    }
-    setExamFullscreen(true)
-  }
-
-  function exitExam() {
-    const change =
-      document.fullscreenElement && document.fullscreenElement === screen.current
-        ? document.exitFullscreen()
-        : Promise.resolve()
-    void change
-      .then(async () => {
-        if (prepared.current) {
-          await window.moodlePilot.runWindowCommand('restore-exam')
-          prepared.current = false
-        }
-      })
-      .catch(() => notify('error', 'Could not exit fullscreen.'))
-  }
-
   return (
-    <div
-      className="quiz-screen"
-      data-quiz-exam=""
-      data-course={props.courseId}
-      data-module={props.moduleId}
-      ref={screen}
-      onCopyCapture={(event) => examFullscreen && event.preventDefault()}
-      onCutCapture={(event) => examFullscreen && event.preventDefault()}
-      onPasteCapture={(event) => examFullscreen && event.preventDefault()}
-      onContextMenuCapture={(event) => examFullscreen && event.preventDefault()}
-      onDragStartCapture={(event) => examFullscreen && event.preventDefault()}
-      onDropCapture={(event) => examFullscreen && event.preventDefault()}
-      onKeyDownCapture={(event) => {
-        if (!examFullscreen) return
-        if (
-          ((event.metaKey || event.ctrlKey) && examShortcuts.has(event.key.toLowerCase())) ||
-          (event.altKey && ['ArrowLeft', 'ArrowRight'].includes(event.key))
-        ) {
-          event.preventDefault()
-          event.stopPropagation()
-        }
-      }}
-    >
-      <QuizWorkspaceContent {...props} {...{ enterExam, exitExam, examFullscreen }} />
+    <div className="quiz-screen" data-course={props.courseId} data-module={props.moduleId}>
+      <QuizWorkspaceContent {...props} />
     </div>
   )
 }
@@ -206,14 +137,7 @@ function QuizWorkspaceContent({
   openFile,
   headerActions,
   headerBack,
-  enterExam,
-  exitExam,
-  examFullscreen,
-}: QuizWorkspaceProps & {
-  enterExam: () => Promise<void>
-  exitExam: () => void
-  examFullscreen: boolean
-}) {
+}: QuizWorkspaceProps) {
   const run: RunQuiz = useCallback(
     async (command) => {
       const result = await window.moodlePilot.runQuiz(account, { courseId, moduleId }, command)
@@ -291,64 +215,36 @@ function QuizWorkspaceContent({
   const unfinished = info.attempts.find(
     ({ state }) => state === 'inprogress' || state === 'overdue',
   )
-  const secureWindow = info.security.browser === 'secure-window'
   const needsPassword = info.security.passwordRequired
   const preflight = needsPassword ? password : undefined
   function start(confirmedTimeLimit?: number) {
     void perform('start', async () => {
-      if (secureWindow) await enterExam()
-      try {
-        setAttempt(await run({ kind: 'start', password: preflight, confirmedTimeLimit }))
-      } catch (error) {
-        if (secureWindow) exitExam()
-        throw error
-      }
+      setAttempt(await run({ kind: 'start', password: preflight, confirmedTimeLimit }))
       setConfirmStart(undefined)
     })
   }
   const currentAttempt =
     attempt ??
-    (!secureWindow &&
-    search.get('resume') === '1' &&
-    !deadlineResumeDismissed &&
-    info.canResume &&
-    !needsPassword
+    (search.get('resume') === '1' && !deadlineResumeDismissed && info.canResume && !needsPassword
       ? unfinished
       : undefined)
   if (currentAttempt) {
-    const paused = secureWindow && !examFullscreen
     return (
       <>
-        {paused && (
-          <div className="learning-toolbar">
-            <p className="muted">
-              Return to fullscreen to continue. Any Moodle time limit still applies.
-            </p>
-            <Button
-              type="button"
-              onClick={() =>
-                void enterExam().catch((error: unknown) => notify('error', message(error)))
-              }
-            >
-              Return to fullscreen exam
-            </Button>
-          </div>
-        )}
         <AttemptWorkspace
           key={currentAttempt.id}
           info={info}
           account={account}
           location={{ courseId, moduleId }}
-          openFile={secureWindow ? undefined : openFile}
+          openFile={openFile}
           headerActions={headerActions}
           headerBack={headerBack}
-          fullscreen={examFullscreen}
+          fullscreen={false}
           run={run}
           attempt={currentAttempt}
           password={preflight}
-          paused={paused}
+          paused={false}
           close={(final) => {
-            if (secureWindow) exitExam()
             setDeadlineResumeDismissed(true)
             setAttempt(undefined)
             setPassword('')
@@ -457,9 +353,6 @@ function QuizWorkspaceContent({
           ],
         ]}
       />
-      {secureWindow && (info.canStart || info.canResume) && (
-        <p className="muted">This exam opens fullscreen and restricts copying and pasting.</p>
-      )}
       {(info.attemptIssue ||
         info.accessReasons.length > 0 ||
         (!unfinished && info.startReasons.length > 0)) && (
@@ -602,7 +495,6 @@ function QuizWorkspaceContent({
               disabled={busy || (needsPassword && !password)}
               onClick={() =>
                 void perform('start', async () => {
-                  if (secureWindow) await enterExam()
                   setAttempt(unfinished)
                 })
               }
@@ -638,7 +530,7 @@ function QuizWorkspaceContent({
         </section>
       )}
       {details.isRefetchError && <ErrorToast message={details.error.message} />}
-      {!info.canStart && !info.canResume && (!secureWindow || info.attemptIssue) && (
+      {!info.canStart && !info.canResume && info.attemptIssue && (
         <Button
           type="button"
           variant="outline"
@@ -939,14 +831,10 @@ function AttemptWorkspace({
         setSave('idle')
         return true
       } catch (failure) {
-        if (
-          failure instanceof QuizRequestError &&
-          (transientSaveErrors.has(failure.code) || failure.code === 'quiz_fullscreen')
-        ) {
+        if (failure instanceof QuizRequestError && transientSaveErrors.has(failure.code)) {
           retryable.current = true
           setSave('retrying')
-          if (failure.code !== 'quiz_fullscreen')
-            notify('warning', 'Moodle could not save your changes. MoodlePilot will retry.')
+          notify('warning', 'Moodle could not save your changes. MoodlePilot will retry.')
         } else if (failure instanceof QuizRequestError && failure.code === 'conflict') {
           if (batch.every((answer) => answer.practiceAi)) {
             const remaining = { ...currentEdits() }

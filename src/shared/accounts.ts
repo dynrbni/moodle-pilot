@@ -35,7 +35,6 @@ export const moodleErrorCodes = [
   'quiz_password',
   'quiz_confirmation',
   'quiz_preflight',
-  'quiz_fullscreen',
   'quiz_seb_required',
   'conflict',
 ] as const

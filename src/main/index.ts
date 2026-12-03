@@ -36,30 +36,20 @@ function createMainWindow(): void {
     if (!params.isEditable && !params.selectionText) return
     const contents = window.webContents
     if (!isTrustedRenderer(contents.getURL(), rendererUrl)) return
-    void contents
-      .executeJavaScriptInIsolatedWorld(1004, [
-        {
-          code: "document.fullscreenElement?.matches('[data-quiz-exam]') !== true",
-        },
-      ])
-      .then((permitted) => {
-        if (permitted !== true || window.isDestroyed()) return
-        const { canUndo, canRedo, canCut, canCopy, canPaste, canSelectAll } = params.editFlags
-        Menu.buildFromTemplate(
-          params.isEditable
-            ? [
-                { role: 'undo', enabled: canUndo },
-                { role: 'redo', enabled: canRedo },
-                { type: 'separator' },
-                { role: 'cut', enabled: canCut },
-                { role: 'copy', enabled: canCopy },
-                { role: 'paste', enabled: canPaste },
-                { role: 'selectAll', enabled: canSelectAll },
-              ]
-            : [{ role: 'copy', enabled: canCopy }],
-        ).popup({ window, x: params.x, y: params.y })
-      })
-      .catch(() => {})
+    const { canUndo, canRedo, canCut, canCopy, canPaste, canSelectAll } = params.editFlags
+    Menu.buildFromTemplate(
+      params.isEditable
+        ? [
+            { role: 'undo', enabled: canUndo },
+            { role: 'redo', enabled: canRedo },
+            { type: 'separator' },
+            { role: 'cut', enabled: canCut },
+            { role: 'copy', enabled: canCopy },
+            { role: 'paste', enabled: canPaste },
+            { role: 'selectAll', enabled: canSelectAll },
+          ]
+        : [{ role: 'copy', enabled: canCopy }],
+    ).popup({ window, x: params.x, y: params.y })
   })
   const allowedFullscreen = (
     contents: Electron.WebContents | null,

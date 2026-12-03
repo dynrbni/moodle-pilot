@@ -10,6 +10,6 @@ Fast and Balanced vary the final answer instructions. Deep requires advertised r
 
 Save an API key and model in AI Configuration to show AI Answer. Every quiz attempt is eligible: graded or ungraded, practice or exam, standard or Secure Window. AI works during active attempts, including timed quizzes. For sequential navigation, AI can process the current page. Generated answers use the existing draft and autosave flow. Submission is manual.
 
-Moodle remains the authority on attempt access. The app requires an active attempt and the Moodle web-service functions that read and save responses. Safe Exam Browser quizzes and expired attempts are not accessible from the desktop workspace. Secure Window attempts preserve Moodle's fullscreen requirement while AI Answer is used.
+Moodle remains the authority on attempt access. The app requires an active attempt and the Moodle web-service functions that read and save responses. Safe Exam Browser quizzes and expired attempts are not accessible from the desktop workspace. Secure Window attempts retain their reported browser mode but run in the normal window with standard editing and clipboard access.
 
 The selected vision-capable 9Router model can receive Moodle-hosted question images when the endpoint advertises vision in its model catalog. AI Answer supports up to three PNG, JPEG or WebP images of at most 2 MiB each per question. Images are retrieved using the current Moodle session and kept in memory for the request.

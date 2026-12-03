@@ -3,7 +3,6 @@ import type { AiResult, PracticeRunResult } from '../../shared/ai'
 import { AiConfigurationStore } from '../services/ai/config'
 import { PracticeAi, practiceError } from '../services/ai/practice'
 import { app, BrowserWindow, clipboard, ipcMain, shell } from 'electron'
-import type { WebContents } from 'electron'
 import { z } from 'zod'
 import { accountIdSchema, signInSchema } from '../../shared/account-schemas'
 import { accountChannels } from '../../shared/accounts'
@@ -253,20 +252,6 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   register(aiChannels.cancel, z.tuple([z.uuid()]), ([request], { sender }) =>
     practiceAi.cancel(sender.id, request),
   )
-  async function isQuizFullscreen(
-    sender: WebContents,
-    target: { courseId: number; moduleId: number },
-  ) {
-    if (sender.isDestroyed()) return false
-    const selector = `[data-quiz-exam][data-course="${target.courseId}"][data-module="${target.moduleId}"]`
-    const fullscreen = await sender
-      .executeJavaScriptInIsolatedWorld(1004, [
-        { code: 'document.fullscreenElement?.matches(' + JSON.stringify(selector) + ') === true' },
-      ])
-      .catch(() => false)
-    return fullscreen === true
-  }
-
   register(
     aiChannels.practice,
     z.tuple([accountIdSchema, location, practiceRequestSchema]),
@@ -276,26 +261,15 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
         const result: PracticeRunResult = { total: 0, outcomes: [] }
         const cancel = () => practiceAi.cancel(senderId, request.id)
         sender.once('destroyed', cancel)
-        sender.on('leave-html-full-screen', cancel)
         try {
-          await practiceAi.run(
-            senderId,
-            id,
-            target,
-            request,
-            () => isQuizFullscreen(sender, target),
-            (progress) => {
-              result.total = progress.total
-              if (progress.outcome) result.outcomes.push(progress.outcome)
-              if (!sender.isDestroyed()) sender.send(aiChannels.progress, progress)
-            },
-          )
+          await practiceAi.run(senderId, id, target, request, (progress) => {
+            result.total = progress.total
+            if (progress.outcome) result.outcomes.push(progress.outcome)
+            if (!sender.isDestroyed()) sender.send(aiChannels.progress, progress)
+          })
           return result
         } finally {
-          if (!sender.isDestroyed()) {
-            sender.removeListener('destroyed', cancel)
-            sender.removeListener('leave-html-full-screen', cancel)
-          }
+          if (!sender.isDestroyed()) sender.removeListener('destroyed', cancel)
         }
       }),
   )
@@ -316,8 +290,7 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   learning(
     learningChannels.quiz,
     z.tuple([accountIdSchema, location, quizCommand]),
-    ([id, target, command], { sender }) =>
-      quizzes.execute(id, target, command, () => isQuizFullscreen(sender, target)),
+    ([id, target, command]) => quizzes.execute(id, target, command),
   )
   learning(
     learningChannels.assignment,

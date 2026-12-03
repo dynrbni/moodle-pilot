@@ -40,8 +40,6 @@ const response = z
 export function practiceError(error: unknown) {
   if (error instanceof AiError || error instanceof PracticePermissionError) return error.message
   if (error instanceof MoodleError) {
-    if (error.code === 'quiz_fullscreen')
-      return 'Return to Secure Window fullscreen to use AI Answer.'
     if (error.code === 'cancelled') return 'AI processing cancelled.'
     if (error.code === 'expired') return 'Your Moodle session expired. Sign in again.'
     if (error.code === 'network' || error.code === 'timeout')
@@ -224,7 +222,6 @@ export class PracticeAi {
     account: string,
     location: ActivityLocation,
     request: PracticeRequest,
-    isFullscreen: () => Promise<boolean>,
     publish: (progress: PracticeProgress) => void,
   ) {
     const revision = this.settings.revision
@@ -240,7 +237,6 @@ export class PracticeAi {
         location,
         request,
         controller.signal,
-        isFullscreen,
         async (questions, context, revalidate) => {
           const check = () => {
             context.check()

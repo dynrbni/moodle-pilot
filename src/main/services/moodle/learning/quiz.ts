@@ -122,6 +122,7 @@ function quizSecurity(browserSecurity: string | undefined, rules: string[]): Qui
   if (!knownRules || (!secureWindow && browserSecurity && browserSecurity !== '-')) {
     return { browser: 'unsupported', passwordRequired }
   }
+  // Keep Moodle's browser mode for reporting; the native workspace does not enforce it.
   return { browser: secureWindow ? 'secure-window' : 'standard', passwordRequired }
 }
 const participation = [
@@ -215,13 +216,7 @@ async function practiceAccess(
   )
     return { allowed: false, issue: 'Moodle did not grant the required attempt API capabilities.' }
 
-  return readPracticeGrant(
-    context.account.server,
-    location,
-    quiz,
-    context.signal,
-    security.browser === 'secure-window',
-  )
+  return readPracticeGrant(context.account.server, location, quiz, context.signal)
 }
 
 export class NativeQuizzes {
@@ -238,7 +233,6 @@ export class NativeQuizzes {
     location: ActivityLocation,
     request: PracticeRequest,
     signal: AbortSignal,
-    isFullscreen: () => Promise<boolean>,
     process: (
       questions: PracticeQuestion[],
       context: LearningContext,
@@ -259,11 +253,6 @@ export class NativeQuizzes {
           return quiz
         }
         const expected = await getQuiz()
-        let secureWindow = false
-        const requirePracticeFullscreen = async () => {
-          if (secureWindow && !(await isFullscreen())) throw new MoodleError('quiz_fullscreen')
-          context.check()
-        }
         let activePage: number | undefined
         const revalidate = async (current?: QuizMetadata) => {
           const quiz = current ?? (await getQuiz())
@@ -286,9 +275,7 @@ export class NativeQuizzes {
             )
           const grant = await practiceAccess(context, location, quiz, access)
           if (!grant.allowed) throw new PracticePermissionError(grant.issue)
-          secureWindow =
-            quizSecurity(quiz.browsersecurity, access.activerulenames).browser === 'secure-window'
-          await requirePracticeFullscreen()
+          context.check()
           const preflight = await context.call(
             'mod_quiz_get_attempt_access_information',
             { quizid, attemptid },
@@ -305,14 +292,14 @@ export class NativeQuizzes {
               throw new MoodleError('denied')
             activePage = attempt.currentpage
           }
-          await requirePracticeFullscreen()
+          context.check()
           return grant
         }
         await revalidate(expected)
         const questions: PracticeQuestion[] = []
         let page = request.target?.page ?? activePage ?? 0
         while (page >= 0 && page <= 1000) {
-          await requirePracticeFullscreen()
+          context.check()
           const data = await context.call(
             'mod_quiz_get_attempt_data',
             {
@@ -349,12 +336,7 @@ export class NativeQuizzes {
     )
   }
 
-  async execute(
-    account: string,
-    location: ActivityLocation,
-    command: QuizCommand,
-    isFullscreen: () => Promise<boolean>,
-  ) {
+  async execute(account: string, location: ActivityLocation, command: QuizCommand) {
     const lock = `${account}:${location.courseId}:${location.moduleId}`
     const exclusive = !['details', 'review-access', 'review'].includes(command.kind)
     if (exclusive && this.busy.has(lock)) throw new MoodleError('conflict')
@@ -367,7 +349,7 @@ export class NativeQuizzes {
     try {
       return await this.session.run(
         account,
-        (context) => this.run(context, location, command, isFullscreen),
+        (context) => this.run(context, location, command),
         deadline,
       )
     } catch (error) {
@@ -382,14 +364,9 @@ export class NativeQuizzes {
     context: LearningContext,
     location: ActivityLocation,
     command: QuizCommand,
-    isFullscreen: () => Promise<boolean>,
   ): Promise<QuizResponses[keyof QuizResponses]> {
     const { account } = context
-    let requireFullscreen = false
-    const call: LearningContext['call'] = async (method, fields, schema) => {
-      if (requireFullscreen && !(await isFullscreen())) throw new MoodleError('quiz_fullscreen')
-      return context.call(method, fields, schema)
-    }
+    const call: LearningContext['call'] = context.call
     const { quizzes } = await call(
       'mod_quiz_get_quizzes_by_courses',
       { 'courseids[0]': String(location.courseId) },
@@ -577,8 +554,6 @@ export class NativeQuizzes {
 
     if (attemptIssue) throw new MoodleError('unsupported')
     if (!access?.canattempt) throw new MoodleError('denied')
-    requireFullscreen = security.browser === 'secure-window'
-    if (requireFullscreen && !(await isFullscreen())) throw new MoodleError('quiz_fullscreen')
     if (
       needsPassword &&
       !command.password &&
