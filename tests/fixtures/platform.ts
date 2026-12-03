@@ -1,6 +1,6 @@
 import { _electron as electron, expect } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
-import type { PlatformStatus } from '../../src/shared/platform'
+import type { CloudCatalog, PlatformStatus } from '../../src/shared/platform'
 
 export async function platformFixture(app: ElectronApplication) {
   await app.evaluate(({ net, shell }) => {
@@ -36,6 +36,15 @@ export async function platformFixture(app: ElectronApplication) {
       },
       opened: [] as string[],
       mode: 'balanced',
+      managedRequests: [] as unknown[],
+      cloudItems: [
+        {
+          id: '30000000-0000-4000-8000-000000000001',
+          title: 'Seasons',
+          question: 'Why do seasons change?',
+          hasImage: false,
+        },
+      ],
     }
     Object.assign(globalThis, { moodlePilotPlatformFixture: fixture })
     const actualFetch = globalThis.fetch
@@ -104,14 +113,7 @@ export async function platformFixture(app: ElectronApplication) {
                 concurrency: 1,
                 maxOutputTokens: 4000,
                 vision: true,
-                items: [
-                  {
-                    id: '30000000-0000-4000-8000-000000000001',
-                    title: 'Seasons',
-                    question: 'Why do seasons change?',
-                    hasImage: false,
-                  },
-                ],
+                items: fixture.cloudItems,
               }
             : { status: 'AI_DISABLED' },
         )
@@ -120,9 +122,14 @@ export async function platformFixture(app: ElectronApplication) {
         const body = JSON.parse(String(options?.body))
         if (body.action === 'status') return Response.json({ status: 'OK' })
         fixture.mode = body.mode
+        fixture.managedRequests.push(body)
         return Response.json({
           status: 'OK',
-          answers: [{ id: body.items[0], explanation: 'Earth’s axis is tilted.' }],
+          answers: (body.items as string[]).map((id) => ({
+            id,
+            explanation:
+              id === '30000000-0000-4000-8000-000000000002' ? '3' : 'Earth’s axis is tilted.',
+          })),
         })
       }
       return Response.json(null)
@@ -139,6 +146,7 @@ export async function updatePlatform(
     unavailable?: boolean
     suspended?: boolean
     account?: string
+    cloudItems?: CloudCatalog['items']
   },
 ) {
   await app.evaluate((_electron, update) => {

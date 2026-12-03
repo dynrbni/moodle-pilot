@@ -78,7 +78,13 @@ export const cloudCatalog = z.object({
   vision: z.boolean().optional(),
   items: z
     .array(
-      z.object({ id: z.uuid(), title: z.string(), question: z.string(), hasImage: z.boolean() }),
+      z.object({
+        id: z.uuid(),
+        title: z.string(),
+        question: z.string(),
+        hasImage: z.boolean(),
+        choices: z.array(z.string()).nullable().optional(),
+      }),
     )
     .optional(),
 })

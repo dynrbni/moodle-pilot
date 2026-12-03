@@ -93,7 +93,7 @@ export default function CloudPractice() {
         {availability === 'AVAILABLE' && !items.length && (
           <p>No approved questions are available for your account.</p>
         )}
-        {items.map(({ id, title, question, hasImage }) => (
+        {items.map(({ id, title, question, hasImage, choices }) => (
           <label key={id}>
             <input
               type="checkbox"
@@ -108,6 +108,11 @@ export default function CloudPractice() {
               </strong>
               <br />
               {question}
+              {choices?.map((choice) => (
+                <span key={choice} className="block">
+                  {choice}
+                </span>
+              ))}
             </span>
           </label>
         ))}

@@ -1,4 +1,4 @@
-import { aiSettingsInput, practiceRequestSchema } from '../../shared/ai'
+import { aiSettingsInput, isAiConfigured, practiceRequestSchema } from '../../shared/ai'
 import type { AiResult, PracticeRunResult } from '../../shared/ai'
 import { AiConfigurationStore } from '../services/ai/config'
 import { PracticeAi, practiceError } from '../services/ai/practice'
@@ -143,8 +143,8 @@ export function registerDesktopIpc(rendererUrl: string, access: PlatformAccess, 
     synchronization.background(true),
   )
   const aiConfiguration = new AiConfigurationStore(directory)
-  const practiceAi = new PracticeAi(quizzes, aiConfiguration)
-  const managedAi = new ManagedAi(directory, access, () => aiConfiguration.get().hasKey)
+  const managedAi = new ManagedAi(directory, access, () => isAiConfigured(aiConfiguration.get()))
+  const practiceAi = new PracticeAi(quizzes, aiConfiguration, managedAi)
   const diagnostics = new MoodleDiagnostics(accounts, synchronization, directory)
 
   function register<T, R>(
@@ -332,7 +332,7 @@ export function registerDesktopIpc(rendererUrl: string, access: PlatformAccess, 
     z.tuple([accountIdSchema, location, practiceRequestSchema]),
     ([id, target, request], { sender }) =>
       aiResult(async () => {
-        enforcePersonalAi()
+        if (managedAi.preferences().provider === '9router') enforcePersonalAi()
         const senderId = sender.id
         const result: PracticeRunResult = { total: 0, outcomes: [] }
         const cancel = () => practiceAi.cancel(senderId, request.id)

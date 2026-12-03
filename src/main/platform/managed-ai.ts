@@ -2,6 +2,8 @@ import { join } from 'node:path'
 import { aiPreferences, cloudCatalog } from '../../shared/platform'
 import type { AiPreferences, CloudRequest } from '../../shared/platform'
 import type { PlatformAccess } from './access'
+import { cloudStatus } from '../../shared/cloud-ai-status'
+import { AiError } from '../services/ai/provider'
 import { readLocalFile, writeLocalFile } from '../local-file'
 
 export class ManagedAi {
@@ -17,12 +19,15 @@ export class ManagedAi {
   }
 
   preferences(): AiPreferences {
-    return (
-      readLocalFile(this.file, aiPreferences) ?? {
-        provider: this.hasPersonalConfiguration() ? '9router' : 'moodlepilot',
-        reasoning: 'balanced',
-      }
+    return this.configuredPreferences(
+      readLocalFile(this.file, aiPreferences) ?? { provider: 'moodlepilot', reasoning: 'balanced' },
     )
+  }
+
+  private configuredPreferences(input: AiPreferences): AiPreferences {
+    return input.provider === '9router' && !this.hasPersonalConfiguration()
+      ? { ...input, provider: 'moodlepilot' }
+      : input
   }
 
   save(input: AiPreferences) {
@@ -30,8 +35,9 @@ export class ManagedAi {
     if (status.state !== 'READY' || (input.provider === '9router' && !status.personalAi)) {
       throw new Error('This provider is unavailable.')
     }
-    writeLocalFile(this.file, input)
-    return input
+    const preferences = this.configuredPreferences(input)
+    writeLocalFile(this.file, preferences)
+    return preferences
   }
 
   async catalog() {
@@ -41,12 +47,13 @@ export class ManagedAi {
     return { ...catalog, status: status === 'OK' ? 'AVAILABLE' : status }
   }
 
-  async run(sender: number, input: CloudRequest) {
+  async run(sender: number, input: CloudRequest, quizSignal?: AbortSignal) {
     const status = this.access.read()
     const settings = this.preferences()
-    if (status.state !== 'READY' || settings.provider !== 'moodlepilot' || !status.cloudAi) {
-      throw new Error('MoodlePilot AI is unavailable.')
+    if (status.state !== 'READY' || settings.provider !== 'moodlepilot') {
+      throw new AiError('MoodlePilot AI is unavailable.')
     }
+    if (!status.cloudAi) throw new AiError(cloudStatus('AI_DISABLED'))
     if (new Set(input.items).size !== input.items.length || this.requests.size) {
       throw new Error('Choose distinct questions and wait for the active request to finish.')
     }
@@ -54,9 +61,11 @@ export class ManagedAi {
     const controller = new AbortController()
     this.requests.set(key, controller)
     try {
+      const signals = [controller.signal, AbortSignal.timeout(90_000)]
+      if (quizSignal) signals.push(quizSignal)
       return await this.access.runAi(
-        { ...input, mode: settings.reasoning },
-        AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]),
+        { ...input, mode: settings.reasoning, ...(quizSignal ? { purpose: 'quiz-answer' } : {}) },
+        AbortSignal.any(signals),
       )
     } finally {
       this.requests.delete(key)

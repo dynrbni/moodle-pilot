@@ -197,6 +197,7 @@ foreach (array_slice($questions, 1, 6) as $index => $question) {
 
 $richessay = $questiongenerator->create_question('essay', null, [
     'category' => $category->id, 'name' => 'Rich essay', 'responseformat' => 'editor',
+    'questiontext' => ['text' => '<p>Why do seasons change?</p>', 'format' => FORMAT_HTML],
 ]);
 $essayquiz = $generator->create_module('quiz', [
     'course' => $course->id, 'name' => 'Fixture Rich Essay Quiz', 'browsersecurity' => '-',
@@ -205,6 +206,20 @@ $essayquiz = $generator->create_module('quiz', [
 quiz_add_quiz_question($richessay->id, $essayquiz, 1);
 \mod_quiz\quiz_settings::create($essayquiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 $DB->set_field('quiz', 'reviewattempt', 0x11110, ['id' => $essayquiz->id]);
+
+$cloudquiz = $generator->create_module('quiz', [
+    'course' => $course->id, 'name' => 'Fixture Managed AI Quiz',
+    'browsersecurity' => '-', 'navmethod' => 'free', 'grade' => 0, 'attempts' => 1,
+]);
+$cloudchoice = $questiongenerator->create_question('multichoice', 'one_of_four', [
+    'category' => $category->id, 'shuffleanswers' => 0,
+    'questiontext' => ['text' => '<p>Which planet is closest to the Sun?</p>', 'format' => FORMAT_HTML],
+    'answer' => array_map(fn($planet) => ['text' => $planet, 'format' => FORMAT_PLAIN],
+        ['Venus', 'Earth', 'Mercury', 'Mars', '']),
+]);
+quiz_add_quiz_question($richessay->id, $cloudquiz, 1);
+quiz_add_quiz_question($cloudchoice->id, $cloudquiz, 1);
+\mod_quiz\quiz_settings::create($cloudquiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 
 $securepractice = $generator->create_module('quiz', [
     'course' => $course->id, 'name' => 'Fixture Secure AI Practice', 'browsersecurity' => 'securewindow',

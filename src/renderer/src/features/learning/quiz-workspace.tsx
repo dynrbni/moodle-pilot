@@ -1,4 +1,6 @@
-import { useAiConfiguration } from '../ai/configuration'
+import { useAiConfiguration, useAiPreferences } from '../ai/configuration'
+import { cloudStatus, useCloudCatalog } from '../ai/cloud'
+import { supportsManagedQuizQuestion } from '../../../../shared/managed-quiz'
 import { usePlatform } from '../platform/context'
 import { AiAnswerButton, PracticeProgressPanel, usePracticeAi } from '../ai/practice'
 import { ErrorToast } from '../../components/error-toast'
@@ -715,17 +717,31 @@ function AttemptWorkspace({
   }
 
   const configuration = useAiConfiguration()
-  const { personalAi } = usePlatform()
+  const preferences = useAiPreferences()
+  const { personalAi, cloudAi } = usePlatform()
+  const selectedProvider = preferences.data?.provider
+  const usesCloud = selectedProvider === 'moodlepilot'
   const showAiControls = !paused && !summaryOnly && !expired
-  const providerIssue = !personalAi
-    ? 'Personal 9Router is disabled for this workspace.'
-    : configuration.isPending
-      ? 'Checking your saved 9Router connection…'
-      : configuration.isError
-        ? 'Could not read your saved 9Router connection.'
-        : !isAiConfigured(configuration.data)
-          ? 'No 9Router connection is saved. Add a key and model in AI Configuration.'
-          : undefined
+  const catalog = useCloudCatalog(showAiControls && usesCloud && cloudAi)
+  function selectedProviderIssue() {
+    if (preferences.isError) return 'Could not read your AI provider preference.'
+    if (!selectedProvider) return 'Checking your AI provider…'
+    if (usesCloud) {
+      if (!cloudAi) return cloudStatus('AI_DISABLED')
+      if (catalog.isPending) return 'Checking MoodlePilot AI…'
+      if (catalog.data?.status !== 'AVAILABLE') return cloudStatus(catalog.data?.status)
+      if (!catalog.data.items?.some((item) => !item.hasImage)) {
+        return 'There are no approved text questions in the MoodlePilot AI catalog.'
+      }
+      return
+    }
+    if (!personalAi) return 'Personal 9Router is disabled for this workspace.'
+    if (configuration.isPending) return 'Checking your saved 9Router connection…'
+    if (configuration.isError) return 'Could not read your saved 9Router connection.'
+    if (!isAiConfigured(configuration.data))
+      return 'Save a 9Router key and model in AI Configuration.'
+  }
+  const providerIssue = selectedProviderIssue()
   const practiceEnabled = showAiControls && info.practiceEligible && !providerIssue
   const practiceUnavailable =
     info.practiceIssue ??
@@ -1105,6 +1121,9 @@ function AttemptWorkspace({
                       running={ai.running?.slot === question.slot}
                       unavailable={
                         practiceUnavailable ??
+                        (usesCloud && !supportsManagedQuizQuestion(question)
+                          ? 'MoodlePilot AI cannot answer this question format.'
+                          : undefined) ??
                         (ai.running
                           ? 'AI is already processing this attempt.'
                           : answered(question, dirty[question.slot])
@@ -1185,7 +1204,9 @@ function AttemptWorkspace({
                       onClick={() => startAi()}
                     />
                     {practiceEnabled ? (
-                      <p>Uses your saved 9Router connection.</p>
+                      <p>
+                        {usesCloud ? 'Uses MoodlePilot AI.' : 'Uses your saved 9Router connection.'}
+                      </p>
                     ) : (
                       <p>{practiceUnavailable}</p>
                     )}

@@ -1,5 +1,14 @@
+import { randomUUID } from 'node:crypto'
+import { load } from 'cheerio'
 import { z } from 'zod'
 import type { ActivityLocation } from '../../../shared/learning'
+import { cloudStatus } from '../../../shared/cloud-ai-status'
+import {
+  normalizeManagedQuizPrompt,
+  supportsManagedQuizQuestion,
+} from '../../../shared/managed-quiz'
+import type { ManagedAi } from '../../platform/managed-ai'
+import { moodleText } from '../moodle/moodle-text'
 import type { NativeQuestion } from '../../../shared/quiz-workspace'
 import { isAiConfigured } from '../../../shared/ai'
 import type {
@@ -73,6 +82,30 @@ export function supportsPractice(question: NativeQuestion) {
 }
 
 class InvalidPracticeAnswer extends AiError {}
+
+function managedPromptKey(prompt: string, options: string[] = []) {
+  return JSON.stringify([
+    normalizeManagedQuizPrompt(prompt),
+    options.map(normalizeManagedQuizPrompt).sort(),
+  ])
+}
+
+function managedChoiceLabels(question: NativeQuestion) {
+  const control = question.controls[0]
+  if (control?.kind !== 'radio') return []
+  return control.options.map(({ html }) => {
+    const $ = load(html, {}, false)
+    $('.answernumber').remove()
+    return normalizeManagedQuizPrompt(moodleText($.root().html()))
+  })
+}
+
+function managedAnswerValue(answer: string | undefined, choices: string[]) {
+  if (!choices.length) return answer
+  const choice = answer && /^\d+$/u.test(answer) ? Number(answer) : 0
+  const label = [...choices].sort()[choice - 1]
+  return label === undefined ? undefined : choices.indexOf(label) + 1
+}
 
 export function validatePracticeAnswer(question: NativeQuestion, content: string) {
   let json: unknown
@@ -209,6 +242,7 @@ export class PracticeAi {
   constructor(
     private readonly quizzes: NativeQuizzes,
     private readonly settings: AiConfigurationStore,
+    private readonly managed: ManagedAi,
   ) {}
 
   pause() {
@@ -229,7 +263,9 @@ export class PracticeAi {
     publish: (progress: PracticeProgress) => void,
   ) {
     const revision = this.settings.revision
-    if (!isAiConfigured(this.settings.get()))
+    const preferences = this.managed.preferences()
+    const usesCloud = preferences.provider === 'moodlepilot'
+    if (!usesCloud && !isAiConfigured(this.settings.get()))
       throw new AiError('Save an API key and model in AI Configuration.')
     const key = [sender, account, location.courseId, location.moduleId, request.attemptId].join(':')
     if (this.jobs.has(key)) throw new AiError('AI is already processing this attempt.')
@@ -244,12 +280,15 @@ export class PracticeAi {
         async (questions, context, revalidate) => {
           const check = () => {
             context.check()
-            if (this.settings.revision !== revision)
+            const current = this.managed.preferences()
+            if (
+              current.provider !== preferences.provider ||
+              (usesCloud && current.reasoning !== preferences.reasoning) ||
+              (!usesCloud && this.settings.revision !== revision)
+            )
               throw new AiError('AI configuration changed. Start a new request.')
           }
           check()
-          const settings = this.settings.get()
-          const provider = this.settings.provider()
           const skip = new Set(request.skipSlots)
           const total = questions.length
           const report = (outcome?: PracticeOutcome) => publish({ id: request.id, total, outcome })
@@ -279,6 +318,12 @@ export class PracticeAi {
             return allowed
           })
           if (!eligible.length) return
+          if (usesCloud) {
+            await this.answerManaged(sender, eligible, context.signal, check, revalidate, report)
+            return
+          }
+          const settings = this.settings.get()
+          const provider = this.settings.provider()
           const catalog = await this.settings.catalog()
           check()
           const model = catalog.models.find(({ id }) => id === settings.model)
@@ -342,6 +387,81 @@ export class PracticeAi {
       )
     } finally {
       this.jobs.delete(key)
+    }
+  }
+
+  private async answerManaged(
+    sender: number,
+    questions: { page: number; question: NativeQuestion }[],
+    signal: AbortSignal,
+    check: () => void,
+    revalidate: () => Promise<unknown>,
+    report: (outcome: PracticeOutcome) => void,
+  ) {
+    const catalog = await this.managed.catalog()
+    if (catalog.status !== 'AVAILABLE') throw new AiError(cloudStatus(catalog.status))
+    const byPrompt = new Map(
+      catalog.items
+        ?.filter((item) => !item.hasImage)
+        .map((item) => [managedPromptKey(item.question, item.choices ?? []), item.id]),
+    )
+    const selected = new Map<string, (typeof questions)[number] & { choices: string[] }>()
+    for (const entry of questions) {
+      const { question } = entry
+      const supported = supportsManagedQuizQuestion(question)
+      const choices = supported ? managedChoiceLabels(question) : []
+      const item =
+        supported && choices.every(Boolean) && new Set(choices).size === choices.length
+          ? byPrompt.get(managedPromptKey(moodleText(question.html), choices))
+          : undefined
+      if (item && !selected.has(item)) {
+        selected.set(item, { ...entry, choices })
+      } else {
+        report({
+          slot: question.slot,
+          status: 'skipped',
+          message: !supported
+            ? 'MoodlePilot AI cannot answer this question format.'
+            : item
+              ? 'This approved question is already included in this run.'
+              : 'This question is not in the approved MoodlePilot AI catalog.',
+        })
+      }
+    }
+    const entries = [...selected]
+    const size = catalog.maxQuestions ?? 1
+    for (let index = 0; index < entries.length; index += size) {
+      const batch = entries.slice(index, index + size)
+      await revalidate()
+      check()
+      const { status, answers } = await this.managed.run(
+        sender,
+        { id: randomUUID(), items: batch.map(([id]) => id) },
+        signal,
+      )
+      if (status !== 'OK' || !answers) throw new AiError(cloudStatus(status))
+      await revalidate()
+      check()
+      for (const [id, { page, question, choices }] of batch) {
+        const explanation = answers.find((answer) => answer.id === id)?.explanation
+        try {
+          const values = validatePracticeAnswer(
+            question,
+            JSON.stringify({
+              questionId: question.slot,
+              type: question.type,
+              answer: [managedAnswerValue(explanation, choices)],
+            }),
+          )
+          report({
+            slot: question.slot,
+            status: 'answered',
+            answer: { page, slot: question.slot, revision: question.revision, values },
+          })
+        } catch (error) {
+          report({ slot: question.slot, status: 'failed', message: practiceError(error) })
+        }
+      }
     }
   }
 }
