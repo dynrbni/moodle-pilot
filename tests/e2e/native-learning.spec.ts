@@ -546,6 +546,28 @@ test('allows windowed navigation and paste in a lab exam configured without brow
     await page.getByRole('button', { name: 'Submit attempt…' }).click()
     await page.getByRole('button', { name: 'Confirm quiz submission' }).click()
     await expect(page.getByText('Moodle confirmed submission of attempt 1.')).toBeVisible()
+    await page.getByRole('link', { name: 'AI Configuration' }).click()
+    const baseUrl = page.getByLabel('Base URL')
+    await baseUrl.fill('http://localhost:20128/v1')
+    await baseUrl.press('ControlOrMeta+A')
+    expect(await baseUrl.evaluate((input: HTMLInputElement) => input.selectionEnd)).toBe(25)
+    await baseUrl.evaluate((input) => {
+      for (const type of ['copy', 'paste']) {
+        input.addEventListener(type, (event) => {
+          event.preventDefault()
+          input.setAttribute('data-fixture-' + type, 'true')
+        })
+      }
+    })
+    await baseUrl.press('ControlOrMeta+C')
+    await baseUrl.press('ControlOrMeta+V')
+    await expect(baseUrl).toHaveAttribute('data-fixture-copy', 'true')
+    await expect(baseUrl).toHaveAttribute('data-fixture-paste', 'true')
+    await app.evaluate(({ Menu }) => Reflect.deleteProperty(Menu, 'fixtureEditMenu'))
+    await baseUrl.click({ button: 'right' })
+    await expect
+      .poll(() => app.evaluate(({ Menu }) => Reflect.get(Menu, 'fixtureEditMenu')))
+      .toEqual(expect.arrayContaining(['copy', 'paste', 'selectall']))
   } finally {
     await app.close()
   }

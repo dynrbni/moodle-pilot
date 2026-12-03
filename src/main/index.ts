@@ -36,11 +36,10 @@ function createMainWindow(): void {
     if (!params.isEditable && !params.selectionText) return
     const contents = window.webContents
     if (!isTrustedRenderer(contents.getURL(), rendererUrl)) return
-    const location = JSON.stringify([params.x, params.y])
     void contents
       .executeJavaScriptInIsolatedWorld(1004, [
         {
-          code: `Boolean(document.elementFromPoint(...${location})?.closest('[data-quiz-editing]'))`,
+          code: "document.fullscreenElement?.matches('[data-quiz-exam]') !== true",
         },
       ])
       .then((permitted) => {

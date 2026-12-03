@@ -1113,12 +1113,7 @@ function AttemptWorkspace({
     </div>
   )
   const workspaceContent = (
-    <section
-      className="quiz-workspace learning-reader"
-      data-quiz-editing={info.security.browser === 'standard' ? '' : undefined}
-      ref={workspace}
-      hidden={paused}
-    >
+    <section className="quiz-workspace learning-reader" ref={workspace} hidden={paused}>
       {fullscreen ? (
         <header className="page-heading quiz-fullscreen-heading">
           <div className="page-title">
