@@ -15,7 +15,7 @@ import { aiData } from './configuration'
 type Progress = {
   total: number
   outcomes: Record<number, PracticeOutcome>
-  phase: 'processing' | 'complete' | 'partial' | 'cancelled' | 'failed'
+  phase: 'processing' | 'saving' | 'complete' | 'partial' | 'cancelled' | 'failed'
 }
 
 export function usePracticeAi(
@@ -24,6 +24,7 @@ export function usePracticeAi(
   attemptId: number,
   enabled: boolean,
   apply: (answer: PracticeAnswer) => boolean,
+  finalize?: () => Promise<boolean>,
 ) {
   const active = useRef<
     { id: string; slot?: number; cancelled: boolean; seen: Set<number> } | undefined
@@ -32,6 +33,10 @@ export function usePracticeAi(
   const [running, setRunning] = useState<{ slot?: number }>()
   const [progress, setProgress] = useState<Progress>()
   const applyAnswer = useEffectEvent((answer: PracticeAnswer) => apply(answer))
+  const finalizeRef = useRef(finalize)
+  useEffect(() => {
+    finalizeRef.current = finalize
+  }, [finalize])
 
   function cancel() {
     const job = active.current
@@ -112,6 +117,15 @@ export function usePracticeAi(
     } finally {
       if (active.current === job) {
         active.current = undefined
+        let saved = true
+        if (!job.cancelled) {
+          setProgress((current) => (current ? { ...current, phase: 'saving' } : current))
+          try {
+            saved = (await finalizeRef.current?.()) ?? true
+          } catch {
+            saved = false
+          }
+        }
         setRunning(undefined)
         setProgress((current) => {
           if (!current) return
@@ -120,7 +134,7 @@ export function usePracticeAi(
           const hasFailures = outcomes.some(({ status }) => status === 'failed')
           const phase = job.cancelled
             ? 'cancelled'
-            : failed || hasFailures
+            : failed || !saved || hasFailures
               ? hasAnswers
                 ? 'partial'
                 : 'failed'
@@ -150,9 +164,11 @@ export function PracticeProgressPanel({
   )
   const issue = outcomes.find((outcome) => 'message' in outcome && outcome.message)
   const processing = progress.phase === 'processing'
+  const saving = progress.phase === 'saving'
   const percent = progress.total ? Math.round((outcomes.length / progress.total) * 100) : 0
   const title = {
     processing: 'AI processing',
+    saving: 'Saving AI answers',
     complete: 'AI processing complete',
     partial: 'AI processing partially complete',
     cancelled: 'AI processing cancelled',
@@ -187,8 +203,10 @@ export function PracticeProgressPanel({
       ) : processing ? (
         <p>Checking practice access…</p>
       ) : null}
-      {!processing && issue && 'message' in issue && <p>{issue.message}</p>}
-      {processing ? (
+      {!processing && !saving && issue && 'message' in issue && <p>{issue.message}</p>}
+      {saving ? (
+        <p>Saving all answers to Moodle…</p>
+      ) : processing ? (
         <Button type="button" variant="outline" onClick={cancel}>
           Cancel AI processing
         </Button>

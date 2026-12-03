@@ -716,6 +716,7 @@ function AttemptWorkspace({
   const [online, setOnline] = useState(navigator.onLine)
   const [summaryOnly, setSummaryOnly] = useState(attempt.state === 'overdue')
   const saving = useRef<Promise<boolean> | undefined>(undefined)
+  const retryable = useRef(false)
   const navigation = useRef(false)
   const workspace = useRef<HTMLElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -832,28 +833,35 @@ function AttemptWorkspace({
         : undefined)
   const finishAvailable = page && (info.navigation === 'free' || page.next < 0 || expired)
   const touchedDuringAi = useRef(new Set<number>())
-  const ai = usePracticeAi(account, location, attempt.id, practiceEnabled, (answer) => {
-    const edits = currentEdits()
-    if (edits[answer.slot] || touchedDuringAi.current.has(answer.slot)) return false
-    if (
-      page?.page === answer.page &&
-      !page.questions.some(
-        ({ slot, revision }) => slot === answer.slot && revision === answer.revision,
+  const ai = usePracticeAi(
+    account,
+    location,
+    attempt.id,
+    practiceEnabled,
+    (answer) => {
+      const edits = currentEdits()
+      if (edits[answer.slot] || touchedDuringAi.current.has(answer.slot)) return false
+      if (
+        page?.page === answer.page &&
+        !page.questions.some(
+          ({ slot, revision }) => slot === answer.slot && revision === answer.revision,
+        )
       )
-    )
-      return false
-    replaceEdits({
-      ...edits,
-      [answer.slot]: {
-        page: answer.page,
-        slot: answer.slot,
-        revision: answer.revision,
-        values: answer.values,
-        practiceAi: true,
-      },
-    })
-    return true
-  })
+        return false
+      replaceEdits({
+        ...edits,
+        [answer.slot]: {
+          page: answer.page,
+          slot: answer.slot,
+          revision: answer.revision,
+          values: answer.values,
+          practiceAi: true,
+        },
+      })
+      return true
+    },
+    flushAll,
+  )
   function startAi(target?: { page: number; slot: number }) {
     if (!practiceEnabled || practiceUnavailable || ai.running) return
     touchedDuringAi.current.clear()
@@ -869,6 +877,7 @@ function AttemptWorkspace({
 
     const savePage = drafts[0]?.page ?? page.page
     const batch = drafts.filter((answer) => (answer.page ?? page.page) === savePage).slice(0, 100)
+    retryable.current = false
     setSave('saving')
     setError('')
     const request = (async () => {
@@ -926,6 +935,7 @@ function AttemptWorkspace({
               : item
           }),
         )
+        retryable.current = false
         setSave('idle')
         return true
       } catch (failure) {
@@ -933,6 +943,7 @@ function AttemptWorkspace({
           failure instanceof QuizRequestError &&
           (transientSaveErrors.has(failure.code) || failure.code === 'quiz_fullscreen')
         ) {
+          retryable.current = true
           setSave('retrying')
           if (failure.code !== 'quiz_fullscreen')
             notify('warning', 'Moodle could not save your changes. MoodlePilot will retry.')
@@ -971,8 +982,15 @@ function AttemptWorkspace({
   }
 
   async function flushAll() {
+    let retries = 0
     while (Object.keys(currentEdits()).length) {
-      if (!(await flush())) return false
+      if (!(await flush())) {
+        if (!retryable.current || paused || expired || !online || retries >= 2) return false
+        retries += 1
+        await new Promise((resolve) => window.setTimeout(resolve, 700))
+        continue
+      }
+      retries = 0
     }
     return true
   }
@@ -999,10 +1017,14 @@ function AttemptWorkspace({
     )
       return
     const delay =
-      save === 'retrying' ? 4000 : Math.min(5000, Math.max(750, (info.autosaveSeconds || 2) * 1000))
+      save === 'retrying'
+        ? 4000
+        : ai.running
+          ? 300
+          : Math.min(1500, Math.max(500, (info.autosaveSeconds || 2) * 1000))
     const timer = window.setTimeout(() => autosave(), delay)
     return () => window.clearTimeout(timer)
-  }, [busy, dirty, expired, info.autosaveSeconds, online, paused, save])
+  }, [ai.running, busy, dirty, expired, info.autosaveSeconds, online, paused, save])
 
   async function interact(action: () => Promise<void>, pending?: typeof pendingAction) {
     if (navigation.current || !online) return
