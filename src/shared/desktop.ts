@@ -14,6 +14,14 @@ import type { DiagnosticAction, DiagnosticResult } from './diagnostics'
 import type { SyncSettings } from './sync-settings'
 import type { AcademicResult } from './academic'
 import type { AccountResult, SignInInput } from './accounts'
+import type {
+  AccessSnapshot,
+  AiPreferences,
+  CloudAnswer,
+  CloudCatalog,
+  CloudRequest,
+  LoginProvider,
+} from './platform'
 
 export const aiChannels = {
   get: 'ai:get',
@@ -57,6 +65,21 @@ export interface AppInfo {
 }
 
 export interface DesktopApi extends LearningApi {
+  getPlatformAccess(): Promise<AccessSnapshot>
+  onPlatformAccess(callback: (access: AccessSnapshot) => void): () => void
+  retryPlatformAccess(): Promise<void>
+  signInPlatform(provider: LoginProvider): Promise<void>
+  cancelPlatformSignIn(): Promise<void>
+  signOutPlatform(): Promise<void>
+  claimLocalWorkspace(): Promise<void>
+  openPlatformUpdate(): Promise<void>
+  dismissAnnouncement(id: string): Promise<void>
+  requestPlatformAccountDeletion(): Promise<void>
+  getAiPreferences(): Promise<AiPreferences>
+  saveAiPreferences(input: AiPreferences): Promise<AiPreferences>
+  getCloudCatalog(): Promise<CloudCatalog>
+  runCloudPractice(input: CloudRequest): Promise<{ status: string; answers?: CloudAnswer[] }>
+  cancelCloudPractice(id: string): Promise<void>
   getAiConfiguration(): Promise<AiResult<AiConfiguration>>
   saveAiConfiguration(input: AiSettingsInput): Promise<AiResult<AiConfiguration>>
   resetAiConfiguration(): Promise<AiResult<AiConfiguration>>

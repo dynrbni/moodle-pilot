@@ -7,8 +7,29 @@ import { academicChannels } from '../shared/academic'
 import { accountChannels } from '../shared/accounts'
 import { aiChannels, appInfoChannel, windowChannels } from '../shared/desktop'
 import type { DesktopApi } from '../shared/desktop'
+import { platformChannels } from '../shared/platform-channels'
+import type { AccessSnapshot } from '../shared/platform'
 
 const api: DesktopApi = {
+  getPlatformAccess: () => ipcRenderer.invoke(platformChannels.read),
+  onPlatformAccess: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, access: AccessSnapshot) => callback(access)
+    ipcRenderer.on(platformChannels.changed, listener)
+    return () => ipcRenderer.removeListener(platformChannels.changed, listener)
+  },
+  retryPlatformAccess: () => ipcRenderer.invoke(platformChannels.retry),
+  signInPlatform: (provider) => ipcRenderer.invoke(platformChannels.connect, provider),
+  cancelPlatformSignIn: () => ipcRenderer.invoke(platformChannels.cancel),
+  signOutPlatform: () => ipcRenderer.invoke(platformChannels.signOut),
+  claimLocalWorkspace: () => ipcRenderer.invoke(platformChannels.claim),
+  openPlatformUpdate: () => ipcRenderer.invoke(platformChannels.update),
+  dismissAnnouncement: (id) => ipcRenderer.invoke(platformChannels.dismiss, id),
+  requestPlatformAccountDeletion: () => ipcRenderer.invoke(platformChannels.deleteRequest),
+  getAiPreferences: () => ipcRenderer.invoke(platformChannels.aiPreferences),
+  saveAiPreferences: (input) => ipcRenderer.invoke(platformChannels.aiSave, input),
+  getCloudCatalog: () => ipcRenderer.invoke(platformChannels.aiCatalog),
+  runCloudPractice: (input) => ipcRenderer.invoke(platformChannels.aiRun, input),
+  cancelCloudPractice: (id) => ipcRenderer.invoke(platformChannels.aiCancel, id),
   getAiConfiguration: () => ipcRenderer.invoke(aiChannels.get),
   saveAiConfiguration: (input) => ipcRenderer.invoke(aiChannels.save, input),
   resetAiConfiguration: () => ipcRenderer.invoke(aiChannels.reset),

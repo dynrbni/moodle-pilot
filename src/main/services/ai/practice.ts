@@ -211,6 +211,10 @@ export class PracticeAi {
     private readonly settings: AiConfigurationStore,
   ) {}
 
+  pause() {
+    for (const job of this.jobs.values()) job.controller.abort()
+  }
+
   cancel(sender: number, id: string) {
     for (const [key, job] of this.jobs) {
       if (key.startsWith(sender + ':') && job.id === id) job.controller.abort()

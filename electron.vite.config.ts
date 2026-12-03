@@ -18,7 +18,7 @@ export default defineConfig(({ command }) => ({
               "default-src 'none'",
               development ? "script-src 'self' 'unsafe-inline'" : "script-src 'self'",
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob:",
+              "img-src 'self' data: blob: https://avatars.githubusercontent.com https://lh3.googleusercontent.com",
               'media-src blob:',
               "worker-src 'self' blob:",
               "font-src 'self'",

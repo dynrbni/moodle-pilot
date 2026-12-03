@@ -37,55 +37,47 @@ import {
   syncSettingsSchema,
 } from '../services/moodle/sync-settings'
 import { Synchronization } from '../services/moodle/synchronization'
+import { ManagedAi } from '../platform/managed-ai'
+import type { PlatformAccess } from '../platform/access'
+import { aiPreferences, cloudRequest, loginProvider, platformChannels } from '../../shared/platform'
 
-export function registerDesktopIpc(rendererUrl: string): Synchronization {
-  const accounts = new AccountService()
-  const learningSession = new LearningSession(accounts)
-  const synchronization = new Synchronization(accounts)
-  const resources = new LearningResources(learningSession, () => synchronization.background(true))
-  const assignments = new NativeAssignments(learningSession, resources, () =>
-    synchronization.background(true),
-  )
-  const quizzes = new NativeQuizzes(learningSession, resources, () =>
-    synchronization.background(true),
-  )
-  const aiConfiguration = new AiConfigurationStore()
-  const practiceAi = new PracticeAi(quizzes, aiConfiguration)
-  const diagnostics = new MoodleDiagnostics(accounts, synchronization)
+const noArgs = z.tuple([])
+
+function registerTrusted<T, R>(
+  rendererUrl: string,
+  channel: string,
+  schema: z.ZodType<T>,
+  handle: (args: T, event: Electron.IpcMainInvokeEvent) => R,
+) {
+  ipcMain.handle(channel, (event, ...args: unknown[]) => {
+    const frame = event.senderFrame
+    if (!frame || frame.parent || !isTrustedRenderer(frame.url, rendererUrl)) {
+      throw new Error('Invalid desktop sender.')
+    }
+    const parsed = schema.safeParse(args)
+    if (!parsed.success) throw new Error('Invalid desktop request.')
+    return handle(parsed.data, event)
+  })
+}
+
+export function registerPlatformIpc(rendererUrl: string, access: PlatformAccess) {
   const simpleExamWindows = new WeakSet<BrowserWindow>()
-
   function register<T, R>(
     channel: string,
     schema: z.ZodType<T>,
     handle: (args: T, event: Electron.IpcMainInvokeEvent) => R,
   ) {
-    ipcMain.handle(channel, (event, ...args: unknown[]) => {
-      const frame = event.senderFrame
-      if (!frame || frame.parent || !isTrustedRenderer(frame.url, rendererUrl)) {
-        throw new Error('Invalid desktop sender.')
-      }
-      const parsed = schema.safeParse(args)
-      if (!parsed.success) throw new Error('Invalid desktop request.')
-      return handle(parsed.data, event)
-    })
+    registerTrusted(rendererUrl, channel, schema, handle)
   }
-
-  function account<T>(
-    channel: string,
-    schema: z.ZodType<T>,
-    handle: (args: T) => Accounts | Promise<Accounts>,
-  ) {
-    register(channel, schema, async (args): Promise<AccountResult> => {
-      try {
-        return { ok: true, data: await handle(args) }
-      } catch (error) {
-        return { ok: false, error: error instanceof MoodleError ? error.code : 'storage' }
-      }
-    })
-  }
-
-  const noArgs = z.tuple([])
-  const accountId = z.tuple([accountIdSchema])
+  register(platformChannels.read, noArgs, () => access.read())
+  register(platformChannels.retry, noArgs, () => access.connection())
+  register(platformChannels.connect, z.tuple([loginProvider]), ([provider]) =>
+    access.startOAuth(provider),
+  )
+  register(platformChannels.cancel, noArgs, () => access.cancelOAuth())
+  register(platformChannels.signOut, noArgs, () => access.signOut())
+  register(platformChannels.claim, noArgs, () => access.claim())
+  register(platformChannels.update, noArgs, () => access.openUpdate())
   register(appInfoChannel, noArgs, () => ({ version: app.getVersion() }))
   register(windowChannels.read, noArgs, (_args, { sender }) => ({
     fullscreen: BrowserWindow.fromWebContents(sender)?.isFullScreen() ?? false,
@@ -105,6 +97,7 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
       case 'releases':
         return shell.openExternal(`${repositoryUrl}/releases`)
       case 'prepare-exam': {
+        if (!access.ready()) return
         const window = BrowserWindow.fromWebContents(sender)
         if (
           process.platform === 'darwin' &&
@@ -125,6 +118,76 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
       }
     }
   })
+}
+
+export function registerDesktopIpc(rendererUrl: string, access: PlatformAccess, directory: string) {
+  const channels: string[] = []
+  let epoch = 0
+  let closed = false
+  const ready = () => !closed && access.ready()
+  const accounts = new AccountService(directory, ready)
+  const learningSession = new LearningSession(accounts)
+  const synchronization = new Synchronization(accounts, directory, ready)
+  const resources = new LearningResources(
+    learningSession,
+    () => synchronization.background(true),
+    directory,
+  )
+  const assignments = new NativeAssignments(
+    learningSession,
+    resources,
+    () => synchronization.background(true),
+    directory,
+  )
+  const quizzes = new NativeQuizzes(learningSession, resources, () =>
+    synchronization.background(true),
+  )
+  const aiConfiguration = new AiConfigurationStore(directory)
+  const practiceAi = new PracticeAi(quizzes, aiConfiguration)
+  const managedAi = new ManagedAi(directory, access, () => aiConfiguration.get().hasKey)
+  const diagnostics = new MoodleDiagnostics(accounts, synchronization, directory)
+
+  function register<T, R>(
+    channel: string,
+    schema: z.ZodType<T>,
+    handle: (args: T, event: Electron.IpcMainInvokeEvent) => R,
+  ) {
+    channels.push(channel)
+    registerTrusted(rendererUrl, channel, schema, async (args, event) => {
+      if (!ready()) throw new Error('MoodlePilot access required.')
+      const current = epoch
+      const result = await handle(args, event)
+      if (!ready() || current !== epoch) throw new Error('MoodlePilot access changed.')
+      return result
+    })
+  }
+  const accountId = z.tuple([accountIdSchema])
+  register(platformChannels.dismiss, z.tuple([z.uuid()]), ([id]) => access.dismiss(id))
+  register(platformChannels.deleteRequest, noArgs, () => access.requestDeletion())
+  register(platformChannels.aiPreferences, noArgs, () => managedAi.preferences())
+  register(platformChannels.aiSave, z.tuple([aiPreferences]), ([input]) => managedAi.save(input))
+  register(platformChannels.aiCatalog, noArgs, () => managedAi.catalog())
+  register(platformChannels.aiRun, z.tuple([cloudRequest]), ([input], { sender }) =>
+    managedAi.run(sender.id, input),
+  )
+  register(platformChannels.aiCancel, z.tuple([z.uuid()]), ([id], { sender }) =>
+    managedAi.cancel(sender.id, id),
+  )
+
+  function account<T>(
+    channel: string,
+    schema: z.ZodType<T>,
+    handle: (args: T) => Accounts | Promise<Accounts>,
+  ) {
+    register(channel, schema, async (args): Promise<AccountResult> => {
+      try {
+        return { ok: true, data: await handle(args) }
+      } catch (error) {
+        return { ok: false, error: error instanceof MoodleError ? error.code : 'storage' }
+      }
+    })
+  }
+
   account(accountChannels.list, noArgs, () => accounts.list())
   account(accountChannels.signIn, z.tuple([signInSchema]), async ([input]) => {
     const previous = accounts.list().activeId
@@ -174,9 +237,9 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
 
   academic(academicChannels.read, accountId, ([id]) => synchronization.current(id))
   academic(academicChannels.sync, accountId, ([id]) => synchronization.sync(id))
-  register(syncSettingsChannels.read, noArgs, readSyncSettings)
+  register(syncSettingsChannels.read, noArgs, () => readSyncSettings(directory))
   register(syncSettingsChannels.write, z.tuple([syncSettingsSchema]), ([settings]) => {
-    const saved = saveSyncSettings(settings)
+    const saved = saveSyncSettings(settings, directory)
     synchronization.schedule()
     return saved
   })
@@ -235,6 +298,11 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
     }
   }
 
+  function enforcePersonalAi() {
+    const state = access.read()
+    if (state.state !== 'READY' || !state.personalAi) throw new Error('Personal AI is disabled.')
+  }
+
   register(aiChannels.get, noArgs, () => aiResult(() => aiConfiguration.get()))
   register(aiChannels.save, z.tuple([aiSettingsInput]), ([input]) =>
     aiResult(() => aiConfiguration.save(input)),
@@ -243,11 +311,18 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   register(
     aiChannels.models,
     z.tuple([aiSettingsInput, z.boolean().optional()]),
-    ([input, force]) => aiResult(() => aiConfiguration.catalog(input, force)),
+    ([input, force]) =>
+      aiResult(() => {
+        enforcePersonalAi()
+        return aiConfiguration.catalog(input, force)
+      }),
   )
   register(aiChannels.cancelModels, noArgs, () => aiConfiguration.cancelCatalog())
   register(aiChannels.test, z.tuple([aiSettingsInput]), ([input]) =>
-    aiResult(() => aiConfiguration.test(input)),
+    aiResult(() => {
+      enforcePersonalAi()
+      return aiConfiguration.test(input)
+    }),
   )
   register(aiChannels.cancel, z.tuple([z.uuid()]), ([request], { sender }) =>
     practiceAi.cancel(sender.id, request),
@@ -257,6 +332,9 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
     z.tuple([accountIdSchema, location, practiceRequestSchema]),
     ([id, target, request], { sender }) =>
       aiResult(async () => {
+        enforcePersonalAi()
+        if (managedAi.preferences().provider !== '9router')
+          throw new Error('Select 9Router to use personal AI.')
         const senderId = sender.id
         const result: PracticeRunResult = { total: 0, outcomes: [] }
         const cancel = () => practiceAi.cancel(senderId, request.id)
@@ -265,7 +343,7 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
           await practiceAi.run(senderId, id, target, request, (progress) => {
             result.total = progress.total
             if (progress.outcome) result.outcomes.push(progress.outcome)
-            if (!sender.isDestroyed()) sender.send(aiChannels.progress, progress)
+            if (ready() && !sender.isDestroyed()) sender.send(aiChannels.progress, progress)
           })
           return result
         } finally {
@@ -297,7 +375,7 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
     z.tuple([accountIdSchema, location, assignmentCommand]),
     ([id, target, command], event) =>
       assignments.execute(id, target, command, (request, received, total) => {
-        if (!event.sender.isDestroyed())
+        if (ready() && !event.sender.isDestroyed())
           event.sender.send(learningChannels.progress, request, received, total)
       }),
   )
@@ -318,7 +396,7 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
     z.tuple([accountIdSchema, resourceLocation, fileId, uuid]),
     ([id, target, file, request], event) =>
       resources.prepare(id, target, file, request, (received, total) => {
-        if (!event.sender.isDestroyed())
+        if (ready() && !event.sender.isDestroyed())
           event.sender.send(learningChannels.progress, request, received, total)
       }),
   )
@@ -351,5 +429,28 @@ export function registerDesktopIpc(rendererUrl: string): Synchronization {
   register(learningChannels.release, z.tuple([accountIdSchema, uuid]), ([id, ticket]) =>
     resources.release(id, ticket),
   )
-  return synchronization
+  function pauseAi() {
+    practiceAi.pause()
+    aiConfiguration.cancelCatalog()
+    managedAi.pause()
+  }
+
+  function pause() {
+    epoch++
+    synchronization.pause()
+    resources.pause()
+    pauseAi()
+  }
+
+  return {
+    start: () => synchronization.background(true),
+    pauseAi,
+    pause,
+    dispose() {
+      closed = true
+      pause()
+      for (const channel of channels) ipcMain.removeHandler(channel)
+      void synchronization.dispose().catch(() => {})
+    },
+  }
 }

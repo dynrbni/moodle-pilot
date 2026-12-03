@@ -1,9 +1,10 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { launchWorkspace } from '../fixtures/platform'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { startMoodleFixture } from '../fixtures/moodle'
 
 async function connect(page: Page, server: string) {
-  await page.getByRole('link', { name: 'Account', exact: true }).click()
+  await page.getByRole('link', { name: 'Moodle Connections', exact: true }).click()
   await page.getByRole('button', { name: 'Add Moodle account' }).click()
   await page.getByLabel('Moodle server URL').fill(server)
   await page.getByLabel('Username').fill('fixture-learner')
@@ -40,7 +41,7 @@ test('isolates matching Moodle resource IDs across hosts, switches during a requ
   let app: ElectronApplication | undefined
   let gate: ReturnType<typeof local.pause> | undefined
   try {
-    app = await electron.launch({ args })
+    app = await launchWorkspace({ args })
     let page = await app.firstWindow()
     await connect(page, local.url)
     await page.getByRole('link', { name: 'Courses', exact: true }).click()
@@ -77,7 +78,7 @@ test('isolates matching Moodle resource IDs across hosts, switches during a requ
     await expect(page.getByRole('link', { name: 'Fixture Local Biology' })).toHaveCount(0)
 
     await app.close()
-    app = await electron.launch({ args })
+    app = await launchWorkspace({ args })
     page = await app.firstWindow()
     await page.getByRole('link', { name: 'Courses', exact: true }).click()
     await expect(page.getByRole('link', { name: 'Fixture Remote Biology' })).toBeVisible()

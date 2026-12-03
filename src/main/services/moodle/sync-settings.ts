@@ -14,19 +14,22 @@ export const syncSettingsSchema = z.object({
   deadlineNotifications: z.boolean(),
 })
 
-const path = () => join(app.getPath('userData'), 'sync-settings.json')
+const path = (directory: string) => join(directory, 'sync-settings.json')
 
-export function readSyncSettings(): SyncSettings {
+export function readSyncSettings(directory = app.getPath('userData')): SyncSettings {
   try {
-    return readLocalFile(path(), syncSettingsSchema) ?? defaultSyncSettings
+    return readLocalFile(path(directory), syncSettingsSchema) ?? defaultSyncSettings
   } catch {
     throw new MoodleError('storage')
   }
 }
 
-export function saveSyncSettings(settings: SyncSettings): SyncSettings {
+export function saveSyncSettings(
+  settings: SyncSettings,
+  directory = app.getPath('userData'),
+): SyncSettings {
   try {
-    writeLocalFile(path(), settings)
+    writeLocalFile(path(directory), settings)
     return settings
   } catch {
     throw new MoodleError('storage')

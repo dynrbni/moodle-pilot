@@ -16,4 +16,8 @@ linux:
   icon: build/icon.png
   category: Education
   target: AppImage
+protocols:
+  - name: MoodlePilot OAuth
+    schemes:
+      - moodlepilot
 publish: null

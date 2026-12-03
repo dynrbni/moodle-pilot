@@ -1,8 +1,9 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { launchWorkspace } from '../fixtures/platform'
 import { startMoodleFixture } from '../fixtures/moodle'
 
 test('animates the sidebar with the workspace and respects reduced motion', async ({}, testInfo) => {
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
@@ -62,6 +63,7 @@ test('animates the sidebar with the workspace and respects reduced motion', asyn
     await expect(settings).toHaveAttribute('aria-current', 'page')
     await page.getByRole('button', { name: 'Expand sidebar' }).click()
     await expect(navigation.locator('.nav-label').first()).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: 'Reduce motion' })).toBeVisible()
     const sections = page.locator('.page-view > form > .settings-section')
     await expect(sections).toHaveCount(2)
     const delayed = await sections.evaluateAll(([first, second]) => {
@@ -84,7 +86,7 @@ test('animates the sidebar with the workspace and respects reduced motion', asyn
 
 test('opens the workspace with a functioning preload bridge', async ({}, testInfo) => {
   const executablePath = process.env.MOODLEPILOT_E2E_EXECUTABLE
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     executablePath,
     args: [...(executablePath ? [] : ['.']), `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
@@ -141,7 +143,7 @@ test('opens the workspace with a functioning preload bridge', async ({}, testInf
 
 test('matches the window layout at both widths and uses native navigation and fullscreen', async ({}, testInfo) => {
   const fixture = await startMoodleFixture({ extraCourses: 4 })
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {

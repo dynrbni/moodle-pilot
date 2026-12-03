@@ -1,8 +1,11 @@
-import { app, BrowserWindow, Menu } from 'electron'
+import { app, BrowserWindow, Menu, powerMonitor } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import windowIcon from '../renderer/public/moodlepilot.png?asset'
-import { registerDesktopIpc } from './ipc/register'
+import { registerDesktopIpc, registerPlatformIpc } from './ipc/register'
+import { PlatformAccess } from './platform/access'
+import { platformChannels } from '../shared/platform'
+import type { AccessSnapshot } from '../shared/platform'
 import { isTrustedRenderer } from './renderer-location'
 import { windowChannels } from '../shared/desktop'
 import { restoreWindowState, saveWindowState } from './window-state'
@@ -80,15 +83,78 @@ function createMainWindow(): void {
   window.loadURL(rendererUrl).catch(() => app.exit(1))
 }
 
-app.whenReady().then(() => {
+let access: PlatformAccess | undefined
+const pendingCallbacks: string[] = []
+function receiveCallback(candidate: string) {
+  if (!candidate.startsWith('moodlepilot:')) return
+  if (access) void access.callback(candidate).catch(() => {})
+  else if (pendingCallbacks.length < 5) pendingCallbacks.push(candidate)
+}
+
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.setAsDefaultProtocolClient('moodlepilot')
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    receiveCallback(url)
+  })
+  app.on('second-instance', (_event, args) => {
+    for (const arg of args) receiveCallback(arg)
+    const window = BrowserWindow.getAllWindows()[0]
+    if (window?.isMinimized()) window.restore()
+    window?.focus()
+  })
+  for (const arg of process.argv) receiveCallback(arg)
+  void app.whenReady().then(initialize)
+}
+
+function initialize() {
+  let workspace: ReturnType<typeof registerDesktopIpc> | undefined
+  let workspaceDirectory: string | undefined
+  let previous: AccessSnapshot['state'] = 'INITIALIZING'
+  let previousAi = false
+  const platform = new PlatformAccess(app.getPath('userData'), (snapshot) => {
+    if (snapshot.state === 'READY') {
+      const directory = platform.directory(snapshot.profile.id)
+      if (!workspace || directory !== workspaceDirectory) {
+        workspace?.dispose()
+        workspaceDirectory = directory
+        workspace = registerDesktopIpc(rendererUrl, platform, directory)
+        workspace.start()
+      } else if (previous !== 'READY') {
+        workspace.start()
+      }
+      if (previousAi && !snapshot.personalAi) workspace.pauseAi()
+      previousAi = snapshot.personalAi
+    } else {
+      if (previous === 'READY') workspace?.pause()
+      if (workspace && !snapshot.signedIn && snapshot.state !== 'INITIALIZING') {
+        workspace.dispose()
+        workspace = undefined
+        workspaceDirectory = undefined
+      }
+    }
+    previous = snapshot.state
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.webContents.isDestroyed())
+        window.webContents.send(platformChannels.changed, snapshot)
+    }
+  })
+  access = platform
+  registerPlatformIpc(rendererUrl, platform)
+  powerMonitor.on('resume', () => void platform.connection())
+  app.on('before-quit', () => {
+    platform.close()
+    workspace?.dispose()
+  })
   if (!app.isPackaged) app.dock?.setIcon(windowIcon)
-  const synchronization = registerDesktopIpc(rendererUrl)
   createMainWindow()
-  synchronization.background(true)
+  void platform.refresh()
+  for (const callback of pendingCallbacks.splice(0)) receiveCallback(callback)
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
   })
-})
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

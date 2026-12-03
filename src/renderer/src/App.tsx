@@ -22,6 +22,7 @@ import { AccountSwitcher } from './features/accounts/account-switcher'
 import { diagnosticsPath } from './features/accounts/diagnostics-route'
 import { Overview } from './pages/overview'
 import { usePreferences } from './preferences'
+import { Announcements } from './features/platform/announcements'
 
 const Learning = lazy(() => import('./pages/learning'))
 const Courses = lazy(() => import('./pages/courses'))
@@ -33,6 +34,8 @@ const Connections = lazy(() => import('./pages/connections'))
 const Diagnostics = lazy(() => import('./pages/diagnostics'))
 const Settings = lazy(() => import('./pages/settings'))
 const AiConfiguration = lazy(() => import('./pages/ai-configuration'))
+const Profile = lazy(() => import('./pages/profile'))
+const CloudPractice = lazy(() => import('./pages/cloud-practice'))
 
 const navigationGroups = [
   {
@@ -58,7 +61,7 @@ const navigationGroups = [
   {
     name: 'App',
     links: [
-      { name: 'Account', to: '/connections', icon: CircleUserRound, Page: Connections },
+      { name: 'Moodle Connections', to: '/connections', icon: CircleUserRound, Page: Connections },
       { name: 'Settings', to: '/settings', icon: Settings2, Page: Settings },
     ],
   },
@@ -188,6 +191,7 @@ export function App() {
             </aside>
           </div>
           <main id="workspace-content" ref={content}>
+            <Announcements />
             <Suspense
               fallback={
                 <Page title={loadingTitle}>
@@ -205,6 +209,8 @@ export function App() {
                 ))}
                 <Route path="/courses/:courseId/activity/:moduleId" element={<Learning />} />
                 <Route path={diagnosticsPath} element={<Diagnostics />} />
+                <Route path="/settings/profile" element={<Profile />} />
+                <Route path="/ai/practice" element={<CloudPractice />} />
                 <Route path="*" element={<Navigate replace to="/" />} />
               </Routes>
             </Suspense>

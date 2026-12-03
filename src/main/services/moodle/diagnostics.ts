@@ -40,6 +40,7 @@ export class MoodleDiagnostics {
   constructor(
     private readonly accounts: AccountService,
     private readonly sync: Synchronization,
+    private readonly directory?: string,
   ) {}
 
   async report(id: string): Promise<DiagnosticReport> {
@@ -108,7 +109,7 @@ export class MoodleDiagnostics {
       action === 'all' || action === 'connection' ? {} : { ...previous }
     this.results.set(id, tested)
     const start = performance.now()
-    const settings = { ...readSyncSettings(), readRetries: 0 }
+    const settings = { ...readSyncSettings(this.directory), readRetries: 0 }
     const signal = AbortSignal.timeout(Math.max(45_000, settings.timeoutSeconds * 2000))
     let reader: AcademicReader
     try {

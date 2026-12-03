@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { launchWorkspace, workspaceFixtureAccount } from '../fixtures/platform'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { startMoodleFixture } from '../fixtures/moodle'
 
@@ -16,7 +17,7 @@ test('connects, switches, verifies, reconnects and removes Moodle accounts', asy
   const args = ['.', `--user-data-dir=${userData}`]
   let app: ElectronApplication | undefined
   try {
-    app = await electron.launch({ args })
+    app = await launchWorkspace({ args })
     let page = await app.firstWindow()
     await page.getByRole('link', { name: 'Connect Moodle' }).click()
     await page.getByRole('button', { name: 'Add Moodle account' }).click()
@@ -41,7 +42,10 @@ test('connects, switches, verifies, reconnects and removes Moodle accounts', asy
 
     const profile = await app.evaluate(({ app }) => app.getPath('userData'))
     expect(profile).toBe(userData)
-    let stored = await readFile(join(profile, 'moodle-accounts.json'), 'utf8')
+    let stored = await readFile(
+      join(profile, 'platform-accounts', workspaceFixtureAccount, 'moodle-accounts.json'),
+      'utf8',
+    )
     expect(stored).not.toContain('synthetic classroom pass')
     expect(stored).not.toContain('synthetic-moodle-value')
     expect(
@@ -70,7 +74,7 @@ test('connects, switches, verifies, reconnects and removes Moodle accounts', asy
 
     const encrypted = stored.includes('encryptedToken')
     await app.close()
-    app = await electron.launch({ args })
+    app = await launchWorkspace({ args })
     page = await app.firstWindow()
     await expect(page.getByRole('heading', { name: 'Welcome, Fixture Learner' })).toBeVisible()
     await page.getByRole('link', { name: 'Manage account' }).click()
@@ -94,7 +98,10 @@ test('connects, switches, verifies, reconnects and removes Moodle accounts', asy
     await restored.getByRole('button', { name: 'Remove', exact: true }).click()
     await page.getByRole('button', { name: 'Remove account', exact: true }).click()
     await expect(restored).toHaveCount(0)
-    stored = await readFile(join(profile, 'moodle-accounts.json'), 'utf8')
+    stored = await readFile(
+      join(profile, 'platform-accounts', workspaceFixtureAccount, 'moodle-accounts.json'),
+      'utf8',
+    )
     expect(stored).not.toContain('fixture-learner')
   } finally {
     await app?.close()

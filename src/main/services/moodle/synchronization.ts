@@ -45,16 +45,33 @@ export class Synchronization {
   private interval: ReturnType<typeof setInterval> | undefined
   private readonly notifiedDeadlines = new Map<string, number>()
 
-  constructor(private readonly accounts: AccountService) {
+  private readonly resume = () => this.background()
+
+  constructor(
+    private readonly accounts: AccountService,
+    private readonly directory = app.getPath('userData'),
+    private readonly enabled = () => true,
+  ) {
     this.schedule()
-    app.once('will-quit', () => clearInterval(this.interval))
-    powerMonitor.on('resume', () => this.background())
+    powerMonitor.on('resume', this.resume)
+  }
+
+  pause() {
+    for (const job of this.jobs.values()) job.controller.abort()
+  }
+
+  async dispose() {
+    clearInterval(this.interval)
+    powerMonitor.removeListener('resume', this.resume)
+    this.pause()
+    await Promise.allSettled([...this.jobs.values()].map((job) => job.pending))
+    await this.cache?.close()
   }
 
   schedule() {
     clearInterval(this.interval)
     try {
-      const settings = readSyncSettings()
+      const settings = readSyncSettings(this.directory)
       if (!settings.automatic) return
       this.interval = setInterval(() => this.background(), settings.intervalMinutes * 60_000)
       this.interval.unref()
@@ -64,7 +81,7 @@ export class Synchronization {
   }
 
   private database() {
-    return (this.cache ??= new AcademicCache(join(app.getPath('userData'), 'academic.sqlite')))
+    return (this.cache ??= new AcademicCache(join(this.directory, 'academic.sqlite')))
   }
 
   async cached(accountId: string): Promise<AcademicStatus> {
@@ -94,8 +111,9 @@ export class Synchronization {
   }
 
   background(initial = false) {
+    if (!this.enabled()) return
     try {
-      if (!initial && !readSyncSettings().automatic) return
+      if (!initial && !readSyncSettings(this.directory).automatic) return
       const { activeId, entries } = this.accounts.list()
       if (
         entries.some(
@@ -127,6 +145,7 @@ export class Synchronization {
   }
 
   private notify(accountId?: string) {
+    if (!this.enabled()) return
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.webContents.isDestroyed())
         window.webContents.send(academicChannels.changed, accountId)
@@ -156,7 +175,7 @@ export class Synchronization {
   }
 
   private async run(id: string, signal: AbortSignal): Promise<AcademicStatus> {
-    const settings = readSyncSettings()
+    const settings = readSyncSettings(this.directory)
     const previous = (await this.database().read(id)) ?? empty()
     const snapshot = { ...previous.snapshot }
     const services: DiagnosticServices = {}

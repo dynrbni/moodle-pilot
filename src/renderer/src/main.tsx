@@ -1,11 +1,12 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Component, StrictMode } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router-dom'
 import { App } from './App'
 import { Button } from './components/ui/button'
+import { AccessGate } from './features/platform/access-gate'
 import './styles.css'
+import './styles/platform.css'
 
 class WorkspaceErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
@@ -32,16 +33,14 @@ class WorkspaceErrorBoundary extends Component<{ children: ReactNode }, { failed
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing application root.')
 
-const queryClient = new QueryClient()
-
 createRoot(root).render(
   <StrictMode>
     <WorkspaceErrorBoundary>
-      <QueryClientProvider client={queryClient}>
+      <AccessGate>
         <HashRouter useTransitions={false}>
           <App />
         </HashRouter>
-      </QueryClientProvider>
+      </AccessGate>
     </WorkspaceErrorBoundary>
   </StrictMode>,
 )

@@ -1,0 +1,17 @@
+export const platformChannels = {
+  read: 'platform:read',
+  changed: 'platform:changed',
+  retry: 'platform:retry',
+  connect: 'platform:connect',
+  cancel: 'platform:cancel',
+  signOut: 'platform:sign-out',
+  claim: 'platform:claim',
+  dismiss: 'platform:dismiss',
+  update: 'platform:update',
+  deleteRequest: 'platform:delete-request',
+  aiCatalog: 'platform:ai-catalog',
+  aiRun: 'platform:ai-run',
+  aiCancel: 'platform:ai-cancel',
+  aiPreferences: 'platform:ai-preferences',
+  aiSave: 'platform:ai-save',
+} as const

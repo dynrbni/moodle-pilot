@@ -1,0 +1,128 @@
+.platform-lock {
+  min-height: 100dvh;
+  align-content: start;
+}
+
+.platform-titlebar {
+  -webkit-app-region: drag;
+}
+
+.platform-entry {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  width: min(100% - 2.5rem, 28rem);
+  min-height: calc(100dvh - 4rem);
+  margin-inline: auto;
+  padding-block: 2rem;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.platform-entry h1 {
+  margin: 0 0 0.35rem;
+  font-size: 1.65rem;
+  letter-spacing: -0.025em;
+}
+
+.platform-entry p,
+.platform-dialog p,
+.platform-identity p,
+.platform-announcement p {
+  color: var(--muted-foreground);
+  margin: 0;
+}
+
+.platform-dialog {
+  width: min(100% - 2.5rem, 28rem);
+  margin: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  color: var(--foreground);
+  background: var(--background);
+}
+
+.platform-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.platform-actions,
+.platform-identity {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.platform-dialog .platform-actions {
+  margin-top: 1rem;
+  justify-content: flex-end;
+}
+
+.platform-avatar {
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.platform-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.9rem 1.2rem;
+  margin: 0;
+}
+
+.platform-facts dt {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+}
+
+.platform-facts dd {
+  margin: 0.2rem 0 0;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.platform-announcements {
+  padding: 0.75rem clamp(0.75rem, 3vw, 2rem) 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.platform-announcement {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 0.65rem 0.8rem;
+}
+
+.platform-announcement summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.platform-announcement p {
+  margin-block: 0.5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.platform-connections {
+  margin: 0;
+  padding-inline-start: 1.4rem;
+}
+
+.platform-practice {
+  display: grid;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.platform-practice label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+}
+
+.platform-practice .platform-answer {
+  white-space: pre-wrap;
+}

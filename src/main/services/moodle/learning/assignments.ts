@@ -120,7 +120,7 @@ function plainFiles(files: ReturnType<typeof registerFiles>): LearningFile[] {
 }
 
 export class NativeAssignments {
-  private readonly root = join(app.getPath('userData'), 'learning-drafts')
+  private readonly root: string
   private readonly busy = new Set<string>()
   private readonly requests = new Map<string, { account: string; controller: AbortController }>()
 
@@ -128,7 +128,10 @@ export class NativeAssignments {
     private readonly session: LearningSession,
     private readonly resources: LearningResources,
     private readonly onChanged: () => void,
-  ) {}
+    directory = app.getPath('userData'),
+  ) {
+    this.root = join(directory, 'learning-drafts')
+  }
 
   clear(account: string) {
     rmSync(join(this.root, account), { recursive: true, force: true })

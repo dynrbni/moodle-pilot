@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import {
   Eye,
   EyeOff,
@@ -13,16 +14,97 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AiCatalog, AiConfiguration, AiModel, AiSettings } from '../../../shared/ai'
 import { aiSettingsInput, aiSettingsSchema } from '../../../shared/ai'
+import { reasoningMode } from '../../../shared/platform'
+import type { AiPreferences } from '../../../shared/platform'
 import { ErrorToast } from '../components/error-toast'
 import { PageSkeleton, Skeleton } from '../components/loading'
 import { Page } from '../components/page'
 import { Button } from '../components/ui/button'
-import { aiConfigurationKey, aiData, useAiConfiguration } from '../features/ai/configuration'
+import {
+  aiConfigurationKey,
+  aiData,
+  aiPreferencesKey,
+  useAiConfiguration,
+  useAiPreferences,
+} from '../features/ai/configuration'
+import { usePlatform } from '../features/platform/context'
+import { UsageDetails } from '../features/platform/profile'
+import { cloudStatus, useCloudCatalog } from '../features/ai/cloud'
 import { notify } from '../notifications'
 
 export default function AiConfigurationPage() {
+  const preferences = useAiPreferences()
+  if (!preferences.data) {
+    return (
+      <Page title="AI Configuration">
+        {preferences.isError ? (
+          <Button variant="outline" onClick={() => void preferences.refetch()}>
+            Retry
+          </Button>
+        ) : (
+          <PageSkeleton kind="settings" />
+        )}
+      </Page>
+    )
+  }
+  return <ChooseProvider saved={preferences.data} />
+}
+
+function ChooseProvider({ saved }: { saved: AiPreferences }) {
+  const { personalAi } = usePlatform()
+  const [selection, select] = useState(saved.provider)
+  const cache = useQueryClient()
+  const available = selection === '9router' && personalAi
+  const chooser = (
+    <label className="ai-config-field">
+      <span id="ai-provider-label" className="ai-config-label">
+        Provider
+      </span>
+      <select
+        className="learning-field"
+        aria-labelledby="ai-provider-label"
+        value={available ? '9router' : 'moodlepilot'}
+        onChange={(event) => {
+          select(event.target.value === '9router' ? '9router' : 'moodlepilot')
+        }}
+      >
+        <option value="moodlepilot">MoodlePilot</option>
+        <option value="9router" disabled={!personalAi}>
+          9Router{personalAi ? '' : ' (disabled)'}
+        </option>
+      </select>
+    </label>
+  )
+  async function save(next: AiPreferences) {
+    const result = await window.moodlePilot.saveAiPreferences(next)
+    cache.setQueryData(aiPreferencesKey, result)
+  }
+  return available ? (
+    <PersonalConfiguration
+      chooser={chooser}
+      selectProvider={() => save({ ...saved, provider: '9router' })}
+    />
+  ) : (
+    <ManagedConfiguration chooser={chooser} saved={saved} save={save} />
+  )
+}
+
+function PersonalConfiguration({
+  chooser,
+  selectProvider,
+}: {
+  chooser: ReactNode
+  selectProvider: () => Promise<void>
+}) {
   const configuration = useAiConfiguration()
-  if (configuration.data) return <ProviderForm initial={configuration.data} />
+  if (configuration.data)
+    return (
+      <ProviderForm
+        initial={configuration.data}
+        chooser={chooser}
+        selectProvider={selectProvider}
+      />
+    )
   return (
     <Page title="AI Configuration">
       {configuration.isError ? (
@@ -39,7 +121,15 @@ export default function AiConfigurationPage() {
   )
 }
 
-function ProviderForm({ initial }: { initial: AiConfiguration }) {
+function ProviderForm({
+  initial,
+  chooser,
+  selectProvider,
+}: {
+  initial: AiConfiguration
+  chooser: ReactNode
+  selectProvider: () => Promise<void>
+}) {
   const cache = useQueryClient()
   const [draft, setDraft] = useState(() => aiSettingsSchema.strip().parse(initial))
   const [saved, setSaved] = useState(initial)
@@ -147,6 +237,7 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
         }
       } else {
         const configuration = aiData(await window.moodlePilot.saveAiConfiguration(input))
+        if (kind === 'save') await selectProvider()
         if (kind === 'remove' || !configuration.hasKey) clearModels()
         accept(configuration)
         notify(
@@ -230,10 +321,7 @@ function ProviderForm({ initial }: { initial: AiConfiguration }) {
               icon={<Server size={17} />}
             />
             <div className="ai-config-fields">
-              <label className="ai-config-field">
-                <span className="ai-config-label">Provider</span>
-                <input className="learning-field" value="9Router" readOnly />
-              </label>
+              {chooser}
               <label className="ai-config-field">
                 <span className="ai-config-label">Base URL</span>
                 <input
@@ -578,5 +666,172 @@ function LimitField({
         <span aria-hidden>{unit}</span>
       </span>
     </label>
+  )
+}
+
+function ManagedConfiguration({
+  chooser,
+  saved,
+  save,
+}: {
+  chooser: ReactNode
+  saved: AiPreferences
+  save: (next: AiPreferences) => Promise<void>
+}) {
+  const catalog = useCloudCatalog()
+  const [reasoning, setReasoning] = useState(saved.reasoning)
+  const [saving, setSaving] = useState(false)
+  const status = catalog.isPending
+    ? 'Connecting…'
+    : catalog.isError
+      ? 'Connection failed'
+      : cloudStatus(catalog.data?.status)
+  const capabilities = catalog.data
+  const configuredModes = capabilities?.modes ?? []
+  const activeMode = configuredModes.includes(reasoning)
+    ? reasoning
+    : (configuredModes[0] ?? reasoning)
+  const limits = [
+    ['Request timeout', capabilities?.timeoutSeconds, 'seconds'],
+    ['Max concurrency', capabilities?.concurrency, 'requests'],
+    ['Questions per run', capabilities?.maxQuestions, 'items'],
+    ['Output tokens', capabilities?.maxOutputTokens, 'tokens'],
+  ] as const
+
+  async function submit() {
+    setSaving(true)
+    try {
+      await save({ provider: 'moodlepilot', reasoning: activeMode })
+      notify('success', 'AI configuration saved.')
+    } catch {
+      notify('error', 'Could not save the AI configuration.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Page
+      title="AI Configuration"
+      actions={
+        <span
+          className="ai-config-status"
+          role="status"
+          data-tone={capabilities?.status === 'AVAILABLE' ? 'success' : 'neutral'}
+        >
+          {status}
+        </span>
+      }
+    >
+      <form
+        className="ai-config-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        <div className="ai-config-panels">
+          <section className="ai-config-panel" aria-labelledby="managed-gateway-title">
+            <PanelHeading
+              id="managed-gateway-title"
+              title="Gateway"
+              detail="Managed by MoodlePilot."
+              icon={<Server size={17} />}
+            />
+            <div className="ai-config-fields">
+              {chooser}
+              <label className="ai-config-field">
+                <span className="ai-config-label">
+                  Model <LockKeyhole size={13} aria-hidden />
+                </span>
+                <input className="learning-field" value="moodle-ai" readOnly />
+              </label>
+              <UsageDetails />
+            </div>
+          </section>
+          <section className="ai-config-panel" aria-labelledby="managed-generation-title">
+            <PanelHeading
+              id="managed-generation-title"
+              title="Generation"
+              detail="Settings and limits applied to managed practice."
+              icon={<SlidersHorizontal size={17} />}
+            />
+            <div className="ai-config-fields">
+              <fieldset className="ai-config-field">
+                <legend className="ai-config-label">Reasoning mode</legend>
+                <div className="ai-reasoning-options">
+                  {reasoningMode.options.map((mode) => (
+                    <label key={mode}>
+                      <input
+                        type="radio"
+                        name="managed-reasoning"
+                        checked={mode === activeMode}
+                        disabled={saving || !configuredModes.includes(mode)}
+                        onChange={() => setReasoning(mode)}
+                      />
+                      <span>{mode}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <div className="ai-config-limits">
+                {limits.map(([label, value, unit]) => (
+                  <label key={label} className="ai-config-field">
+                    <span className="ai-config-label">
+                      {label} <LockKeyhole size={13} aria-hidden />
+                    </span>
+                    <input
+                      className="learning-field"
+                      readOnly
+                      value={value === undefined ? 'Unavailable' : value + ' ' + unit}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          </section>
+        </div>
+        <aside className="ai-config-panel ai-config-privacy" aria-labelledby="managed-ai-info">
+          <PanelHeading
+            id="managed-ai-info"
+            title="How MoodlePilot AI uses practice content"
+            detail="MoodlePilot AI is a managed cloud service. No personal API key is required. Usage is subject to your account limits and service availability. Approved questions and images may be processed by an external AI provider."
+            icon={<Info size={16} />}
+          />
+          <Button variant="outline" asChild>
+            <Link to="/ai/practice">Open managed practice</Link>
+          </Button>
+        </aside>
+        <footer className="ai-config-panel ai-config-footer">
+          <span className="ai-config-status" role="status">
+            {saved.provider === 'moodlepilot' && saved.reasoning === activeMode
+              ? 'All settings saved'
+              : 'Unsaved changes'}
+          </span>
+          <div className="ai-config-actions">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving || !configuredModes.length}
+              onClick={() => setReasoning('balanced')}
+            >
+              Reset
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={catalog.isFetching}
+              loading={catalog.isFetching}
+              onClick={() => void catalog.refetch()}
+            >
+              Test connection
+            </Button>
+            <Button type="submit" disabled={saving} loading={saving}>
+              Save configuration
+            </Button>
+          </div>
+        </footer>
+      </form>
+    </Page>
   )
 }

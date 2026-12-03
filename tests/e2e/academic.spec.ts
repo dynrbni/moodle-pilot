@@ -1,10 +1,11 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { launchWorkspace } from '../fixtures/platform'
 import { startMoodleFixture } from '../fixtures/moodle'
 
 test('synchronizes Moodle data, browses each academic page, and preserves the offline cache', async ({}, testInfo) => {
   const fixture = await startMoodleFixture({ variant: true, scopedAssignments: true })
   const executablePath = process.env.MOODLEPILOT_E2E_EXECUTABLE
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     executablePath,
     args: [...(executablePath ? [] : ['.']), `--user-data-dir=${testInfo.outputPath('profile')}`],
   })

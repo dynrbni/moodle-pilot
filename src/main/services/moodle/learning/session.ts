@@ -16,6 +16,11 @@ export class LearningSession {
     this.accounts.session(id)
   }
 
+  pause() {
+    for (const controller of this.controllers.values()) controller.abort()
+    this.controllers.clear()
+  }
+
   cancel(id: string) {
     this.controllers.get(id)?.abort()
     this.controllers.delete(id)

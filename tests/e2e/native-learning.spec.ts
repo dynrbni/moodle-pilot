@@ -1,7 +1,8 @@
+import { launchWorkspace, workspaceFixtureAccount } from '../fixtures/platform'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { _electron as electron, expect as playwrightExpect, test } from '@playwright/test'
+import { expect as playwrightExpect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { defaultAiSettings } from '../../src/shared/ai'
 
@@ -51,7 +52,7 @@ async function signIn(page: Page, fixture: Fixture) {
 
 test('opens protected PDFs using a worker and restores the last page', async ({}, testInfo) => {
   if (!fixture) return
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
@@ -87,7 +88,7 @@ test('opens protected PDFs using a worker and restores the last page', async ({}
 
 test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, testInfo) => {
   if (!fixture) return
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
@@ -229,7 +230,7 @@ test('saves, resumes and submits a synthetic Moodle quiz manually', async ({}, t
 
 test('formats essay answers in place and preserves formatting in Moodle', async ({}, testInfo) => {
   if (!fixture) return
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
@@ -305,7 +306,7 @@ test('formats essay answers in place and preserves formatting in Moodle', async 
 
 test('navigates questions and keeps the shell fixed in a single-page Moodle quiz', async ({}, testInfo) => {
   if (!fixture) return
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
@@ -372,7 +373,7 @@ test('navigates questions and keeps the shell fixed in a single-page Moodle quiz
 
 test('reads a Moodle Page and Book and preserves the chapter position', async ({}, testInfo) => {
   if (!fixture) return
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
@@ -396,7 +397,7 @@ test('reads a Moodle Page and Book and preserves the chapter position', async ({
 
 test('restores an assignment draft, validates file types and submits to Moodle', async ({}, testInfo) => {
   if (!fixture) return
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
@@ -437,7 +438,7 @@ test('restores an assignment draft, validates file types and submits to Moodle',
 
 test('previews protected Word, spreadsheet, and PowerPoint files', async ({}, testInfo) => {
   if (!fixture) return
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
@@ -461,7 +462,7 @@ test('previews protected Word, spreadsheet, and PowerPoint files', async ({}, te
 
 test('allows windowed navigation and paste in a lab exam configured without browser security', async ({}, testInfo) => {
   if (!fixture) return
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
@@ -553,6 +554,7 @@ test('allows windowed navigation and paste in a lab exam configured without brow
     await page.getByRole('button', { name: 'Confirm quiz submission' }).click()
     await expect(page.getByText('Moodle confirmed submission of attempt 1.')).toBeVisible()
     await page.getByRole('link', { name: 'AI Configuration' }).click()
+    await page.getByLabel('Provider', { exact: true }).selectOption('9router')
     const baseUrl = page.getByLabel('Base URL')
     await baseUrl.fill('http://localhost:20128/v1')
     await baseUrl.press('ControlOrMeta+A')
@@ -581,7 +583,7 @@ test('allows windowed navigation and paste in a lab exam configured without brow
 
 test('recognizes Moodle Safe Exam Browser requirements and leaves native start unavailable', async ({}, testInfo) => {
   if (!fixture) return
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
@@ -604,7 +606,7 @@ test('recognizes Moodle Safe Exam Browser requirements and leaves native start u
 
 test('runs a Moodle secure-window quiz in a normal window with copy and paste available', async ({}, testInfo) => {
   if (!fixture) return
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
@@ -701,7 +703,7 @@ test('runs a Moodle secure-window quiz in a normal window with copy and paste av
 
 test('follows Moodle sequential navigation when a compatible server omits its method', async ({}, testInfo) => {
   if (!fixture) return
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
@@ -785,7 +787,7 @@ test('runs text and image AI in a Secure Window quiz without fullscreen', async 
   await once(provider, 'listening')
   const address = provider.address()
   if (!address || typeof address === 'string') throw new Error('Missing provider port.')
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
@@ -927,7 +929,7 @@ test('configures 9Router and answers only approved local practice questions', as
   const address = provider.address()
   if (!address || typeof address === 'string') throw new Error('Missing mock provider port.')
   const profile = testInfo.outputPath('profile')
-  const app = await electron.launch({ args: ['.', `--user-data-dir=${profile}`] })
+  const app = await launchWorkspace({ args: ['.', `--user-data-dir=${profile}`] })
   try {
     const page = await app.firstWindow()
     await signIn(page, fixture)
@@ -947,6 +949,7 @@ test('configures 9Router and answers only approved local practice questions', as
     await expect(individual).toHaveCount(0)
     await expect(all).toHaveCount(0)
     await page.getByRole('link', { name: 'AI Configuration' }).click()
+    await page.getByLabel('Provider', { exact: true }).selectOption('9router')
     await page.getByLabel('Base URL').fill(`http://127.0.0.1:${address.port}/v1/v1`)
     await page.locator('#router-key').fill('fixture-router-key')
     await page.getByRole('button', { name: 'Refresh models' }).click()
@@ -967,14 +970,17 @@ test('configures 9Router and answers only approved local practice questions', as
     await page.getByRole('button', { name: 'Save configuration' }).click()
     await expect(page.getByText('AI configuration saved.')).toBeVisible()
     await expect(page.locator('#router-key')).toHaveValue('')
-    const stored = readFileSync(`${profile}/ai-configuration.json`, 'utf8')
+    const stored = readFileSync(
+      `${profile}/platform-accounts/${workspaceFixtureAccount}/ai-configuration.json`,
+      'utf8',
+    )
     expect(stored).not.toContain('fixture-router-key')
     const saved = JSON.parse(stored)
     expect(saved.encryptedKey).toBeTruthy()
     expect(saved.reasoning).toBe('fast')
     expect(saved.savedAt).toBeGreaterThan(0)
     writeFileSync(
-      `${profile}/ai-configuration.json`,
+      `${profile}/platform-accounts/${workspaceFixtureAccount}/ai-configuration.json`,
       JSON.stringify({ ...saved, practiceEnabled: false }),
     )
     await page.reload()
@@ -1110,9 +1116,10 @@ test('uses the configured live 9Router for a Secure Window practice', async ({},
   )
   if (!fixture || !executablePath || !configuration) return
   const profile = testInfo.outputPath('profile')
-  mkdirSync(profile, { recursive: true, mode: 0o700 })
-  copyFileSync(configuration, `${profile}/ai-configuration.json`)
-  const app = await electron.launch({ executablePath, args: [`--user-data-dir=${profile}`] })
+  const workspace = `${profile}/platform-accounts/${workspaceFixtureAccount}`
+  mkdirSync(workspace, { recursive: true, mode: 0o700 })
+  copyFileSync(configuration, `${workspace}/ai-configuration.json`)
+  const app = await launchWorkspace({ executablePath, args: [`--user-data-dir=${profile}`] })
   try {
     await app.evaluate(() => {
       const requests: { model: string; image: boolean; status: number }[] = []

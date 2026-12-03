@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { launchWorkspace } from '../fixtures/platform'
 import { startMoodleFixture } from '../fixtures/moodle'
 
 test('shows per-service diagnostics and copies only sanitized results', async ({}, testInfo) => {
@@ -8,13 +9,13 @@ test('shows per-service diagnostics and copies only sanitized results', async ({
     calendarFallback: true,
   })
   const executablePath = process.env.MOODLEPILOT_E2E_EXECUTABLE
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     executablePath,
     args: [...(executablePath ? [] : ['.']), `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {
     const page = await app.firstWindow()
-    await page.getByRole('link', { name: 'Account', exact: true }).click()
+    await page.getByRole('link', { name: 'Moodle Connections', exact: true }).click()
     await page.getByRole('button', { name: 'Add Moodle account' }).click()
     await page.getByLabel('Moodle server URL').fill(fixture.url)
     await page.getByLabel('Username').fill('fixture-learner')

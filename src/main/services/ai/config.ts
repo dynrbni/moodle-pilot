@@ -13,13 +13,17 @@ const storedSchema = aiSettingsSchema
 const catalogMaxAge = 300_000
 
 export class AiConfigurationStore {
-  private readonly file = join(app.getPath('userData'), 'ai-configuration.json')
+  private readonly file: string
   private configurationRevision = 0
   private catalogCache?: { scope: string; catalog: AiCatalog }
   private catalogRequest?: {
     scope: string
     controller: AbortController
     result: Promise<AiCatalog>
+  }
+
+  constructor(directory = app.getPath('userData')) {
+    this.file = join(directory, 'ai-configuration.json')
   }
 
   private clearCatalog() {

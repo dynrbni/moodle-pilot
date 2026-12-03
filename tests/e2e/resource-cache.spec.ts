@@ -1,9 +1,10 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { launchWorkspace } from '../fixtures/platform'
 import type { Page } from '@playwright/test'
 import { startMoodleFixture } from '../fixtures/moodle'
 
 async function connect(page: Page, server: string, username: string, displayName: string) {
-  await page.getByRole('link', { name: 'Account', exact: true }).click()
+  await page.getByRole('link', { name: 'Moodle Connections', exact: true }).click()
   await page.getByRole('button', { name: 'Add Moodle account' }).click()
   await page.getByLabel('Moodle server URL').fill(server)
   await page.getByLabel('Username').fill(username)
@@ -22,7 +23,7 @@ async function connect(page: Page, server: string, username: string, displayName
 test('fills the PDF viewport and zooms around the pointer with wheel and pinch', async ({}, testInfo) => {
   const fixture = await startMoodleFixture({ protectedPdf: { pages: 4, pagePadding: 0 } })
   const executablePath = process.env.MOODLEPILOT_E2E_EXECUTABLE
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     executablePath,
     args: [...(executablePath ? [] : ['.']), `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
@@ -123,7 +124,7 @@ test('fills the PDF viewport and zooms around the pointer with wheel and pinch',
 test('keeps a large protected PDF readable offline and isolates access between accounts', async ({}, testInfo) => {
   test.setTimeout(60_000)
   const fixture = await startMoodleFixture({ protectedPdf: { pages: 400, pagePadding: 20_000 } })
-  const app = await electron.launch({
+  const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
   })
   try {

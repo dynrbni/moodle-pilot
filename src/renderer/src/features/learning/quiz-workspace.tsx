@@ -1,4 +1,5 @@
-import { useAiConfiguration } from '../ai/configuration'
+import { useAiConfiguration, useAiPreferences } from '../ai/configuration'
+import { usePlatform } from '../platform/context'
 import { AiAnswerButton, PracticeProgressPanel, usePracticeAi } from '../ai/practice'
 import { ErrorToast } from '../../components/error-toast'
 import { notify } from '../../notifications'
@@ -714,7 +715,15 @@ function AttemptWorkspace({
   }
 
   const configuration = useAiConfiguration()
-  const showAiControls = isAiConfigured(configuration.data) && !paused && !summaryOnly && !expired
+  const preferences = useAiPreferences()
+  const { personalAi } = usePlatform()
+  const showAiControls =
+    personalAi &&
+    preferences.data?.provider === '9router' &&
+    isAiConfigured(configuration.data) &&
+    !paused &&
+    !summaryOnly &&
+    !expired
   const practiceEnabled = showAiControls && info.practiceEligible
   const practiceUnavailable =
     info.practiceIssue ??

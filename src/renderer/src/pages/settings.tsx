@@ -4,6 +4,7 @@ import { diagnosticsPath } from '../features/accounts/diagnostics-route'
 import { SynchronizationSettings } from '../features/academic/settings'
 import { Page } from '../components/page'
 import { appearances, usePreferences } from '../preferences'
+import { AccountSettings } from '../features/platform/profile'
 
 export default function Settings() {
   const appearance = usePreferences((state) => state.appearance)
@@ -55,6 +56,7 @@ export default function Settings() {
           />
         </label>
       </SynchronizationSettings>
+      <AccountSettings />
       <section className="connection-panel settings-links" aria-labelledby="moodle-connections">
         <div className="section-toolbar">
           <h2 id="moodle-connections">Moodle Connections</h2>

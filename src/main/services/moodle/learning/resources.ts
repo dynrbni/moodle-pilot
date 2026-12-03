@@ -27,7 +27,7 @@ function offlineError(error: unknown) {
 }
 
 export class LearningResources {
-  private readonly cache = new ResourceCache(join(app.getPath('userData'), 'learning-resources'))
+  private readonly cache: ResourceCache
   private readonly requests = new Map<string, { account: string; controller: AbortController }>()
   private readonly protectedFiles = new Map<string, StoredFile[]>()
   private readonly tickets = new Map<string, Ticket>()
@@ -39,7 +39,17 @@ export class LearningResources {
   constructor(
     private readonly session: LearningSession,
     private readonly onChanged: () => void,
-  ) {}
+    directory = app.getPath('userData'),
+  ) {
+    this.cache = new ResourceCache(join(directory, 'learning-resources'))
+  }
+
+  pause() {
+    this.session.pause()
+    for (const request of this.requests.values()) request.controller.abort()
+    for (const [id, ticket] of this.tickets) void this.release(ticket.account, id).catch(() => {})
+    this.protectedFiles.clear()
+  }
 
   trackFiles(account: string, location: ActivityLocation, files: StoredFile[]) {
     const key = `${account}:${location.courseId}:${location.moduleId}`

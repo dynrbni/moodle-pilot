@@ -1,6 +1,6 @@
 import { app, safeStorage } from 'electron'
 import { createHash } from 'node:crypto'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { z } from 'zod'
 import { readLocalFile, writeLocalFile } from '../../local-file'
 import { accountIdSchema, accountSchema } from '../../../shared/account-schemas'
@@ -23,8 +23,17 @@ function encryptedStorageAvailable(): boolean {
 }
 
 export class AccountService {
-  private readonly file = join(app.getPath('userData'), 'moodle-accounts.json')
+  private readonly file: string
+  private readonly salt: string
   private readonly memoryTokens = new Map<string, string>()
+
+  constructor(
+    directory = app.getPath('userData'),
+    private readonly access = () => true,
+  ) {
+    this.file = join(directory, 'moodle-accounts.json')
+    this.salt = directory === app.getPath('userData') ? '' : basename(directory)
+  }
 
   list(): Accounts {
     const state = this.load()
@@ -51,10 +60,12 @@ export class AccountService {
     if (existing && existing.server !== client.server) throw new MoodleError('invalid_input')
 
     const { token, site } = await client.signIn(input)
+    if (!this.access()) throw new MoodleError('cancelled')
     const id = createHash('sha256')
       .update(client.server)
       .update('\0')
       .update(String(site.userid))
+      .update(this.salt)
       .digest('hex')
     if (existing && existing.id !== id) throw new MoodleError('invalid_input')
 
@@ -190,6 +201,7 @@ export class AccountService {
   }
 
   private load(): Records {
+    if (!this.access()) throw new MoodleError('cancelled')
     try {
       return readLocalFile(this.file, recordsSchema) ?? { activeId: null, entries: [] }
     } catch {
@@ -198,6 +210,7 @@ export class AccountService {
   }
 
   private save(state: Records): void {
+    if (!this.access()) throw new MoodleError('cancelled')
     try {
       writeLocalFile(this.file, state)
     } catch {
