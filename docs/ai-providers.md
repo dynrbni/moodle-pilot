@@ -6,33 +6,10 @@ MoodlePilot loads models using 9Router's [OpenAI-compatible API](https://github.
 
 Fast and Balanced vary the final answer instructions. Deep requires advertised reasoning support. Timeouts, concurrency, per-run question limits and an optional output token limit are configurable. Catalog requests can retry a short rate limit. Completion requests require an explicit retry.
 
-## Authorized Moodle practice
+## Moodle quiz attempts
 
-Save an API key and model in AI Configuration to show AI Answer. AI works during active attempts, including timed quizzes. For sequential navigation, AI can process the current page. Generated answers use the existing draft and autosave flow. Submission is manual.
+Save an API key and model in AI Configuration to show AI Answer. Every quiz attempt is eligible: graded or ungraded, practice or exam, standard or Secure Window. AI works during active attempts, including timed quizzes. For sequential navigation, AI can process the current page. Generated answers use the existing draft and autosave flow. Submission is manual.
 
-The same authorization applies to local Docker and remote Moodle. The Moodle site administrator serves a JSON policy at `/.well-known/moodlepilot-ai-practice.json` on the Moodle origin, with content type `application/json`. The site administrator must control this path outside user-uploaded or educator-editable content. Include only ungraded practice activities whose enrolled participants are authorized for AI automation and whose material may be sent to the configured gateway.
+Moodle remains the authority on attempt access. The app requires an active attempt and the Moodle web-service functions that read and save responses. Safe Exam Browser quizzes and expired attempts are not accessible from the desktop workspace. Secure Window attempts preserve Moodle's fullscreen requirement while AI Answer is used.
 
-```json
-{
-  "version": 1,
-  "moodle": "https://moodle.example.edu/campus",
-  "activities": [
-    {
-      "courseId": 12,
-      "moduleId": 34,
-      "quizId": 56,
-      "allowAiAutomation": true,
-      "allowSecureWindow": true,
-      "allowImageInput": true
-    }
-  ]
-}
-```
-
-Set `moodle` to the exact Moodle base URL without a trailing slash. For several Moodle installations on one origin, serve `{"version":1,"sites":[...]}` with one Moodle and activities object per installation. MoodlePilot sends no account credentials to the policy URL, rejects redirects, and checks the policy again during automation and AI autosave. Remove an entry or set `allowAiAutomation` to `false` to revoke permission.
-
-### Secure Window and images
-
-Site administrators may grant AI Answer on individual **ungraded Secure Window test quizzes** by adding `"allowSecureWindow": true` to the activity's existing `allowAiAutomation` entry. This explicit policy is required on loopback Docker labs as well as remote HTTPS Moodle sites. MoodlePilot verifies fullscreen and Moodle attempt access and preserves the quiz's security controls. Quizzes that require Safe Exam Browser or a separate quiz password are outside this workflow.
-
-Add `"allowImageInput": true` to allow the selected vision-capable 9Router model to receive Moodle-hosted question images. The endpoint must advertise vision in its model catalog. AI Answer supports up to three PNG, JPEG or WebP images of at most 2 MiB each per question. Images are retrieved using the current Moodle session and kept in memory for the request.
+The selected vision-capable 9Router model can receive Moodle-hosted question images when the endpoint advertises vision in its model catalog. AI Answer supports up to three PNG, JPEG or WebP images of at most 2 MiB each per question. Images are retrieved using the current Moodle session and kept in memory for the request.

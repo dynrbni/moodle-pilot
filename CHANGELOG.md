@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Enable AI Answer on every accessible Moodle quiz attempt, including graded quizzes and Secure Window quizzes, without an administrator policy file.
 - Initialize the Electron desktop application with React, Vite, strict TypeScript, and Tailwind CSS.
 - Add a sandboxed preload bridge, renderer security policy, and automated desktop startup test.
 - Add CI, dependency auditing, history scanning, and developer documentation.

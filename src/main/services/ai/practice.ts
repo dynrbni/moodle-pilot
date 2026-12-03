@@ -46,7 +46,7 @@ export function practiceError(error: unknown) {
     if (error.code === 'expired') return 'Your Moodle session expired. Sign in again.'
     if (error.code === 'network' || error.code === 'timeout')
       return 'Could not verify practice access with Moodle.'
-    if (error.code === 'denied') return 'AI is available only in approved Moodle practice attempts.'
+    if (error.code === 'denied') return 'AI is unavailable for this Moodle quiz attempt.'
     if (error.code === 'unsupported') return 'No supported practice questions are available.'
   }
   return 'MoodlePilot could not complete the AI request.'

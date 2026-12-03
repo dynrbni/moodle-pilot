@@ -184,12 +184,8 @@ type PracticeQuestion = { page: number; question: NativeQuestion; files: StoredF
 function practiceAttemptIssue(
   limits: z.infer<typeof attemptAccessSchema> | undefined,
   now: number,
-  active = true,
 ) {
-  if (!limits || (active && limits.ispreflightcheckrequired === undefined))
-    return 'Moodle did not expose the attempt access check.'
-  if (active && limits.ispreflightcheckrequired)
-    return 'Moodle requires an additional attempt access check.'
+  if (!limits) return 'Moodle did not expose the attempt access check.'
   if (limits.endtime && limits.endtime <= now) return 'The Moodle attempt has expired.'
 }
 
@@ -210,20 +206,6 @@ async function practiceAccess(
         access.preventaccessreasons.map(moodleText).filter(Boolean).join(' ') ||
         'Moodle has not allowed participation in this quiz.',
     }
-  if (
-    security.browser === 'unsupported' ||
-    (security.browser === 'standard' && quiz.browsersecurity !== '-' && quiz.browsersecurity !== '')
-  )
-    return { allowed: false, issue: 'Moodle did not expose a supported browser security mode.' }
-  if (security.passwordRequired)
-    return { allowed: false, issue: 'AI Answer does not support quiz password preflight.' }
-  if (access.activerulenames.includes('quizaccess_ipaddress'))
-    return {
-      allowed: false,
-      issue: 'AI Answer is unavailable for quizzes with a network access rule.',
-    }
-  if (quiz.navmethod !== 'free' && quiz.navmethod !== 'seq')
-    return { allowed: false, issue: 'Moodle did not expose a supported navigation method.' }
   if (
     ![
       'mod_quiz_get_attempt_access_information',
@@ -509,9 +491,7 @@ export class NativeQuizzes {
       const allowed = access?.canattempt === true && !issue && accessReasons.length === 0
       const practiceIssue =
         securityIssue ??
-        (practice?.allowed
-          ? practiceAttemptIssue(limits, context.now(), Boolean(unfinished))
-          : practice?.issue)
+        (practice?.allowed ? practiceAttemptIssue(limits, context.now()) : practice?.issue)
       return {
         name: moodleText(quiz.name),
         html: quizHtml(context, quiz.intro ?? ''),
@@ -729,8 +709,7 @@ export class NativeQuizzes {
     if (
       command.kind === 'save' &&
       command.answers.some(({ practiceAi }) => practiceAi) &&
-      (check.ispreflightcheckrequired !== false ||
-        (navigation === 'seq' && page !== currentPage) ||
+      ((navigation === 'seq' && page !== currentPage) ||
         !(await practiceAccess(context, location, quiz, access)).allowed)
     )
       throw new MoodleError('denied')
