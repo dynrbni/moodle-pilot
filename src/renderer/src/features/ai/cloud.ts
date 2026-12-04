@@ -9,8 +9,13 @@ export function useCloudCatalog(enabled = true) {
     retry: false,
     refetchInterval: ({ state }) =>
       state.status === 'error' ||
-      state.data?.status === 'CAPACITY' ||
-      state.data?.status === 'UNAVAILABLE'
+      [
+        'CAPACITY',
+        'FREE_TIER_EXHAUSTED',
+        'RATE_LIMITED',
+        'PROVIDER_OUTAGE',
+        'UNAVAILABLE',
+      ].includes(state.data?.status ?? '')
         ? 30_000
         : false,
   })

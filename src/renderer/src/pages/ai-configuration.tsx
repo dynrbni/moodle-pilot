@@ -759,23 +759,29 @@ function ManagedConfiguration({
               icon={<SlidersHorizontal size={17} />}
             />
             <div className="ai-config-fields">
-              <fieldset className="ai-config-field">
-                <legend className="ai-config-label">Reasoning mode</legend>
-                <div className="ai-reasoning-options">
-                  {reasoningMode.options.map((mode) => (
-                    <label key={mode}>
-                      <input
-                        type="radio"
-                        name="managed-reasoning"
-                        checked={mode === activeMode}
-                        disabled={saving || !configuredModes.includes(mode)}
-                        onChange={() => setReasoning(mode)}
-                      />
-                      <span>{mode}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+              {configuredModes.length > 1 ? (
+                <fieldset className="ai-config-field">
+                  <legend className="ai-config-label">Reasoning mode</legend>
+                  <div className="ai-reasoning-options">
+                    {reasoningMode.options.map((mode) => (
+                      <label key={mode}>
+                        <input
+                          type="radio"
+                          name="managed-reasoning"
+                          checked={mode === activeMode}
+                          disabled={saving || !configuredModes.includes(mode)}
+                          onChange={() => setReasoning(mode)}
+                        />
+                        <span>{mode}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : (
+                <label className="ai-config-label">
+                  Response preset <LockKeyhole size={13} aria-hidden /> Administrator managed
+                </label>
+              )}
               <div className="ai-config-limits">
                 {limits.map(([label, value, unit]) => (
                   <label key={label} className="ai-config-field">
