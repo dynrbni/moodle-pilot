@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { load } from 'cheerio'
 import { z } from 'zod'
 import type { ActivityLocation } from '../../../shared/learning'
@@ -291,11 +292,9 @@ export class PracticeAi {
           }
           check()
           const skip = new Set(request.skipSlots)
-          const total = questions.length
-          const report = (outcome?: PracticeOutcome) => publish({ id: request.id, total, outcome })
-          report()
-          const eligible = questions.filter(({ question }) => {
-            const written = question.controls.some((control) => {
+          const pending = questions.filter(({ question }) => {
+            if (question.answered || skip.has(question.slot)) return false
+            return !question.controls.some((control) => {
               const value = question.values[control.name]
               if (control.kind === 'checkbox') return value === control.value
               if (control.kind === 'radio')
@@ -303,12 +302,13 @@ export class PracticeAi {
               if (control.kind === 'select') return Boolean(value && value !== '0')
               return Boolean(value?.trim())
             })
-            const allowed =
-              supportsPractice(question) &&
-              !question.answered &&
-              !written &&
-              !skip.has(question.slot)
-            if (!allowed)
+          })
+          const eligible = pending.filter(({ question }) => supportsPractice(question))
+          const total = usesCloud ? pending.length : questions.length
+          const report = (outcome?: PracticeOutcome) => publish({ id: request.id, total, outcome })
+          report()
+          for (const { question } of usesCloud ? pending : questions) {
+            if (!eligible.some((entry) => entry.question === question)) {
               report({
                 slot: question.slot,
                 status: 'skipped',
@@ -316,8 +316,8 @@ export class PracticeAi {
                   ? undefined
                   : 'AI Answer does not support this question’s response format or media.',
               })
-            return allowed
-          })
+            }
+          }
           if (!eligible.length) return
           if (usesCloud) {
             await this.answerManaged(sender, eligible, context, check, revalidate, report)
@@ -409,7 +409,11 @@ export class PracticeAi {
       matches.set(item.imageDigest ?? '', item.id)
       byPrompt.set(key, matches)
     }
-    const selected = new Map<string, (typeof questions)[number] & { choices: string[] }>()
+    const selected = new Map<string, ((typeof questions)[number] & { choices: string[] })[]>()
+    const imageGrant =
+      catalog.vision && questions.some(({ question }) => managedQuizHasImage(question))
+        ? await revalidate()
+        : undefined
     for (const entry of questions) {
       const { question } = entry
       check()
@@ -422,88 +426,129 @@ export class PracticeAi {
       let item = matches?.get('')
       if (supported && managedQuizHasImage(question)) {
         item = undefined
-        if (matches && catalog.vision) {
-          const grant = await revalidate()
-          check()
-          if (grant.imageInput) {
-            try {
-              const { text, images } = practiceImageText(entry.files)
-              text(question.html)
-              const file = images[0]
-              if (file) {
-                const { image_url } = await loadPracticeImage(context, file)
-                const base64 = image_url.url.split(',')[1] ?? ''
-                const digest = createHash('sha256').update(base64, 'base64').digest('hex')
-                item = matches.get(digest)
-              }
-            } catch (error) {
-              check()
-              report({ slot: question.slot, status: 'failed', message: practiceError(error) })
-              continue
+        if (matches && imageGrant?.imageInput) {
+          try {
+            const { text, images } = practiceImageText(entry.files)
+            text(question.html)
+            const file = images[0]
+            if (file) {
+              const { image_url } = await loadPracticeImage(context, file)
+              const base64 = image_url.url.split(',')[1] ?? ''
+              const digest = createHash('sha256').update(base64, 'base64').digest('hex')
+              item = matches.get(digest)
             }
+          } catch (error) {
+            check()
+            report({ slot: question.slot, status: 'failed', message: practiceError(error) })
+            continue
           }
         }
       }
-      if (item && !selected.has(item)) {
-        selected.set(item, { ...entry, choices })
+      if (item) {
+        const matches = selected.get(item) ?? []
+        matches.push({ ...entry, choices })
+        selected.set(item, matches)
       } else {
         report({
           slot: question.slot,
           status: 'skipped',
           message: !supported
             ? 'MoodlePilot AI cannot answer this question format.'
-            : item
-              ? 'This approved question is already included in this run.'
-              : managedQuizHasImage(question)
-                ? 'This question’s image does not match an approved MoodlePilot AI catalog item.'
-                : 'This question is not in the approved MoodlePilot AI catalog.',
+            : managedQuizHasImage(question)
+              ? 'This question’s image does not match an approved MoodlePilot AI catalog item.'
+              : 'This question is not in the approved MoodlePilot AI catalog.',
         })
       }
     }
-    const entries = [...selected]
-    const size = catalog.maxQuestions ?? 1
-    for (let index = 0; index < entries.length; index += size) {
-      const batch = entries.slice(index, index + size)
-      const grant = await revalidate()
-      check()
-      if (!grant.imageInput && batch.some(([, entry]) => managedQuizHasImage(entry.question)))
-        throw new AiError('The Moodle administrator did not approve AI image input for this quiz.')
-      const { status, answers } = await this.managed.run(
-        sender,
-        { id: randomUUID(), items: batch.map(([id]) => id) },
-        context.signal,
-      )
-      if (status !== 'OK' || !answers) throw new AiError(cloudStatus(status))
-      const refreshed = await revalidate()
-      check()
-      for (const [id, { page, question, choices }] of batch) {
-        if (!refreshed.imageInput && managedQuizHasImage(question)) {
-          report({
-            slot: question.slot,
-            status: 'skipped',
-            message: 'The Moodle administrator withdrew permission for AI image input.',
-          })
-          continue
-        }
-        const explanation = answers.find((answer) => answer.id === id)?.explanation
-        try {
-          const values = validatePracticeAnswer(
-            question,
-            JSON.stringify({
-              questionId: question.slot,
-              type: question.type,
-              answer: [managedAnswerValue(explanation, choices)],
-            }),
+    const size = Math.min(catalog.maxQuestions ?? 1, 4)
+    const retryable = new Set([
+      'INVALID_PROVIDER_RESPONSE',
+      'PROVIDER_TIMEOUT',
+      'PROVIDER_OUTAGE',
+      'UNAVAILABLE',
+      'CAPACITY',
+      'RATE_LIMITED',
+    ])
+    let queue = [...selected]
+    let throttled = false
+    for (const repair of [false, true]) {
+      if (!queue.length) break
+      if (repair && throttled) await delay(61_000, undefined, { signal: context.signal })
+      const retry: typeof queue = []
+      for (let index = 0; index < queue.length; index += size) {
+        const batch = queue.slice(index, index + size)
+        check()
+        const grant = await revalidate()
+        check()
+        const allowed = batch.filter(([, entries]) => {
+          if (grant.imageInput || !entries.some(({ question }) => managedQuizHasImage(question)))
+            return true
+          for (const { question } of entries)
+            report({
+              slot: question.slot,
+              status: 'failed',
+              message: 'The Moodle administrator did not approve AI image input for this quiz.',
+            })
+          return false
+        })
+        if (!allowed.length) continue
+        const result = await this.managed
+          .run(
+            sender,
+            { id: randomUUID(), items: allowed.map(([id]) => id) },
+            context.signal,
+            repair,
           )
-          report({
-            slot: question.slot,
-            status: 'answered',
-            answer: { page, slot: question.slot, revision: question.revision, values },
+          .catch(() => {
+            check()
+            return { status: 'PROVIDER_OUTAGE', answers: undefined }
           })
-        } catch (error) {
-          report({ slot: question.slot, status: 'failed', message: practiceError(error) })
+        const refreshed = await revalidate()
+        check()
+        for (const entry of allowed) {
+          const [id, targets] = entry
+          const answer = result.answers?.find((value) => value.id === id)
+          let error = result.status === 'OK' ? answer?.error : result.status
+          const updates: PracticeOutcome[] = []
+          for (const { page, question, choices } of targets) {
+            if (!refreshed.imageInput && managedQuizHasImage(question)) {
+              updates.push({
+                slot: question.slot,
+                status: 'failed',
+                message: 'Moodle withdrew permission for AI image input.',
+              })
+            } else if (!error) {
+              try {
+                const values = validatePracticeAnswer(
+                  question,
+                  JSON.stringify({
+                    questionId: question.slot,
+                    type: question.type,
+                    answer: [managedAnswerValue(answer?.explanation, choices)],
+                  }),
+                )
+                updates.push({
+                  slot: question.slot,
+                  status: 'answered',
+                  answer: { page, slot: question.slot, revision: question.revision, values },
+                })
+              } catch {
+                error = 'INVALID_PROVIDER_RESPONSE'
+              }
+            }
+          }
+          if (!error) {
+            updates.forEach(report)
+          } else if (!repair && retryable.has(error)) {
+            retry.push(entry)
+            throttled ||= error === 'CAPACITY' || error === 'RATE_LIMITED'
+          } else {
+            for (const { question } of targets)
+              report({ slot: question.slot, status: 'failed', message: cloudStatus(error) })
+          }
         }
       }
+      queue = retry
     }
   }
 }

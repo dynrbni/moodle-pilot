@@ -850,7 +850,7 @@ test('runs text and image AI in a Secure Window quiz without fullscreen', async 
   }
 })
 
-test('answers approved Moodle text and image questions with the default MoodlePilot provider', async ({}, testInfo) => {
+test('answers all 20 Moodle questions despite a bad answer and a timed-out batch', async ({}, testInfo) => {
   if (!fixture) return
   const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
@@ -860,6 +860,13 @@ test('answers approved Moodle text and image questions with the default MoodlePi
     const essay = '30000000-0000-4000-8000-000000000001'
     const choice = '30000000-0000-4000-8000-000000000002'
     const image = '30000000-0000-4000-8000-000000000003'
+    const remaining = Array.from({ length: 17 }, (_, index) => ({
+      id: `30000000-0000-4000-8000-${String(index + 4).padStart(12, '0')}`,
+      title: `Question ${index + 4}`,
+      question: `Fixture batch question ${index + 4}`,
+      choices: ['Alpha', 'Bravo', 'Charlie', 'Delta'],
+      hasImage: false,
+    }))
     const cloudItems = [
       { id: essay, title: 'Seasons', question: 'Why do seasons change?', hasImage: false },
       {
@@ -877,6 +884,7 @@ test('answers approved Moodle text and image questions with the default MoodlePi
         hasImage: true,
         imageDigest: '0000000000000000000000000000000000000000000000000000000000000000',
       },
+      ...remaining,
     ]
     await updatePlatform(app, { cloudAi: true, personalAi: false, cloudItems })
     const current = await page.evaluate(() => window.moodlePilot.getAiPreferences())
@@ -893,6 +901,8 @@ test('answers approved Moodle text and image questions with the default MoodlePi
       ),
     ).toBeVisible()
     await updatePlatform(app, {
+      cloudRetryItem: image,
+      cloudTimeoutItem: remaining[1]!.id,
       cloudItems: cloudItems.map((item) =>
         item.id === image
           ? {
@@ -907,19 +917,23 @@ test('answers approved Moodle text and image questions with the default MoodlePi
       'Earth’s axis is tilted.',
     )
     await expect(page.getByRole('radio', { name: /Mercury/ })).toBeChecked()
+    await expect(page.getByText('AI processing complete', { exact: true })).toBeVisible({
+      timeout: 65_000,
+    })
     await expect(imageQuestion.getByRole('radio', { name: /Red/ })).toBeChecked()
-    await expect(page.getByText('AI processing complete', { exact: true })).toBeVisible()
     const sent = await app.evaluate(
       () => Reflect.get(globalThis, 'moodlePilotPlatformFixture').managedRequests,
     )
+    await expect(page.getByText('20 answered · 0 skipped · 0 failed · 0 cancelled')).toBeVisible()
+    const ids = cloudItems.map(({ id }) => id)
+    const firstPass = Array.from({ length: 5 }, (_, i) => ids.slice(i * 4, i * 4 + 4))
     expect(sent).toEqual([
-      {
-        id: expect.any(String),
-        items: [essay, choice, image],
-        purpose: 'quiz-answer',
-        mode: 'balanced',
-        version: expect.any(String),
-      },
+      ...firstPass.map((items) => expect.objectContaining({ items, purpose: 'quiz-answer' })),
+      expect.objectContaining({
+        items: [image, ...firstPass[1]!.slice(0, 3)],
+        repairChoices: true,
+      }),
+      expect.objectContaining({ items: [firstPass[1]![3]], repairChoices: true }),
     ])
   } finally {
     await app.close()

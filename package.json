@@ -1,7 +1,7 @@
 {
   "name": "moodle-pilot",
   "productName": "MoodlePilot",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "description": "A cross-platform desktop workspace for Moodle.",
   "main": "out/main/index.js",

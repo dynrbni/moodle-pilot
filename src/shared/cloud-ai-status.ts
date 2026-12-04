@@ -12,6 +12,8 @@ export function cloudStatus(status?: string) {
       return 'MoodlePilot AI received too many requests. Try again shortly.'
     case 'PROVIDER_OUTAGE':
       return 'The MoodlePilot AI provider is temporarily unavailable.'
+    case 'INVALID_PROVIDER_RESPONSE':
+      return 'MoodlePilot AI did not return a usable answer for this question.'
     case 'PROVIDER_TIMEOUT':
       return 'The MoodlePilot AI provider did not respond in time.'
     case 'LICENSE_REQUIRED':

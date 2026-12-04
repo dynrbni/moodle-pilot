@@ -92,7 +92,11 @@ export const cloudCatalog = z.object({
     )
     .optional(),
 })
-export const cloudAnswer = z.object({ id: z.uuid(), explanation: z.string() })
+export const cloudAnswer = z.object({
+  id: z.uuid(),
+  explanation: z.string(),
+  error: z.string().optional(),
+})
 
 export type LoginProvider = z.infer<typeof loginProvider>
 export type AiPreferences = z.infer<typeof aiPreferences>

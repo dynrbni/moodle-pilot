@@ -47,7 +47,7 @@ export class ManagedAi {
     return { ...catalog, status: status === 'OK' ? 'AVAILABLE' : status }
   }
 
-  async run(sender: number, input: CloudRequest, quizSignal?: AbortSignal) {
+  async run(sender: number, input: CloudRequest, quizSignal?: AbortSignal, repairChoices = false) {
     const status = this.access.read()
     const settings = this.preferences()
     if (status.state !== 'READY' || settings.provider !== 'moodlepilot') {
@@ -64,7 +64,12 @@ export class ManagedAi {
       const signals = [controller.signal, AbortSignal.timeout(90_000)]
       if (quizSignal) signals.push(quizSignal)
       return await this.access.runAi(
-        { ...input, mode: settings.reasoning, ...(quizSignal ? { purpose: 'quiz-answer' } : {}) },
+        {
+          ...input,
+          mode: settings.reasoning,
+          ...(quizSignal ? { purpose: 'quiz-answer' } : {}),
+          ...(quizSignal && repairChoices ? { repairChoices: true } : {}),
+        },
         AbortSignal.any(signals),
       )
     } finally {

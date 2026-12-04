@@ -238,6 +238,15 @@ get_file_storage()->create_file_from_string([
     'itemid' => $imagequestion->id, 'filepath' => '/', 'filename' => 'square.png',
 ], base64_decode('iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAAL0lEQVR4nO3NMQ0AAAgDsEmZf1VIwQQJT5P+zbQvIhaLxWKxWCwWi8VisVgsFt9ZSGgIamd/CvwAAAAASUVORK5CYII=', true));
 quiz_add_quiz_question($imagequestion->id, $cloudquiz, 1);
+for ($slot = 4; $slot <= 20; $slot++) {
+    $item = $questiongenerator->create_question('multichoice', 'one_of_four', [
+        'category' => $category->id, 'shuffleanswers' => 0,
+        'questiontext' => ['text' => "Fixture batch question $slot", 'format' => FORMAT_PLAIN],
+        'answer' => array_map(fn($label) => ['text' => $label, 'format' => FORMAT_PLAIN],
+            ['Alpha', 'Bravo', 'Charlie', 'Delta', '']),
+    ]);
+    quiz_add_quiz_question($item->id, $cloudquiz, 1);
+}
 \mod_quiz\quiz_settings::create($cloudquiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 quiz_add_quiz_question($imagequestion->id, $securepractice, 1);
 quiz_add_quiz_question($questions[2]->id, $securepractice, 1);

@@ -37,6 +37,8 @@ export async function platformFixture(app: ElectronApplication) {
       opened: [] as string[],
       mode: 'balanced',
       managedRequests: [] as unknown[],
+      cloudRetryItem: null as string | null,
+      cloudTimeoutItem: null as string | null,
       cloudItems: [
         {
           id: '30000000-0000-4000-8000-000000000001',
@@ -123,13 +125,23 @@ export async function platformFixture(app: ElectronApplication) {
         if (body.action === 'status') return Response.json({ status: 'OK' })
         fixture.mode = body.mode
         fixture.managedRequests.push(body)
+        if (
+          !body.repairChoices &&
+          fixture.cloudTimeoutItem &&
+          body.items.includes(fixture.cloudTimeoutItem)
+        )
+          return Response.json({ status: 'PROVIDER_TIMEOUT' })
         return Response.json({
           status: 'OK',
-          answers: (body.items as string[]).map((id) => ({
-            id,
-            explanation:
-              id === '30000000-0000-4000-8000-000000000001' ? 'Earth’s axis is tilted.' : '3',
-          })),
+          answers: (body.items as string[]).map((id) =>
+            !body.repairChoices && id === fixture.cloudRetryItem
+              ? { id, explanation: '', error: 'INVALID_PROVIDER_RESPONSE' }
+              : {
+                  id,
+                  explanation:
+                    id === '30000000-0000-4000-8000-000000000001' ? 'Earth’s axis is tilted.' : '3',
+                },
+          ),
         })
       }
       return Response.json(null)
@@ -147,6 +159,8 @@ export async function updatePlatform(
     suspended?: boolean
     account?: string
     cloudItems?: CloudCatalog['items']
+    cloudRetryItem?: string
+    cloudTimeoutItem?: string
   },
 ) {
   await app.evaluate((_electron, update) => {

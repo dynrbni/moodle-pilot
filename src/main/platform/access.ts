@@ -5,6 +5,7 @@ import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import { lt, valid } from 'semver'
 import { z } from 'zod'
 import { platformProfile, platformStatus } from '../../shared/platform'
+import { cloudAnswer } from '../../shared/platform'
 import type { AccessSnapshot, LoginProvider, PlatformStatus } from '../../shared/platform'
 import { oauthRedirect, platformPublishableKey, platformUrl } from './config'
 import { parseOAuthCallback } from './oauth'
@@ -412,7 +413,7 @@ export class PlatformAccess {
     return z
       .object({
         status: z.string(),
-        answers: z.array(z.object({ id: z.uuid(), explanation: z.string() })).optional(),
+        answers: z.array(cloudAnswer).optional(),
       })
       .parse(await response.json())
   }
