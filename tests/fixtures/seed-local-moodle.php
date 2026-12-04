@@ -207,6 +207,21 @@ quiz_add_quiz_question($richessay->id, $essayquiz, 1);
 \mod_quiz\quiz_settings::create($essayquiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 $DB->set_field('quiz', 'reviewattempt', 0x11110, ['id' => $essayquiz->id]);
 
+$expiredquiz = $generator->create_module('quiz', [
+    'course' => $course->id, 'name' => 'Fixture Expired Quiz', 'browsersecurity' => '-',
+    'navmethod' => 'free', 'attempts' => 1, 'timelimit' => 60, 'overduehandling' => 'autosubmit',
+]);
+quiz_add_quiz_question($richessay->id, $expiredquiz, 1);
+$expiredsettings = \mod_quiz\quiz_settings::create($expiredquiz->id, $user->id);
+$expiredsettings->get_grade_calculator()->recompute_quiz_sumgrades();
+$DB->set_field('quiz', 'reviewattempt', 0x11110, ['id' => $expiredquiz->id]);
+$started = time() - 300;
+$usage = question_engine::make_questions_usage_by_activity('mod_quiz', $expiredsettings->get_context());
+$usage->set_preferred_behaviour($expiredsettings->get_quiz()->preferredbehaviour);
+$expiredattempt = quiz_create_attempt($expiredsettings, 1, null, $started, false, $user->id);
+$expiredattempt = quiz_start_new_attempt($expiredsettings, $usage, $expiredattempt, 1, $started);
+quiz_attempt_save_started($expiredsettings, $usage, $expiredattempt);
+
 $cloudquiz = $generator->create_module('quiz', [
     'course' => $course->id, 'name' => 'Fixture Managed AI Quiz',
     'browsersecurity' => '-', 'navmethod' => 'free', 'grade' => 0, 'attempts' => 1,

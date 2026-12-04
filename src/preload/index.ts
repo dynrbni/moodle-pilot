@@ -38,6 +38,8 @@ const api: DesktopApi = {
   testAiConnection: (input) => ipcRenderer.invoke(aiChannels.test, input),
   runPracticeAi: (account, location, request) =>
     ipcRenderer.invoke(aiChannels.practice, account, location, request),
+  explainQuizQuestion: (account, location, attemptId, slot) =>
+    ipcRenderer.invoke(aiChannels.review, account, location, attemptId, slot),
   cancelPracticeAi: (request) => ipcRenderer.invoke(aiChannels.cancel, request),
   onPracticeAiProgress: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: PracticeProgress) =>

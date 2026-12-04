@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { usePlatform } from './context'
 import { Button } from '../../components/ui/button'
 import { notify } from '../../notifications'
+import { UserRound } from 'lucide-react'
+import { SettingsPanel } from '../../components/settings-panel'
 
 export function ConfirmAction({
   label,
@@ -93,10 +95,20 @@ export function SignOutAction() {
 
 export function AccountSettings() {
   const { profile } = usePlatform()
+  const { usage } = profile
   return (
-    <section className="connection-panel settings-links" aria-label="MoodlePilot Account">
-      <div className="section-toolbar">
-        <h2>MoodlePilot Account</h2>
+    <SettingsPanel
+      id="settings-account"
+      title="Account"
+      description="The MoodlePilot account signed in on this device."
+      icon={<UserRound size={17} />}
+    >
+      <div className="preferences-row preferences-person">
+        <ProfileAvatar url={profile.avatarUrl} />
+        <div>
+          <strong>{profile.displayName}</strong>
+          <p>{profile.email ?? 'Verified email unavailable'}</p>
+        </div>
         <div className="platform-actions">
           <Button asChild variant="outline">
             <Link to="/settings/profile">View profile</Link>
@@ -104,20 +116,9 @@ export function AccountSettings() {
           <SignOutAction />
         </div>
       </div>
-      <div className="platform-identity">
-        <ProfileAvatar url={profile.avatarUrl} />
+      <dl className="preferences-facts">
         <div>
-          <strong>{profile.displayName}</strong>
-          <p>{profile.email ?? 'Verified email unavailable'}</p>
-        </div>
-      </div>
-      <dl className="platform-facts">
-        <div>
-          <dt>Role</dt>
-          <dd>{profile.role}</dd>
-        </div>
-        <div>
-          <dt>Sign-in provider</dt>
+          <dt>Sign in</dt>
           <dd>{providerName(profile.provider)}</dd>
         </div>
         <div>
@@ -125,7 +126,24 @@ export function AccountSettings() {
           <dd>{profile.status}</dd>
         </div>
       </dl>
-    </section>
+      <div className="preferences-body preferences-allowance">
+        <div>
+          <span>Daily AI allowance remaining</span>
+          <strong>
+            {usage.unlimited ? 'Unlimited' : `${usage.remaining ?? 0} / ${usage.limit ?? 0}`}
+          </strong>
+        </div>
+        {!usage.unlimited && usage.limit !== null && usage.limit > 0 && (
+          <progress
+            className="preferences-meter"
+            aria-label="Daily AI allowance remaining"
+            value={usage.remaining ?? 0}
+            max={usage.limit}
+          />
+        )}
+        <p className="muted">Resets {new Date(usage.resetAt).toLocaleString()}</p>
+      </div>
+    </SettingsPanel>
   )
 }
 

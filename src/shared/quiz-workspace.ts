@@ -97,6 +97,8 @@ export interface QuizDetails {
   practiceIssue?: string
   practiceImageInput?: boolean
   canResume: boolean
+  resumeUntil?: number
+  serverNow: number
   autosaveSeconds: number
   attempts: (NativeAttempt & { reviewStatus: QuizReviewStatus | 'pending' })[]
 }

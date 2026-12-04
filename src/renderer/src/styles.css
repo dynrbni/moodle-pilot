@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import './styles/academic.css';
 @import './styles/workspace.css';
+@import './styles/preferences-pages.css';
 @import './styles/motion.css';
 @import './styles/loading.css';
 @import './styles/toasts.css';

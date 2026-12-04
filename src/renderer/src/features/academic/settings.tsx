@@ -1,25 +1,44 @@
 import { ErrorToast } from '../../components/error-toast'
-import { LoadingStatus, Skeleton } from '../../components/loading'
+import { LoadingStatus } from '../../components/loading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { FormEvent } from 'react'
+import { Bell, RefreshCw } from 'lucide-react'
 import { notify } from '../../notifications'
 import type { SyncSettings } from '../../../../shared/sync-settings'
 import { Button } from '../../components/ui/button'
-import { useAccounts } from '../accounts/accounts'
+import { SettingsPanel } from '../../components/settings-panel'
 import { academicKey } from './hooks'
 
-export function SynchronizationSettings({
-  theme,
-  children,
-}: {
-  theme: ReactNode
-  children: ReactNode
-}) {
+const fields = [
+  {
+    name: 'interval',
+    label: 'Sync interval in minutes',
+    unit: 'min',
+    min: 2,
+    max: 120,
+    key: 'intervalMinutes',
+  },
+  {
+    name: 'timeout',
+    label: 'Request timeout in seconds',
+    unit: 'sec',
+    min: 5,
+    max: 120,
+    key: 'timeoutSeconds',
+  },
+  {
+    name: 'retries',
+    label: 'Maximum read retries',
+    unit: 'tries',
+    min: 0,
+    max: 5,
+    key: 'readRetries',
+  },
+] as const
+
+export function SynchronizationSettings() {
   const queryClient = useQueryClient()
-  const accounts = useAccounts()
-  const id = accounts.data?.activeId
-  const [confirm, setConfirm] = useState(false)
   const queryKey = ['sync-settings']
   const settings = useQuery({
     queryKey,
@@ -33,9 +52,117 @@ export function SynchronizationSettings({
       notify('success', 'Synchronization preferences saved.')
     },
   })
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const values = new FormData(event.currentTarget)
+    update.mutate({
+      automatic: values.has('automatic'),
+      deadlineNotifications: values.has('notifications'),
+      intervalMinutes: Number(values.get('interval')),
+      timeoutSeconds: Number(values.get('timeout')),
+      readRetries: Number(values.get('retries')),
+    })
+  }
+
+  const saved = settings.data
+  return (
+    <form className="preferences-layout" onSubmit={submit}>
+      <SettingsPanel
+        id="settings-sync"
+        title="Sync & data"
+        description="How often Moodle data refreshes in the background."
+        icon={<RefreshCw size={17} />}
+      >
+        {settings.isPending && (
+          <div className="preferences-body">
+            <LoadingStatus>Loading synchronization settings…</LoadingStatus>
+          </div>
+        )}
+        {settings.isError && (
+          <div className="preferences-body">
+            <ErrorToast message="Synchronization settings could not load." />
+            <Button type="button" variant="outline" onClick={() => void settings.refetch()}>
+              Retry
+            </Button>
+          </div>
+        )}
+        {saved && (
+          <>
+            <label className="preferences-row">
+              <span>
+                <strong>Automatic synchronization</strong>
+                <small>Refresh Moodle data while the app is open.</small>
+              </span>
+              <input
+                className="toggle"
+                name="automatic"
+                type="checkbox"
+                defaultChecked={saved.automatic}
+              />
+            </label>
+            <div className="preferences-fields">
+              {fields.map(({ name, label, key, unit, min, max }) => (
+                <label key={name}>
+                  <span>{label}</span>
+                  <span className="ai-config-unit-field">
+                    <input
+                      name={name}
+                      className="learning-field"
+                      type="number"
+                      required
+                      min={min}
+                      max={max}
+                      defaultValue={saved[key]}
+                    />
+                    <small aria-hidden>{unit}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </>
+        )}
+      </SettingsPanel>
+      {saved && (
+        <SettingsPanel
+          id="settings-notifications"
+          title="Notifications"
+          description="Desktop alerts for Moodle deadlines."
+          icon={<Bell size={17} />}
+        >
+          <label className="preferences-row">
+            <span>
+              <strong>Deadline reminders</strong>
+              <small>Get notified when an assignment or quiz is due soon.</small>
+            </span>
+            <input
+              className="toggle"
+              name="notifications"
+              type="checkbox"
+              defaultChecked={saved.deadlineNotifications}
+            />
+          </label>
+          <div className="preferences-footer">
+            <span className="muted">Preferences are saved on this device.</span>
+            <Button type="submit" loading={update.isPending}>
+              Save synchronization settings
+            </Button>
+            {update.isError && (
+              <ErrorToast message="Synchronization settings could not be saved." />
+            )}
+          </div>
+        </SettingsPanel>
+      )}
+    </form>
+  )
+}
+
+export function AcademicCacheActions({ account }: { account: string }) {
+  const queryClient = useQueryClient()
+  const [confirm, setConfirm] = useState(false)
   const clear = useMutation({
-    mutationFn: async (accountId: string) => {
-      if (!(await window.moodlePilot.clearAcademicCache(accountId)))
+    mutationFn: async () => {
+      if (!(await window.moodlePilot.clearAcademicCache(account)))
         throw new Error('Account changed.')
     },
     onSuccess: () => {
@@ -44,129 +171,24 @@ export function SynchronizationSettings({
       notify('success', 'Saved academic data cleared.')
     },
   })
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const fields = new FormData(event.currentTarget)
-    update.mutate({
-      automatic: fields.has('automatic'),
-      deadlineNotifications: fields.has('notifications'),
-      intervalMinutes: Number(fields.get('interval')),
-      timeoutSeconds: Number(fields.get('timeout')),
-      readRetries: Number(fields.get('retries')),
-    })
-  }
-
   return (
     <>
-      <form onSubmit={submit}>
-        <section className="settings-section settings-primary" aria-label="Workspace preferences">
-          {theme}
-          {settings.data && (
-            <>
-              <label className="setting-row">
-                <span>
-                  Automatic synchronization
-                  <small>Every {settings.data.intervalMinutes} minutes</small>
-                </span>
-                <input
-                  className="toggle"
-                  name="automatic"
-                  type="checkbox"
-                  defaultChecked={settings.data.automatic}
-                />
-              </label>
-              <label className="setting-row">
-                Deadline reminders
-                <input
-                  className="toggle"
-                  name="notifications"
-                  type="checkbox"
-                  defaultChecked={settings.data.deadlineNotifications}
-                />
-              </label>
-            </>
-          )}
-          {children}
-        </section>
-        <section className="settings-section sync-settings" aria-labelledby="sync-settings-title">
-          <h2 id="sync-settings-title">Synchronization</h2>
-          {settings.isPending && (
-            <div className="skeleton-lines" aria-busy="true">
-              <span className="sr-only" role="status">
-                Loading synchronization settings…
-              </span>
-              <Skeleton size="control" width="22ch" />
-            </div>
-          )}
-          {settings.isError && <ErrorToast message="Synchronization settings could not load." />}
-          {update.isPending && <LoadingStatus>Saving preferences…</LoadingStatus>}
-          {update.isError && <ErrorToast message="Synchronization settings could not be saved." />}
-          {settings.data && (
-            <>
-              <label className="setting-row">
-                Sync interval in minutes
-                <input
-                  name="interval"
-                  className="field"
-                  type="number"
-                  min={2}
-                  max={120}
-                  defaultValue={settings.data.intervalMinutes}
-                  required
-                />
-              </label>
-              <label className="setting-row">
-                Request timeout in seconds
-                <input
-                  name="timeout"
-                  className="field"
-                  type="number"
-                  min={5}
-                  max={120}
-                  defaultValue={settings.data.timeoutSeconds}
-                  required
-                />
-              </label>
-              <label className="setting-row">
-                Maximum read retries
-                <input
-                  name="retries"
-                  className="field"
-                  type="number"
-                  min={0}
-                  max={5}
-                  defaultValue={settings.data.readRetries}
-                  required
-                />
-              </label>
-              <Button className="save-settings" type="submit" loading={update.isPending}>
-                Save synchronization settings
-              </Button>
-            </>
-          )}
-        </section>
-      </form>
-      {id && (
-        <div className="form-actions">
-          {confirm ? (
-            <>
-              <p>Clear the active account’s saved Moodle data?</p>
-              <Button type="button" variant="ghost" onClick={() => setConfirm(false)}>
-                Cancel
-              </Button>
-              <Button type="button" disabled={clear.isPending} onClick={() => clear.mutate(id)}>
-                Clear saved data
-              </Button>
-            </>
-          ) : (
-            <Button type="button" variant="outline" onClick={() => setConfirm(true)}>
-              Clear academic cache
-            </Button>
-          )}
-          {clear.isError && <ErrorToast message="Saved data could not be cleared." />}
-        </div>
+      {confirm ? (
+        <>
+          <p>Clear the active account’s saved Moodle data?</p>
+          <Button type="button" variant="ghost" onClick={() => setConfirm(false)}>
+            Cancel
+          </Button>
+          <Button type="button" loading={clear.isPending} onClick={() => clear.mutate()}>
+            Clear saved data
+          </Button>
+        </>
+      ) : (
+        <Button type="button" variant="outline" onClick={() => setConfirm(true)}>
+          Clear academic cache
+        </Button>
       )}
+      {clear.isError && <ErrorToast message="Saved data could not be cleared." />}
     </>
   )
 }

@@ -28,6 +28,7 @@ export const moodleMessages: Record<MoodleErrorCode, string> = {
   not_found: 'This account is no longer saved on this device.',
   quiz_password: 'Moodle requires the correct quiz password.',
   quiz_confirmation: 'Confirm the current time limit before starting this quiz.',
+  quiz_ended: 'This attempt has ended. Check its status in the quiz overview.',
   quiz_preflight: 'Moodle requires an additional check before this quiz can be taken in the app.',
   quiz_seb_required: 'This quiz requires Safe Exam Browser.',
   conflict: 'Moodle has a newer version of this response. Review it before saving again.',

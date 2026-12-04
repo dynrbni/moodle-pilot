@@ -1,0 +1,329 @@
+.ai-config-form {
+  max-inline-size: none;
+}
+
+.ai-provider-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+.ai-provider-card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.ai-provider-card input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.ai-provider-card:hover {
+  background: var(--field);
+}
+.ai-provider-card:has(:checked) {
+  border-color: var(--primary);
+}
+.ai-provider-card:has(:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.ai-provider-card:has(:disabled) {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.ai-provider-icon,
+.ai-provider-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 9px;
+  color: var(--text-soft);
+  background: var(--field);
+}
+
+.ai-provider-card:has(:checked) :is(.ai-provider-icon, .ai-provider-check) {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.ai-provider-copy {
+  flex: 1;
+  min-inline-size: 0;
+}
+.ai-provider-copy strong {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 13px;
+}
+.ai-provider-copy small {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 6px;
+  color: var(--text-soft);
+  font-size: 10px;
+}
+.ai-provider-copy > span {
+  display: block;
+  margin-block-start: 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.ai-provider-check {
+  inline-size: 18px;
+  block-size: 18px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: transparent;
+}
+.ai-config-column {
+  display: grid;
+  gap: 14px;
+  min-inline-size: 0;
+}
+.ai-config-panel:not(.ai-config-footer, .ai-config-privacy, .ai-usage-card)
+  .ai-config-panel-heading {
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--border);
+}
+
+.ai-usage-card {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.ai-usage-ring {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 61px;
+  block-size: 61px;
+  border-radius: 50%;
+}
+.ai-usage-ring > div {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  inline-size: 51px;
+  block-size: 51px;
+  border-radius: 50%;
+  background: var(--surface);
+  line-height: 1;
+}
+.ai-usage-ring strong {
+  font-size: 17px;
+}
+.ai-usage-ring span,
+.ai-usage-content p {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.ai-usage-content {
+  flex: 1;
+  min-inline-size: 0;
+}
+.ai-usage-content dl {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.ai-usage-content dt {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.ai-usage-content dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ai-usage-content small {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.ai-usage-content p {
+  margin: 7px 0 0;
+}
+
+.preferences-layout {
+  display: grid;
+  gap: 14px;
+}
+.preferences-panel {
+  min-inline-size: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.preferences-panel-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 17px 20px 14px;
+}
+.preferences-panel-heading h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.preferences-panel-heading p {
+  margin: 4px 0 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.preferences-row,
+.preferences-body,
+.preferences-facts,
+.preferences-fields,
+.preferences-footer {
+  min-inline-size: 0;
+  padding: 14px 20px;
+  border-block-start: 1px solid var(--border);
+}
+.preferences-row,
+.preferences-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.preferences-row > :first-child,
+.preferences-footer > .muted {
+  flex: 1 1 auto;
+}
+.preferences-row strong {
+  font-size: 13px;
+  font-weight: 550;
+}
+.preferences-row small,
+.preferences-person p {
+  display: block;
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.preferences-row .toggle {
+  margin-inline-start: auto;
+}
+.preferences-footer {
+  justify-content: flex-end;
+}
+.preferences-footer :is(.muted, p) {
+  font-size: 12px;
+}
+.preferences-person {
+  padding-block: 22px;
+}
+.preferences-person > img:first-child {
+  flex: none;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.preferences-person > div:nth-child(2) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.preferences-person .platform-actions {
+  margin-inline-start: auto;
+}
+.preferences-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(80px, max-content));
+  gap: 12px;
+  margin: 0;
+}
+.preferences-facts dt {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.preferences-facts dd {
+  margin: 3px 0 0;
+  font-size: 13px;
+  text-transform: capitalize;
+}
+.preferences-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.preferences-fields label {
+  display: grid;
+  min-inline-size: 0;
+  gap: 6px;
+  font-size: 12px;
+}
+.preferences-fields small {
+  color: var(--muted-foreground);
+}
+.preferences-body {
+  display: grid;
+  gap: 10px;
+}
+.preferences-allowance > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+.preferences-allowance p {
+  margin: 0;
+  font-size: 12px;
+}
+.preferences-meter {
+  inline-size: 100%;
+  block-size: 7px;
+  display: block;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--field);
+}
+.preferences-meter::-webkit-progress-bar {
+  background: var(--field);
+}
+.preferences-meter::-webkit-progress-value {
+  background: var(--primary);
+  border-radius: 99px;
+}
+.quiz-review-ai {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-block: 12px;
+}
+.quiz-review-explanation {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@container ai-config (max-width: 580px) {
+  .ai-provider-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .preferences-fields {
+    grid-template-columns: 1fr;
+  }
+}

@@ -31,6 +31,7 @@ export const aiChannels = {
   cancelModels: 'ai:cancel-models',
   test: 'ai:test',
   practice: 'ai:practice',
+  review: 'ai:review',
   cancel: 'ai:cancel',
   progress: 'ai:progress',
 } as const
@@ -62,6 +63,8 @@ export interface WindowState {
 
 export interface AppInfo {
   version: string
+  electron: string
+  arch: string
 }
 
 export interface DesktopApi extends LearningApi {
@@ -91,6 +94,12 @@ export interface DesktopApi extends LearningApi {
     location: ActivityLocation,
     request: PracticeRequest,
   ): Promise<AiResult<PracticeRunResult>>
+  explainQuizQuestion(
+    account: string,
+    location: ActivityLocation,
+    attemptId: number,
+    slot: number,
+  ): Promise<AiResult<string>>
   cancelPracticeAi(requestId: string): Promise<void>
   onPracticeAiProgress(callback: (progress: PracticeProgress) => void): () => void
 

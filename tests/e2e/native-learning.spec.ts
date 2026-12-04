@@ -554,7 +554,7 @@ test('allows windowed navigation and paste in a lab exam configured without brow
     await page.getByRole('button', { name: 'Confirm quiz submission' }).click()
     await expect(page.getByText('Moodle confirmed submission of attempt 1.')).toBeVisible()
     await page.getByRole('link', { name: 'AI Configuration' }).click()
-    await page.getByLabel('Provider', { exact: true }).selectOption('9router')
+    await page.getByRole('radio', { name: '9Router', exact: true }).check()
     const baseUrl = page.getByLabel('Base URL')
     await baseUrl.fill('http://localhost:20128/v1')
     await baseUrl.press('ControlOrMeta+A')
@@ -850,6 +850,40 @@ test('runs text and image AI in a Secure Window quiz without fullscreen', async 
   }
 })
 
+test('refreshes an expired attempt before entry and explains its released review', async ({}, testInfo) => {
+  if (!fixture) return
+  const app = await launchWorkspace({
+    args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
+  })
+  try {
+    const page = await app.firstWindow()
+    await updatePlatform(app, { cloudAi: true })
+    await signIn(page, fixture)
+    await page.getByRole('link', { name: 'Open Fixture Expired Quiz' }).click()
+    await expect(page.getByText('Submitted', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Resume attempt' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Start attempt' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Review attempt 1', exact: true }).click()
+    await page.locator('.quiz-review-question summary').click()
+    await page.getByRole('button', { name: 'Explain with AI' }).click()
+    await expect(page.getByText('Earth’s axis is tilted.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Finish attempt…' })).toHaveCount(0)
+    const sent = await app.evaluate(
+      () => Reflect.get(globalThis, 'moodlePilotPlatformFixture').managedRequests,
+    )
+    expect(sent).toEqual([
+      {
+        id: expect.any(String),
+        items: ['30000000-0000-4000-8000-000000000001'],
+        mode: 'balanced',
+        version: expect.any(String),
+      },
+    ])
+  } finally {
+    await app.close()
+  }
+})
+
 test('answers all 20 Moodle questions despite a bad answer and a timed-out batch', async ({}, testInfo) => {
   if (!fixture) return
   const app = await launchWorkspace({
@@ -1045,7 +1079,7 @@ test('configures 9Router and answers only approved local practice questions', as
     await expect(all).toBeDisabled()
     await expect(page.getByText('MoodlePilot AI is disabled on the server.')).toBeVisible()
     await page.getByRole('link', { name: 'AI Configuration' }).click()
-    await page.getByLabel('Provider', { exact: true }).selectOption('9router')
+    await page.getByRole('radio', { name: '9Router', exact: true }).check()
     await page.getByLabel('Base URL').fill(`http://127.0.0.1:${address.port}/v1/v1`)
     await page.locator('#router-key').fill('fixture-router-key')
     await page.getByRole('button', { name: 'Refresh models' }).click()

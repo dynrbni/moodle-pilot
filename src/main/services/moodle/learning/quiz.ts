@@ -336,6 +336,96 @@ export class NativeQuizzes {
     )
   }
 
+  async withReviewQuestion<T>(
+    account: string,
+    location: ActivityLocation,
+    attemptId: number,
+    slot: number,
+    signal: AbortSignal,
+    process: (
+      question: { html: string; choices: string[]; files: StoredFile[]; imageInput: boolean },
+      context: LearningContext,
+      revalidate: () => Promise<void>,
+    ) => Promise<T>,
+  ) {
+    return this.session.run(
+      account,
+      async (context) => {
+        const { quizzes } = await context.call(
+          'mod_quiz_get_quizzes_by_courses',
+          { 'courseids[0]': String(location.courseId) },
+          quizSchema,
+        )
+        const quiz = quizzes.find(({ coursemodule }) => coursemodule === location.moduleId)
+        if (!quiz) throw new MoodleError('denied')
+        const readReview = async () => {
+          const [access, attempts] = await Promise.all([
+            context.call(
+              'mod_quiz_get_quiz_access_information',
+              { quizid: String(quiz.id) },
+              accessSchema,
+            ),
+            ownAttempts(context, quiz.id),
+          ])
+          if (
+            !access.canreviewmyattempts ||
+            !attempts.some((a) => a.id === attemptId && a.state === 'finished')
+          )
+            throw new PracticePermissionError('Moodle has not released review for this attempt.')
+          const result = await context.call(
+            'mod_quiz_get_attempt_review',
+            { attemptid: String(attemptId), page: '-1' },
+            reviewSchema,
+          )
+          if (
+            result.attempt.id !== attemptId ||
+            result.attempt.preview ||
+            result.attempt.state !== 'finished' ||
+            (result.attempt.quiz !== undefined && result.attempt.quiz !== quiz.id) ||
+            (result.attempt.userid !== undefined &&
+              result.attempt.userid !== context.account.userId)
+          )
+            throw new MoodleError('denied')
+          const item = result.questions.find((question) => question.slot === slot)
+          const $ = load(item?.html ?? '', {}, false)
+          const html = $('.qtext').first().html()
+          if (!html)
+            throw new PracticePermissionError('Moodle has not released this question for review.')
+          const files = questionMedia(context.account.server, html, result.attempt.uniqueid, slot)
+          const choices = $('.answer [data-region="answer-label"] .flex-fill')
+            .toArray()
+            .map((option) => moodleText($(option).html()))
+            .filter(Boolean)
+          const grant = await readPracticeGrant(
+            context.account.server,
+            location,
+            quiz,
+            context.signal,
+          )
+          if (!grant.allowed) throw new PracticePermissionError(grant.issue)
+          context.check()
+          return {
+            html: educationalHtml(html, context.account.server, files, context.token),
+            choices,
+            files,
+            imageInput: grant.imageInput,
+          }
+        }
+        const question = await readReview()
+        return process(question, context, async () => {
+          const latest = await readReview()
+          if (
+            latest.html !== question.html ||
+            latest.choices.join('\n') !== question.choices.join('\n') ||
+            (question.imageInput && !latest.imageInput)
+          )
+            throw new MoodleError('denied')
+        })
+      },
+      signal,
+    )
+  }
+
   async execute(account: string, location: ActivityLocation, command: QuizCommand) {
     const lock = `${account}:${location.courseId}:${location.moduleId}`
     const exclusive = !['details', 'review-access', 'review'].includes(command.kind)
@@ -375,7 +465,7 @@ export class NativeQuizzes {
     const quiz = quizzes.find(({ coursemodule }) => coursemodule === location.moduleId)
     if (!quiz) throw new MoodleError('denied')
     const quizid = String(quiz.id)
-    const [access, attempts] = await Promise.all([
+    const [access, initialAttempts] = await Promise.all([
       call('mod_quiz_get_quiz_access_information', { quizid }, accessSchema).catch(
         (error: unknown) => {
           if (
@@ -389,7 +479,8 @@ export class NativeQuizzes {
       ),
       ownAttempts(context, quiz.id),
     ])
-    const unfinished = attempts.find(active)
+    let attempts = initialAttempts
+    let unfinished = attempts.find(active)
     const security: QuizSecurity = access
       ? quizSecurity(quiz.browsersecurity, access.activerulenames)
       : { browser: 'seb' }
@@ -463,6 +554,14 @@ export class NativeQuizzes {
           : undefined,
         securityIssue ? undefined : practiceAccess(context, location, quiz, access),
       ])
+      const now = context.now()
+      const resumeUntil = limits?.endtime || undefined
+      const deadlinePassed = resumeUntil !== undefined && resumeUntil <= now
+      if (unfinished && (deadlinePassed || unfinished.state === 'overdue')) {
+        // The Moodle access check can finalize an attempt as a side effect.
+        attempts = await ownAttempts(context, quiz.id)
+        unfinished = attempts.find(active)
+      }
       const issue =
         attemptIssue ?? (!limits ? 'Moodle did not expose the attempt access check.' : undefined)
       const allowed = access?.canattempt === true && !issue && accessReasons.length === 0
@@ -492,10 +591,13 @@ export class NativeQuizzes {
           !limits?.isfinished &&
           limits?.preventnewattemptreasons.length === 0 &&
           account.capabilities.includes('mod_quiz_start_attempt'),
-        canResume: Boolean(unfinished && !issue && (allowed || unfinished.state === 'overdue')),
+        canResume: Boolean(unfinished && !deadlinePassed && !issue && allowed),
+        resumeUntil: unfinished && !deadlinePassed ? resumeUntil : undefined,
+        serverNow: now,
         autosaveSeconds: quiz.autosaveperiod ?? 3,
         attempts: attempts.map((attempt) => ({
           ...normalizeAttempt(attempt),
+          state: active(attempt) && deadlinePassed ? 'expired' : attempt.state,
           reviewStatus:
             canReview && attempt.state === 'finished'
               ? 'pending'
@@ -552,6 +654,12 @@ export class NativeQuizzes {
       }
     }
 
+    if (command.kind !== 'start') {
+      const target = attempts.find(({ id }) => id === command.attemptId)
+      if (!target) throw new MoodleError('denied')
+      if (command.kind === 'submit' && target.state === 'finished') return normalizeAttempt(target)
+      if (!active(target)) throw new MoodleError('quiz_ended')
+    }
     if (attemptIssue) throw new MoodleError('unsupported')
     if (!access?.canattempt) throw new MoodleError('denied')
     if (
@@ -569,6 +677,19 @@ export class NativeQuizzes {
       command.kind === 'start' && !unfinished && confirmTimeLimit !== undefined
     if (startingTimedAttempt && command.confirmedTimeLimit !== confirmTimeLimit) {
       throw new MoodleError('quiz_confirmation')
+    }
+    if (check.endtime && check.endtime <= context.now()) {
+      const latest = (await ownAttempts(context, quiz.id)).find(
+        ({ id }) => id === (command.kind === 'start' ? unfinished?.id : command.attemptId),
+      )
+      if (command.kind === 'submit' && latest?.state === 'finished') return normalizeAttempt(latest)
+      if (
+        (command.kind === 'start' && unfinished) ||
+        (command.kind !== 'start' && (!latest || !active(latest))) ||
+        command.kind === 'page' ||
+        command.kind === 'save'
+      )
+        throw new MoodleError('quiz_ended')
     }
     // Moodle also reports the standard time-limit notice as preflight on a timed retake.
     if (check.ispreflightcheckrequired && !needsPassword && !startingTimedAttempt) {

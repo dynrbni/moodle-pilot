@@ -6,7 +6,7 @@ import { AiAnswerButton, PracticeProgressPanel, usePracticeAi } from '../ai/prac
 import { ErrorToast } from '../../components/error-toast'
 import { notify } from '../../notifications'
 import { PageSkeleton, QuizQuestionSkeleton, Spinner } from '../../components/loading'
-import { ArrowLeft, ArrowRight, CircleCheck, Clock3, Flag } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CircleCheck, Clock3, Flag, Sparkles } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   useCallback,
@@ -17,7 +17,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import type { MoodleErrorCode } from '../../../../shared/accounts'
 import { isAiConfigured } from '../../../../shared/ai'
 import { moodleMessages } from '../accounts/accounts'
@@ -41,6 +41,51 @@ import { EssayResponse } from './essay-response'
 import { FileList } from './file-list'
 import { EducationalContent } from './content'
 import { fileSize } from './files'
+
+function ReviewExplanationButton({
+  account,
+  location,
+  attemptId,
+  slot,
+}: {
+  account: string
+  location: ActivityLocation
+  attemptId: number
+  slot: number
+}) {
+  const [state, setState] = useState<{ busy?: boolean; explanation?: string; error?: string }>({})
+  async function explain() {
+    setState({ busy: true })
+    try {
+      const result = await window.moodlePilot.explainQuizQuestion(
+        account,
+        location,
+        attemptId,
+        slot,
+      )
+      setState(result.ok ? { explanation: result.data } : { error: result.message })
+    } catch {
+      setState({ error: 'Could not get an AI explanation.' })
+    }
+  }
+  return (
+    <div className="quiz-review-ai">
+      <Button type="button" variant="outline" loading={state.busy} onClick={() => void explain()}>
+        <Sparkles size={16} aria-hidden /> Explain with AI
+      </Button>
+      {state.error && (
+        <p className="muted" role="status">
+          {state.error}
+        </p>
+      )}
+      {state.explanation && (
+        <p className="quiz-review-explanation" role="status">
+          {state.explanation}
+        </p>
+      )}
+    </div>
+  )
+}
 
 type Answer = Extract<QuizCommand, { kind: 'save' }>['answers'][number]
 type DraftAnswer = Omit<Answer, 'files'> & { files?: File[]; page?: number }
@@ -151,6 +196,7 @@ function QuizWorkspaceContent({
   )
   const queryClient = useQueryClient()
   const detailsKey = ['native-quiz', account, courseId, moduleId] as const
+  const platform = usePlatform()
   const details = useQuery({
     queryKey: detailsKey,
     queryFn: () => run({ kind: 'details' }),
@@ -190,6 +236,22 @@ function QuizWorkspaceContent({
     refetchOnReconnect: 'always',
     retry: false,
   })
+  const [quizClock, setQuizClock] = useState(Date.now)
+  const resumeUntil = details.data?.resumeUntil
+  const serverNow = details.data?.serverNow
+  const resumeDeadline =
+    resumeUntil && serverNow !== undefined
+      ? details.dataUpdatedAt + (resumeUntil - serverNow) * 1000
+      : undefined
+  useEffect(() => {
+    if (attempt || review || resumeDeadline === undefined) return
+    const delay = Math.max(0, resumeDeadline - Date.now())
+    const timer = window.setTimeout(() => {
+      setQuizClock(Date.now())
+      void queryClient.invalidateQueries({ queryKey: ['native-quiz', account, courseId, moduleId] })
+    }, delay)
+    return () => window.clearTimeout(timer)
+  }, [account, attempt, courseId, moduleId, queryClient, resumeDeadline, review])
   const perform = async (kind: 'start' | 'review', action: () => Promise<void>) => {
     if (actionInFlight.current) return
     actionInFlight.current = true
@@ -197,6 +259,7 @@ function QuizWorkspaceContent({
     try {
       await action()
     } catch (error) {
+      if (error instanceof QuizRequestError && error.code === 'quiz_ended') void details.refetch()
       notify('error', message(error))
     } finally {
       actionInFlight.current = false
@@ -218,6 +281,11 @@ function QuizWorkspaceContent({
   const unfinished = info.attempts.find(
     ({ state }) => state === 'inprogress' || state === 'overdue',
   )
+  const canResume =
+    info.canResume &&
+    !details.isFetching &&
+    !details.isError &&
+    (resumeDeadline === undefined || quizClock < resumeDeadline)
   const needsPassword = info.security.passwordRequired
   const preflight = needsPassword ? password : undefined
   function start(confirmedTimeLimit?: number) {
@@ -228,7 +296,7 @@ function QuizWorkspaceContent({
   }
   const currentAttempt =
     attempt ??
-    (search.get('resume') === '1' && !deadlineResumeDismissed && info.canResume && !needsPassword
+    (search.get('resume') === '1' && !deadlineResumeDismissed && canResume && !needsPassword
       ? unfinished
       : undefined)
   if (currentAttempt) {
@@ -320,6 +388,14 @@ function QuizWorkspaceContent({
                 if (file) openFile(file)
               }}
             />
+            {(platform.cloudAi || platform.personalAi) && (
+              <ReviewExplanationButton
+                account={account}
+                location={{ courseId, moduleId }}
+                attemptId={review.attempt.id}
+                slot={question.slot}
+              />
+            )}
           </details>
         ))}
       </section>
@@ -395,7 +471,9 @@ function QuizWorkspaceContent({
                           ? 'In progress'
                           : item.state === 'finished'
                             ? 'Submitted'
-                            : item.state}
+                            : item.state === 'expired'
+                              ? 'Time ended'
+                              : item.state}
                       </span>
                     </div>
                   </header>
@@ -466,7 +544,17 @@ function QuizWorkspaceContent({
           <p className="muted">No attempts yet.</p>
         )}
       </section>
-      {(info.canStart || info.canResume) && (
+      {platform.cloudAi &&
+        info.attempts.some(({ state }) =>
+          ['finished', 'expired', 'abandoned', 'overdue'].includes(state),
+        ) && (
+          <div className="learning-toolbar">
+            <Button variant="outline" asChild>
+              <Link to="/ai/practice">Open managed practice</Link>
+            </Button>
+          </div>
+        )}
+      {(info.canStart || canResume) && (
         <div className="learning-toolbar">
           {needsPassword && (
             <label>
@@ -492,13 +580,18 @@ function QuizWorkspaceContent({
               Start attempt
             </Button>
           )}
-          {info.canResume && unfinished && (
+          {canResume && unfinished && (
             <Button
               type="button"
               disabled={busy || (needsPassword && !password)}
               onClick={() =>
                 void perform('start', async () => {
-                  setAttempt(unfinished)
+                  const latest = await details.refetch()
+                  const active = latest.data?.attempts.find(
+                    ({ id, state }) => id === unfinished.id && state === 'inprogress',
+                  )
+                  if (!latest.isError && latest.data?.canResume && active) setAttempt(active)
+                  else notify('info', 'Moodle updated this attempt. Check its status above.')
                 })
               }
             >
@@ -1096,7 +1189,12 @@ function AttemptWorkspace({
         </div>
       )}
       {expired && (
-        <p className="notice">Time is up. Moodle will determine the final attempt status.</p>
+        <div className="learning-toolbar">
+          <p className="notice">Time is up. Moodle will determine the final attempt status.</p>
+          <Button type="button" variant="outline" onClick={() => close()}>
+            Check attempt status
+          </Button>
+        </div>
       )}
       {display === 'questions' && page && (
         <div className="quiz-layout">

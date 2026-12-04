@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
+  Check,
   Eye,
   EyeOff,
   Info,
@@ -8,6 +9,7 @@ import {
   Search,
   Server,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
 } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
@@ -28,7 +30,6 @@ import {
   useAiPreferences,
 } from '../features/ai/configuration'
 import { usePlatform } from '../features/platform/context'
-import { UsageDetails } from '../features/platform/profile'
 import { cloudStatus, useCloudCatalog } from '../features/ai/cloud'
 import { notify } from '../notifications'
 
@@ -56,24 +57,49 @@ function ChooseProvider({ saved }: { saved: AiPreferences }) {
   const cache = useQueryClient()
   const available = selection === '9router' && personalAi
   const chooser = (
-    <label className="ai-config-field">
-      <span id="ai-provider-label" className="ai-config-label">
-        Provider
-      </span>
-      <select
-        className="learning-field"
-        aria-labelledby="ai-provider-label"
-        value={available ? '9router' : 'moodlepilot'}
-        onChange={(event) => {
-          select(event.target.value === '9router' ? '9router' : 'moodlepilot')
-        }}
-      >
-        <option value="moodlepilot">MoodlePilot</option>
-        <option value="9router" disabled={!personalAi}>
-          9Router{personalAi ? '' : ' (disabled)'}
-        </option>
-      </select>
-    </label>
+    <fieldset className="ai-provider-list">
+      <legend className="sr-only">Gateway provider</legend>
+      {[
+        {
+          id: 'moodlepilot',
+          label: 'MoodlePilot AI',
+          tag: 'Built-in',
+          description: 'Managed gateway · moodle-ai · no API key needed',
+          Icon: Sparkles,
+        },
+        {
+          id: '9router',
+          label: '9Router',
+          tag: 'Local gateway',
+          description: 'Your endpoint, API key and model',
+          Icon: Server,
+        },
+      ].map(({ id, label, tag, description, Icon }) => (
+        <label className="ai-provider-card" key={id}>
+          <input
+            type="radio"
+            name="gateway-provider"
+            value={id}
+            aria-label={label}
+            checked={(available ? '9router' : 'moodlepilot') === id}
+            disabled={id === '9router' && !personalAi}
+            onChange={() => select(id === '9router' ? '9router' : 'moodlepilot')}
+          />
+          <span className="ai-provider-icon">
+            <Icon size={17} aria-hidden />
+          </span>
+          <span className="ai-provider-copy">
+            <strong>
+              {label} <small>{tag}</small>
+            </strong>
+            <span>{description}</span>
+          </span>
+          <span className="ai-provider-check">
+            <Check size={13} aria-hidden />
+          </span>
+        </label>
+      ))}
+    </fieldset>
   )
   async function save(next: AiPreferences) {
     const result = await window.moodlePilot.saveAiPreferences(next)
@@ -107,6 +133,7 @@ function PersonalConfiguration({
     )
   return (
     <Page title="AI Configuration">
+      {chooser}
       {configuration.isError ? (
         <>
           <ErrorToast message={configuration.error.message} />
@@ -314,6 +341,7 @@ function ProviderForm({
           void run('save')
         }}
       >
+        {chooser}
         <div className="ai-config-panels">
           <section className="ai-config-panel" aria-labelledby="ai-gateway-title">
             <PanelHeading
@@ -323,7 +351,6 @@ function ProviderForm({
               icon={<Server size={17} />}
             />
             <div className="ai-config-fields">
-              {chooser}
               <label className="ai-config-field">
                 <span className="ai-config-label">Base URL</span>
                 <input
@@ -671,6 +698,59 @@ function LimitField({
   )
 }
 
+function AiUsageCard() {
+  const {
+    profile: { usage },
+  } = usePlatform()
+  const remaining = usage.remaining ?? 0
+  const percent = usage.unlimited
+    ? 100
+    : usage.limit
+      ? Math.max(0, Math.min(100, (remaining / usage.limit) * 100))
+      : 0
+  const reset = new Date(usage.resetAt)
+  return (
+    <section className="ai-config-panel ai-usage-card" aria-label="Daily AI usage">
+      <div
+        className="ai-usage-ring"
+        style={{ background: `conic-gradient(var(--success) ${percent}%, var(--field) 0)` }}
+        aria-hidden
+      >
+        <div>
+          <strong>{usage.unlimited ? '∞' : remaining}</strong>
+          <span>left</span>
+        </div>
+      </div>
+      <div className="ai-usage-content">
+        <dl>
+          <div>
+            <dt>Remaining</dt>
+            <dd>{usage.unlimited ? 'Unlimited' : remaining}</dd>
+          </div>
+          <div>
+            <dt>Used</dt>
+            <dd>
+              {usage.used}
+              {usage.limit != null && <small> of {usage.limit}</small>}
+            </dd>
+          </div>
+          {!usage.unlimited && (
+            <div>
+              <dt>Reset</dt>
+              <dd>
+                <time dateTime={usage.resetAt}>
+                  {reset.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                </time>
+              </dd>
+            </div>
+          )}
+        </dl>
+        <p>Daily allowance shared across AI Answer runs.</p>
+      </div>
+    </section>
+  )
+}
+
 function ManagedConfiguration({
   chooser,
   saved,
@@ -732,25 +812,34 @@ function ManagedConfiguration({
           void submit()
         }}
       >
+        {chooser}
         <div className="ai-config-panels">
-          <section className="ai-config-panel" aria-labelledby="managed-gateway-title">
-            <PanelHeading
-              id="managed-gateway-title"
-              title="Gateway"
-              detail="Managed by MoodlePilot."
-              icon={<Server size={17} />}
-            />
-            <div className="ai-config-fields">
-              {chooser}
-              <label className="ai-config-field">
-                <span className="ai-config-label">
-                  Model <LockKeyhole size={13} aria-hidden />
-                </span>
-                <input className="learning-field" value="moodle-ai" readOnly />
-              </label>
-              <UsageDetails />
-            </div>
-          </section>
+          <div className="ai-config-column">
+            <section className="ai-config-panel" aria-labelledby="managed-gateway-title">
+              <PanelHeading
+                id="managed-gateway-title"
+                title="Gateway"
+                detail="Where MoodlePilot sends AI Answer questions."
+                icon={<Server size={17} />}
+              />
+              <div className="ai-config-fields">
+                <label className="ai-config-field">
+                  <span className="ai-config-label">
+                    Endpoint <LockKeyhole size={13} aria-hidden />
+                  </span>
+                  <input className="learning-field" value="MoodlePilot managed service" readOnly />
+                </label>
+                <label className="ai-config-field">
+                  <span className="ai-config-label">
+                    Model <LockKeyhole size={13} aria-hidden />
+                  </span>
+                  <input className="learning-field" value="moodle-ai" readOnly />
+                </label>
+                <p className="ai-config-note">MoodlePilot manages the endpoint, key and model.</p>
+              </div>
+            </section>
+            <AiUsageCard />
+          </div>
           <section className="ai-config-panel" aria-labelledby="managed-generation-title">
             <PanelHeading
               id="managed-generation-title"

@@ -78,7 +78,11 @@ export function registerPlatformIpc(rendererUrl: string, access: PlatformAccess)
   register(platformChannels.signOut, noArgs, () => access.signOut())
   register(platformChannels.claim, noArgs, () => access.claim())
   register(platformChannels.update, noArgs, () => access.openUpdate())
-  register(appInfoChannel, noArgs, () => ({ version: app.getVersion() }))
+  register(appInfoChannel, noArgs, () => ({
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    arch: process.arch,
+  }))
   register(windowChannels.read, noArgs, (_args, { sender }) => ({
     fullscreen: BrowserWindow.fromWebContents(sender)?.isFullScreen() ?? false,
     canGoBack: sender.navigationHistory.canGoBack(),
@@ -347,6 +351,15 @@ export function registerDesktopIpc(rendererUrl: string, access: PlatformAccess, 
         } finally {
           if (!sender.isDestroyed()) sender.removeListener('destroyed', cancel)
         }
+      }),
+  )
+  register(
+    aiChannels.review,
+    z.tuple([accountIdSchema, location, remoteId, remoteId]),
+    ([id, target, attemptId, slot], { sender }) =>
+      aiResult(() => {
+        if (managedAi.preferences().provider === '9router') enforcePersonalAi()
+        return practiceAi.review(sender.id, id, target, attemptId, slot)
       }),
   )
   const resourceLocation = location.extend({ moduleId: z.int().nonnegative() })

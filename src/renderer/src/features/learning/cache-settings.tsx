@@ -14,7 +14,7 @@ export function CacheSettings({ account }: { account: string }) {
   )
 }
 
-function CacheLimit({ account }: { account: string }) {
+export function CacheLimit({ account }: { account: string }) {
   const info = useQuery({
     queryKey: ['learning-cache', account],
     queryFn: async () => learningData(await window.moodlePilot.getLearningCache(account)),
@@ -57,8 +57,15 @@ function CacheLimit({ account }: { account: string }) {
       {info.data && (
         <>
           <p>
-            {info.data.files} files · {fileSize(info.data.bytes)} on this device
+            <strong>{fileSize(info.data.bytes)}</strong> of{' '}
+            {fileSize(info.data.limitMiB * 1024 * 1024)} · {info.data.files} files
           </p>
+          <progress
+            className="preferences-meter"
+            aria-label="Learning file cache usage"
+            value={info.data.bytes}
+            max={Math.max(1, info.data.limitMiB * 1024 * 1024)}
+          />
           <div className="learning-toolbar">
             <label>
               Cache limit (MiB){' '}
