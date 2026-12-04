@@ -1,7 +1,12 @@
 import type { NativeQuestion } from './quiz-workspace'
 
 export function supportsManagedQuizQuestion(question: NativeQuestion) {
-  if (question.unsupported || managedQuizHasMedia(question.html) || question.controls.length !== 1)
+  if (
+    question.unsupported ||
+    /<(?:video|audio|svg|math|iframe|object|embed)\b/i.test(question.html) ||
+    (question.html.match(/<img\b/gi)?.length ?? 0) > 1 ||
+    question.controls.length !== 1
+  )
     return false
   const control = question.controls[0]
   if (question.type === 'multichoice' && control?.kind === 'radio') {
@@ -15,6 +20,10 @@ export function supportsManagedQuizQuestion(question: NativeQuestion) {
     ['essay', 'shortanswer', 'numerical'].includes(question.type) &&
     (control?.kind === 'essay' || control?.kind === 'text')
   )
+}
+
+export function managedQuizHasImage(question: NativeQuestion) {
+  return /<img\b/i.test(question.html)
 }
 
 function managedQuizHasMedia(html: string) {

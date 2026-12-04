@@ -1,6 +1,6 @@
 import { useAiConfiguration, useAiPreferences } from '../ai/configuration'
 import { cloudStatus, useCloudCatalog } from '../ai/cloud'
-import { supportsManagedQuizQuestion } from '../../../../shared/managed-quiz'
+import { managedQuizHasImage, supportsManagedQuizQuestion } from '../../../../shared/managed-quiz'
 import { usePlatform } from '../platform/context'
 import { AiAnswerButton, PracticeProgressPanel, usePracticeAi } from '../ai/practice'
 import { ErrorToast } from '../../components/error-toast'
@@ -730,8 +730,8 @@ function AttemptWorkspace({
       if (!cloudAi) return cloudStatus('AI_DISABLED')
       if (catalog.isPending) return 'Checking MoodlePilot AI…'
       if (catalog.data?.status !== 'AVAILABLE') return cloudStatus(catalog.data?.status)
-      if (!catalog.data.items?.some((item) => !item.hasImage)) {
-        return 'There are no approved text questions in the MoodlePilot AI catalog.'
+      if (!catalog.data.items?.length) {
+        return 'There are no approved questions in the MoodlePilot AI catalog.'
       }
       return
     }
@@ -1123,6 +1123,9 @@ function AttemptWorkspace({
                         practiceUnavailable ??
                         (usesCloud && !supportsManagedQuizQuestion(question)
                           ? 'MoodlePilot AI cannot answer this question format.'
+                          : undefined) ??
+                        (usesCloud && managedQuizHasImage(question) && !catalog.data?.vision
+                          ? 'MoodlePilot AI image input is unavailable.'
                           : undefined) ??
                         (ai.running
                           ? 'AI is already processing this attempt.'

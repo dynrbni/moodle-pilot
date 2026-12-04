@@ -1,9 +1,10 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { load } from 'cheerio'
 import { z } from 'zod'
 import type { ActivityLocation } from '../../../shared/learning'
 import { cloudStatus } from '../../../shared/cloud-ai-status'
 import {
+  managedQuizHasImage,
   normalizeManagedQuizPrompt,
   supportsManagedQuizQuestion,
 } from '../../../shared/managed-quiz'
@@ -319,7 +320,7 @@ export class PracticeAi {
           })
           if (!eligible.length) return
           if (usesCloud) {
-            await this.answerManaged(sender, eligible, context.signal, check, revalidate, report)
+            await this.answerManaged(sender, eligible, context, check, revalidate, report)
             return
           }
           const settings = this.settings.get()
@@ -392,28 +393,57 @@ export class PracticeAi {
 
   private async answerManaged(
     sender: number,
-    questions: { page: number; question: NativeQuestion }[],
-    signal: AbortSignal,
+    questions: { page: number; question: NativeQuestion; files: StoredFile[] }[],
+    context: LearningContext,
     check: () => void,
-    revalidate: () => Promise<unknown>,
+    revalidate: () => Promise<{ imageInput: boolean }>,
     report: (outcome: PracticeOutcome) => void,
   ) {
     const catalog = await this.managed.catalog()
     if (catalog.status !== 'AVAILABLE') throw new AiError(cloudStatus(catalog.status))
-    const byPrompt = new Map(
-      catalog.items
-        ?.filter((item) => !item.hasImage)
-        .map((item) => [managedPromptKey(item.question, item.choices ?? []), item.id]),
-    )
+    const byPrompt = new Map<string, Map<string, string>>()
+    for (const item of catalog.items ?? []) {
+      if (item.hasImage && !item.imageDigest) continue
+      const key = managedPromptKey(item.question, item.choices ?? [])
+      const matches = byPrompt.get(key) ?? new Map<string, string>()
+      matches.set(item.imageDigest ?? '', item.id)
+      byPrompt.set(key, matches)
+    }
     const selected = new Map<string, (typeof questions)[number] & { choices: string[] }>()
     for (const entry of questions) {
       const { question } = entry
+      check()
       const supported = supportsManagedQuizQuestion(question)
       const choices = supported ? managedChoiceLabels(question) : []
-      const item =
+      const matches =
         supported && choices.every(Boolean) && new Set(choices).size === choices.length
           ? byPrompt.get(managedPromptKey(moodleText(question.html), choices))
           : undefined
+      let item = matches?.get('')
+      if (supported && managedQuizHasImage(question)) {
+        item = undefined
+        if (matches && catalog.vision) {
+          const grant = await revalidate()
+          check()
+          if (grant.imageInput) {
+            try {
+              const { text, images } = practiceImageText(entry.files)
+              text(question.html)
+              const file = images[0]
+              if (file) {
+                const { image_url } = await loadPracticeImage(context, file)
+                const base64 = image_url.url.split(',')[1] ?? ''
+                const digest = createHash('sha256').update(base64, 'base64').digest('hex')
+                item = matches.get(digest)
+              }
+            } catch (error) {
+              check()
+              report({ slot: question.slot, status: 'failed', message: practiceError(error) })
+              continue
+            }
+          }
+        }
+      }
       if (item && !selected.has(item)) {
         selected.set(item, { ...entry, choices })
       } else {
@@ -424,7 +454,9 @@ export class PracticeAi {
             ? 'MoodlePilot AI cannot answer this question format.'
             : item
               ? 'This approved question is already included in this run.'
-              : 'This question is not in the approved MoodlePilot AI catalog.',
+              : managedQuizHasImage(question)
+                ? 'This question’s image does not match an approved MoodlePilot AI catalog item.'
+                : 'This question is not in the approved MoodlePilot AI catalog.',
         })
       }
     }
@@ -432,17 +464,27 @@ export class PracticeAi {
     const size = catalog.maxQuestions ?? 1
     for (let index = 0; index < entries.length; index += size) {
       const batch = entries.slice(index, index + size)
-      await revalidate()
+      const grant = await revalidate()
       check()
+      if (!grant.imageInput && batch.some(([, entry]) => managedQuizHasImage(entry.question)))
+        throw new AiError('The Moodle administrator did not approve AI image input for this quiz.')
       const { status, answers } = await this.managed.run(
         sender,
         { id: randomUUID(), items: batch.map(([id]) => id) },
-        signal,
+        context.signal,
       )
       if (status !== 'OK' || !answers) throw new AiError(cloudStatus(status))
-      await revalidate()
+      const refreshed = await revalidate()
       check()
       for (const [id, { page, question, choices }] of batch) {
+        if (!refreshed.imageInput && managedQuizHasImage(question)) {
+          report({
+            slot: question.slot,
+            status: 'skipped',
+            message: 'The Moodle administrator withdrew permission for AI image input.',
+          })
+          continue
+        }
         const explanation = answers.find((answer) => answer.id === id)?.explanation
         try {
           const values = validatePracticeAnswer(

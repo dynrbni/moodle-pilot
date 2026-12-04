@@ -169,7 +169,7 @@ export function PracticeProgressPanel({
   const title = {
     processing: 'AI processing',
     saving: 'Saving AI answers',
-    complete: 'AI processing complete',
+    complete: count('answered') ? 'AI processing complete' : 'No AI answers generated',
     partial: 'AI processing partially complete',
     cancelled: 'AI processing cancelled',
     failed: 'AI processing failed',

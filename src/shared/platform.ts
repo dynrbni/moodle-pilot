@@ -83,6 +83,10 @@ export const cloudCatalog = z.object({
         title: z.string(),
         question: z.string(),
         hasImage: z.boolean(),
+        imageDigest: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
+          .nullish(),
         choices: z.array(z.string()).nullable().optional(),
       }),
     )

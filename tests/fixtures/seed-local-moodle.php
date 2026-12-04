@@ -237,6 +237,8 @@ get_file_storage()->create_file_from_string([
     'contextid' => $category->contextid, 'component' => 'question', 'filearea' => 'questiontext',
     'itemid' => $imagequestion->id, 'filepath' => '/', 'filename' => 'square.png',
 ], base64_decode('iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAIAAAADnC86AAAAL0lEQVR4nO3NMQ0AAAgDsEmZf1VIwQQJT5P+zbQvIhaLxWKxWCwWi8VisVgsFt9ZSGgIamd/CvwAAAAASUVORK5CYII=', true));
+quiz_add_quiz_question($imagequestion->id, $cloudquiz, 1);
+\mod_quiz\quiz_settings::create($cloudquiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 quiz_add_quiz_question($imagequestion->id, $securepractice, 1);
 quiz_add_quiz_question($questions[2]->id, $securepractice, 1);
 \mod_quiz\quiz_settings::create($securepractice->id)->get_grade_calculator()->recompute_quiz_sumgrades();

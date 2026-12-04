@@ -128,7 +128,7 @@ export async function platformFixture(app: ElectronApplication) {
           answers: (body.items as string[]).map((id) => ({
             id,
             explanation:
-              id === '30000000-0000-4000-8000-000000000002' ? '3' : 'Earth’s axis is tilted.',
+              id === '30000000-0000-4000-8000-000000000001' ? 'Earth’s axis is tilted.' : '3',
           })),
         })
       }

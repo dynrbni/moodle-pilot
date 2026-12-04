@@ -850,7 +850,7 @@ test('runs text and image AI in a Secure Window quiz without fullscreen', async 
   }
 })
 
-test('answers approved Moodle text and choice questions with the default MoodlePilot provider', async ({}, testInfo) => {
+test('answers approved Moodle text and image questions with the default MoodlePilot provider', async ({}, testInfo) => {
   if (!fixture) return
   const app = await launchWorkspace({
     args: ['.', `--user-data-dir=${testInfo.outputPath('profile')}`],
@@ -859,31 +859,55 @@ test('answers approved Moodle text and choice questions with the default MoodleP
     const page = await app.firstWindow()
     const essay = '30000000-0000-4000-8000-000000000001'
     const choice = '30000000-0000-4000-8000-000000000002'
-    await updatePlatform(app, {
-      cloudAi: true,
-      personalAi: false,
-      cloudItems: [
-        { id: essay, title: 'Seasons', question: 'Why do seasons change?', hasImage: false },
-        {
-          id: choice,
-          title: 'Planets',
-          question: 'Which planet is closest to the Sun?',
-          hasImage: false,
-          choices: ['Earth', 'Mars', 'Mercury', 'Venus'],
-        },
-      ],
-    })
+    const image = '30000000-0000-4000-8000-000000000003'
+    const cloudItems = [
+      { id: essay, title: 'Seasons', question: 'Why do seasons change?', hasImage: false },
+      {
+        id: choice,
+        title: 'Planets',
+        question: 'Which planet is closest to the Sun?',
+        hasImage: false,
+        choices: ['Earth', 'Mars', 'Mercury', 'Venus'],
+      },
+      {
+        id: image,
+        title: 'Colors',
+        question: 'Which color is the square in the image?',
+        choices: ['Red', 'Blue', 'Green', 'Yellow'],
+        hasImage: true,
+        imageDigest: '0000000000000000000000000000000000000000000000000000000000000000',
+      },
+    ]
+    await updatePlatform(app, { cloudAi: true, personalAi: false, cloudItems })
     const current = await page.evaluate(() => window.moodlePilot.getAiPreferences())
     expect(current.provider).toBe('moodlepilot')
     await signIn(page, fixture)
     await page.getByRole('link', { name: 'Open Fixture Managed AI Quiz' }).click()
     await page.getByRole('button', { name: 'Start attempt' }).click()
     await expect(page.getByText('Uses MoodlePilot AI.')).toBeVisible()
+    const imageQuestion = page.getByRole('group', { name: 'Question 3', exact: true })
+    await imageQuestion.getByRole('button', { name: 'AI Answer', exact: true }).click()
+    await expect(
+      page.getByText(
+        'This question’s image does not match an approved MoodlePilot AI catalog item.',
+      ),
+    ).toBeVisible()
+    await updatePlatform(app, {
+      cloudItems: cloudItems.map((item) =>
+        item.id === image
+          ? {
+              ...item,
+              imageDigest: '10c24c21719a20741945f5957b0ee95cdc6062492513cb7a2151a5f5fb62642f',
+            }
+          : item,
+      ),
+    })
     await page.getByRole('button', { name: 'AI Answer All' }).click()
     await expect(page.getByRole('textbox', { name: 'Answer to Question 1' })).toHaveText(
       'Earth’s axis is tilted.',
     )
     await expect(page.getByRole('radio', { name: /Mercury/ })).toBeChecked()
+    await expect(imageQuestion.getByRole('radio', { name: /Red/ })).toBeChecked()
     await expect(page.getByText('AI processing complete', { exact: true })).toBeVisible()
     const sent = await app.evaluate(
       () => Reflect.get(globalThis, 'moodlePilotPlatformFixture').managedRequests,
@@ -891,7 +915,7 @@ test('answers approved Moodle text and choice questions with the default MoodleP
     expect(sent).toEqual([
       {
         id: expect.any(String),
-        items: [essay, choice],
+        items: [essay, choice, image],
         purpose: 'quiz-answer',
         mode: 'balanced',
         version: expect.any(String),
