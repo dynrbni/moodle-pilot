@@ -119,6 +119,13 @@ test('keeps Moodle connections separate between platform accounts and runs appro
     ).toBe(0)
 
     await page.getByRole('link', { name: 'AI Configuration' }).click()
+    await expect(page.getByRole('heading', { name: 'Model', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Usage', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Generation' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: /How MoodlePilot AI/ })).toHaveCount(0)
+    await expect(
+      page.locator('.page-footer').getByRole('button', { name: 'Save configuration' }),
+    ).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Model' })).toHaveValue('moodle-ai')
     await page.getByRole('radio', { name: 'deep' }).check()
     await page.getByRole('button', { name: 'Save configuration' }).click()

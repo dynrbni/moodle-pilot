@@ -66,6 +66,7 @@ export function Page({
   layout,
   search,
   actions,
+  footer,
   children,
 }: {
   title: string
@@ -73,11 +74,12 @@ export function Page({
   layout?: 'learning'
   search?: SearchProps
   actions?: ReactNode
+  footer?: ReactNode
   children: ReactNode
 }) {
   const { pathname } = useLocation()
   return (
-    <div className="page" data-layout={layout}>
+    <div className="page" data-layout={layout} data-has-footer={footer ? true : undefined}>
       <header className="page-heading">
         <div className="page-title">
           {leading}
@@ -93,6 +95,7 @@ export function Page({
       <div className="page-view" key={pathname}>
         {children}
       </div>
+      {footer && <footer className="page-footer">{footer}</footer>}
     </div>
   )
 }

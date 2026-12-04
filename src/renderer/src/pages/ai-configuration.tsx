@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
+  ChartNoAxesColumn,
   Check,
   Eye,
   EyeOff,
-  Info,
   LockKeyhole,
   Search,
   Server,
@@ -16,7 +16,6 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AiCatalog, AiConfiguration, AiModel, AiSettings } from '../../../shared/ai'
 import { aiSettingsInput, aiSettingsSchema } from '../../../shared/ai'
-import { reasoningMode } from '../../../shared/platform'
 import type { AiPreferences } from '../../../shared/platform'
 import { ErrorToast } from '../components/error-toast'
 import { PageSkeleton, Skeleton } from '../components/loading'
@@ -333,8 +332,56 @@ function ProviderForm({
           {connectionStatus}
         </span>
       }
+      footer={
+        <div className="ai-config-footer">
+          <div
+            className="ai-config-status"
+            role="status"
+            data-tone={dirty ? 'warning' : hasKey || savedAt ? 'success' : 'neutral'}
+          >
+            <span>
+              {dirty
+                ? 'Unsaved changes'
+                : hasKey || savedAt
+                  ? 'All settings saved'
+                  : 'No saved configuration'}
+              {!dirty && lastSaved && <small> · {lastSaved}</small>}
+            </span>
+          </div>
+          <div className="ai-config-actions">
+            <Button
+              type="button"
+              variant="outline"
+              aria-label="Reset configuration"
+              disabled={Boolean(action)}
+              loading={action === 'reset'}
+              onClick={() => void run('reset')}
+            >
+              Reset
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!canDiscover || Boolean(action)}
+              loading={action === 'test'}
+              onClick={() => void run('test')}
+            >
+              Test connection
+            </Button>
+            <Button
+              type="submit"
+              form="personal-ai-form"
+              disabled={Boolean(action) || (unavailable && !key)}
+              loading={action === 'save'}
+            >
+              Save configuration
+            </Button>
+          </div>
+        </div>
+      }
     >
       <form
+        id="personal-ai-form"
         className="ai-config-form"
         onSubmit={(event) => {
           event.preventDefault()
@@ -575,60 +622,6 @@ function ProviderForm({
             </div>
           </section>
         </div>
-
-        <aside className="ai-config-panel ai-config-privacy" aria-labelledby="ai-privacy-title">
-          <PanelHeading
-            id="ai-privacy-title"
-            title="How AI Answer uses this gateway"
-            detail="AI Answer sends question text from approved Moodle activities to the gateway above. Answers stay with the Moodle attempt. The API key is encrypted on this device and is never synced."
-            icon={<Info size={16} />}
-          />
-        </aside>
-
-        <footer className="ai-config-panel ai-config-footer">
-          <div
-            className="ai-config-status"
-            role="status"
-            data-tone={dirty ? 'warning' : hasKey || savedAt ? 'success' : 'neutral'}
-          >
-            <span>
-              {dirty
-                ? 'Unsaved changes'
-                : hasKey || savedAt
-                  ? 'All settings saved'
-                  : 'No saved configuration'}
-              {!dirty && lastSaved && <small> · {lastSaved}</small>}
-            </span>
-          </div>
-          <div className="ai-config-actions">
-            <Button
-              type="button"
-              variant="outline"
-              aria-label="Reset configuration"
-              disabled={Boolean(action)}
-              loading={action === 'reset'}
-              onClick={() => void run('reset')}
-            >
-              Reset
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!canDiscover || Boolean(action)}
-              loading={action === 'test'}
-              onClick={() => void run('test')}
-            >
-              Test connection
-            </Button>
-            <Button
-              type="submit"
-              disabled={Boolean(action) || (unavailable && !key)}
-              loading={action === 'save'}
-            >
-              Save configuration
-            </Button>
-          </div>
-        </footer>
       </form>
     </Page>
   )
@@ -710,42 +703,49 @@ function AiUsageCard() {
       : 0
   const reset = new Date(usage.resetAt)
   return (
-    <section className="ai-config-panel ai-usage-card" aria-label="Daily AI usage">
-      <div
-        className="ai-usage-ring"
-        style={{ background: `conic-gradient(var(--success) ${percent}%, var(--field) 0)` }}
-        aria-hidden
-      >
-        <div>
-          <strong>{usage.unlimited ? '∞' : remaining}</strong>
-          <span>left</span>
+    <section className="ai-config-panel" aria-labelledby="managed-usage-title">
+      <PanelHeading
+        id="managed-usage-title"
+        title="Usage"
+        detail="Daily allowance shared across AI Answer runs."
+        icon={<ChartNoAxesColumn size={17} />}
+      />
+      <div className="ai-usage-card">
+        <div
+          className="ai-usage-ring"
+          style={{ background: `conic-gradient(var(--success) ${percent}%, var(--field) 0)` }}
+          aria-hidden
+        >
+          <div>
+            <strong>{usage.unlimited ? '∞' : remaining}</strong>
+            <span>left</span>
+          </div>
         </div>
-      </div>
-      <div className="ai-usage-content">
-        <dl>
-          <div>
-            <dt>Remaining</dt>
-            <dd>{usage.unlimited ? 'Unlimited' : remaining}</dd>
-          </div>
-          <div>
-            <dt>Used</dt>
-            <dd>
-              {usage.used}
-              {usage.limit != null && <small> of {usage.limit}</small>}
-            </dd>
-          </div>
-          {!usage.unlimited && (
+        <div className="ai-usage-content">
+          <dl>
             <div>
-              <dt>Reset</dt>
+              <dt>Remaining</dt>
+              <dd>{usage.unlimited ? 'Unlimited' : remaining}</dd>
+            </div>
+            <div>
+              <dt>Used</dt>
               <dd>
-                <time dateTime={usage.resetAt}>
-                  {reset.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                </time>
+                {usage.used}
+                {usage.limit != null && <small> of {usage.limit}</small>}
               </dd>
             </div>
-          )}
-        </dl>
-        <p>Daily allowance shared across AI Answer runs.</p>
+            {!usage.unlimited && (
+              <div>
+                <dt>Reset</dt>
+                <dd>
+                  <time dateTime={usage.resetAt}>
+                    {reset.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                  </time>
+                </dd>
+              </div>
+            )}
+          </dl>
+        </div>
       </div>
     </section>
   )
@@ -773,13 +773,6 @@ function ManagedConfiguration({
   const activeMode = configuredModes.includes(reasoning)
     ? reasoning
     : (configuredModes[0] ?? reasoning)
-  const limits = [
-    ['Request timeout', capabilities?.timeoutSeconds, 'seconds'],
-    ['Max concurrency', capabilities?.concurrency, 'requests'],
-    ['Questions per run', capabilities?.maxQuestions, 'items'],
-    ['Output tokens', capabilities?.maxOutputTokens, 'tokens'],
-  ] as const
-
   async function submit() {
     setSaving(true)
     try {
@@ -796,124 +789,37 @@ function ManagedConfiguration({
     <Page
       title="AI Configuration"
       actions={
-        <span
-          className="ai-config-status"
-          role="status"
-          data-tone={capabilities?.status === 'AVAILABLE' ? 'success' : 'neutral'}
-        >
-          {status}
-        </span>
-      }
-    >
-      <form
-        className="ai-config-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void submit()
-        }}
-      >
-        {chooser}
-        <div className="ai-config-panels">
-          <div className="ai-config-column">
-            <section className="ai-config-panel" aria-labelledby="managed-gateway-title">
-              <PanelHeading
-                id="managed-gateway-title"
-                title="Gateway"
-                detail="Where MoodlePilot sends AI Answer questions."
-                icon={<Server size={17} />}
-              />
-              <div className="ai-config-fields">
-                <label className="ai-config-field">
-                  <span className="ai-config-label">
-                    Endpoint <LockKeyhole size={13} aria-hidden />
-                  </span>
-                  <input className="learning-field" value="MoodlePilot managed service" readOnly />
-                </label>
-                <label className="ai-config-field">
-                  <span className="ai-config-label">
-                    Model <LockKeyhole size={13} aria-hidden />
-                  </span>
-                  <input className="learning-field" value="moodle-ai" readOnly />
-                </label>
-                <p className="ai-config-note">MoodlePilot manages the endpoint, key and model.</p>
-              </div>
-            </section>
-            <AiUsageCard />
-          </div>
-          <section className="ai-config-panel" aria-labelledby="managed-generation-title">
-            <PanelHeading
-              id="managed-generation-title"
-              title="Generation"
-              detail="Settings and limits applied to managed practice."
-              icon={<SlidersHorizontal size={17} />}
-            />
-            <div className="ai-config-fields">
-              {configuredModes.length > 1 ? (
-                <fieldset className="ai-config-field">
-                  <legend className="ai-config-label">Reasoning mode</legend>
-                  <div className="ai-reasoning-options">
-                    {reasoningMode.options.map((mode) => (
-                      <label key={mode}>
-                        <input
-                          type="radio"
-                          name="managed-reasoning"
-                          checked={mode === activeMode}
-                          disabled={saving || !configuredModes.includes(mode)}
-                          onChange={() => setReasoning(mode)}
-                        />
-                        <span>{mode}</span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              ) : (
-                <label className="ai-config-label">
-                  Response preset <LockKeyhole size={13} aria-hidden /> Administrator managed
-                </label>
-              )}
-              <div className="ai-config-limits">
-                {limits.map(([label, value, unit]) => (
-                  <label key={label} className="ai-config-field">
-                    <span className="ai-config-label">
-                      {label} <LockKeyhole size={13} aria-hidden />
-                    </span>
-                    <input
-                      className="learning-field"
-                      readOnly
-                      value={value === undefined ? 'Unavailable' : value + ' ' + unit}
-                    />
-                  </label>
-                ))}
-              </div>
-            </div>
-          </section>
-        </div>
-        <aside className="ai-config-panel ai-config-privacy" aria-labelledby="managed-ai-info">
-          <PanelHeading
-            id="managed-ai-info"
-            title="How MoodlePilot AI uses practice content"
-            detail="MoodlePilot AI is a managed cloud service. No personal API key is required. Usage is subject to your account limits and service availability. Approved questions and images may be processed by an external AI provider. AI Answer supports approved quiz questions with text or an image."
-            icon={<Info size={16} />}
-          />
+        <>
+          <span
+            className="ai-config-status"
+            role="status"
+            data-tone={capabilities?.status === 'AVAILABLE' ? 'success' : 'neutral'}
+          >
+            {status}
+          </span>
           <Button variant="outline" asChild>
             <Link to="/ai/practice">Open managed practice</Link>
           </Button>
-        </aside>
-        <footer className="ai-config-panel ai-config-footer">
+        </>
+      }
+      footer={
+        <div className="ai-config-footer">
           <span className="ai-config-status" role="status">
             {saved.provider === 'moodlepilot' && saved.reasoning === activeMode
               ? 'All settings saved'
               : 'Unsaved changes'}
           </span>
           <div className="ai-config-actions">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={saving || !configuredModes.length}
-              onClick={() => setReasoning('balanced')}
-            >
-              Reset
-            </Button>
+            {configuredModes.length > 1 && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => setReasoning('balanced')}
+              >
+                Reset
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -923,11 +829,60 @@ function ManagedConfiguration({
             >
               Test connection
             </Button>
-            <Button type="submit" disabled={saving} loading={saving}>
+            <Button type="submit" form="managed-ai-form" disabled={saving} loading={saving}>
               Save configuration
             </Button>
           </div>
-        </footer>
+        </div>
+      }
+    >
+      <form
+        id="managed-ai-form"
+        className="ai-config-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        {chooser}
+        <div className="ai-config-panels ai-managed-panels">
+          <section className="ai-config-panel" aria-labelledby="managed-model-title">
+            <PanelHeading
+              id="managed-model-title"
+              title="Model"
+              detail="Managed by MoodlePilot."
+              icon={<Server size={17} />}
+            />
+            <div className="ai-config-fields">
+              <label className="ai-config-field">
+                <span className="ai-config-label">
+                  Model <LockKeyhole size={13} aria-hidden />
+                </span>
+                <input className="learning-field" value="moodle-ai" readOnly />
+              </label>
+              {configuredModes.length > 1 && (
+                <fieldset className="ai-config-field">
+                  <legend className="ai-config-label">Reasoning mode</legend>
+                  <div className="ai-reasoning-options">
+                    {configuredModes.map((mode) => (
+                      <label key={mode}>
+                        <input
+                          type="radio"
+                          name="managed-reasoning"
+                          checked={mode === activeMode}
+                          disabled={saving}
+                          onChange={() => setReasoning(mode)}
+                        />
+                        <span>{mode}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+            </div>
+          </section>
+          <AiUsageCard />
+        </div>
       </form>
     </Page>
   )

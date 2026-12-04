@@ -86,7 +86,8 @@ test('shows per-service diagnostics and copies only sanitized results', async ({
     await expect(saved).toHaveCount(0)
     await expect(copied).toHaveCount(0)
     expect(Date.now() - copiedAt).toBeGreaterThan(2600)
-    await page.getByRole('link', { name: 'Diagnostics', exact: true }).click()
+    await page.getByRole('link', { name: 'Moodle Connections', exact: true }).click()
+    await page.getByRole('link', { name: 'Test connection', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Moodle connection diagnostics' })).toBeVisible()
   } finally {
     await app.close()

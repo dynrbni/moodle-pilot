@@ -93,13 +93,11 @@
   border-radius: 50%;
   color: transparent;
 }
-.ai-config-column {
-  display: grid;
-  gap: 14px;
-  min-inline-size: 0;
+.ai-managed-panels {
+  align-items: stretch;
 }
-.ai-config-panel:not(.ai-config-footer, .ai-config-privacy, .ai-usage-card)
-  .ai-config-panel-heading {
+
+.ai-config-panel .ai-config-panel-heading {
   padding-block-end: 12px;
   border-block-end: 1px solid var(--border);
 }
@@ -108,7 +106,9 @@
   display: flex;
   align-items: center;
   gap: 15px;
+  margin-block-start: 16px;
 }
+
 .ai-usage-ring {
   flex: none;
   display: grid;
@@ -220,7 +220,7 @@
   font-size: 12px;
   color: var(--muted-foreground);
 }
-.preferences-row .toggle {
+.preferences-row :is(.toggle, .theme-options) {
   margin-inline-start: auto;
 }
 .preferences-footer {

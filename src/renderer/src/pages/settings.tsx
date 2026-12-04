@@ -1,8 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { HardDrive, Info, Monitor, Network } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { HardDrive, Info, Monitor } from 'lucide-react'
 import { Button } from '../components/ui/button'
-import { diagnosticsPath } from '../features/accounts/diagnostics-route'
 import { AcademicCacheActions, SynchronizationSettings } from '../features/academic/settings'
 import { SyncBar } from '../features/academic/components'
 import { useAccounts } from '../features/accounts/accounts'
@@ -28,7 +26,6 @@ export default function Settings() {
     staleTime: Infinity,
     retry: false,
   })
-  const connected = account?.session === 'saved' || account?.session === 'temporary'
 
   return (
     <Page title="Settings" actions={<SyncBar />}>
@@ -101,37 +98,6 @@ export default function Settings() {
             </div>
           </SettingsPanel>
         )}
-        <SettingsPanel
-          id="settings-connection"
-          title="Connection"
-          description="The active Moodle site for this workspace."
-          icon={<Network size={17} />}
-        >
-          <div className="preferences-row">
-            <span>
-              <strong>{account?.institution ?? 'No Moodle connection selected'}</strong>
-              {account && (
-                <small>
-                  {new URL(account.server).host}
-                  {account.moodleRelease ? ` · Moodle ${account.moodleRelease}` : ''}
-                </small>
-              )}
-            </span>
-            {account && (
-              <span className="ai-config-status" data-tone={connected ? 'success' : 'warning'}>
-                {connected ? 'Connected' : 'Sign-in required'}
-              </span>
-            )}
-          </div>
-          <div className="preferences-footer">
-            <Button asChild variant="outline">
-              <Link to="/connections">Manage connections</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link to={diagnosticsPath}>Diagnostics</Link>
-            </Button>
-          </div>
-        </SettingsPanel>
         <SettingsPanel
           id="settings-about"
           title="About"

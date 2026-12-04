@@ -829,26 +829,23 @@ h2 {
   flex: none;
 }
 
-.ai-config-privacy {
-  background: var(--rail);
+.page[data-has-footer] {
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
-.ai-config-privacy .ai-config-panel-icon {
+.page-footer {
+  min-width: 0;
+  padding: 12px var(--page-gutter);
+  border-top: 1px solid var(--border);
   background: var(--surface);
-  border: 1px solid var(--border);
 }
 
 .ai-config-footer {
-  position: sticky;
-  inset-block-end: 0;
-  z-index: 1;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 11px 13px;
-  box-shadow: 0 -3px 14px rgb(16 16 20 / 6%);
 }
 
 .ai-config-actions {
@@ -896,9 +893,5 @@ h2 {
 
   .ai-config-limits {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .ai-config-footer {
-    position: static;
   }
 }
